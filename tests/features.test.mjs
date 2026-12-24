@@ -1,0 +1,454 @@
+import {
+  withTestSite,
+  click,
+  account,
+  button,
+  openMenu,
+} from "./helpers/browser.mjs";
+import { postcard, silence, silentMp3 } from "./helpers/fixtures.mjs";
+import {
+  collections,
+  openings,
+  choices,
+  selectOccasion,
+  customize,
+  defaults,
+  styleKeys,
+} from "../shared/catalog.mjs";
+import { validateFields, blankLetter, hydrate } from "../shared/model.mjs";
+import { DatabaseSync } from "node:sqlite";
+import { migrate } from "../server/media.mjs";
+import { readFileSync, mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+import assert from "node:assert/strict";
+
+const db = new DatabaseSync(":memory:");
+db.exec("CREATE TABLE letters(id TEXT PRIMARY KEY,body TEXT)");
+const old = '{"kind":"self","message":"My old letter."}';
+db.prepare("INSERT INTO letters VALUES(?,?)").run("legacy", old);
+migrate(db);
+migrate(db);
+assert.equal(db.prepare("SELECT body FROM letters").get().body, old);
+assert.equal(hydrate(old).occasion, "No occasion");
+assert.equal(hydrate(old).opening, "Classic");
+assert.equal(hydrate(old).message, "My old letter.");
+db.prepare("INSERT INTO attachments VALUES(?,?,?,?)").run(
+  "one",
+  "legacy",
+  "image/webp",
+  Buffer.alloc(2),
+);
+db.exec("DELETE FROM letters");
+assert.equal(db.prepare("SELECT count(*) AS n FROM attachments").get().n, 0);
+db.close();
+const initial = blankLetter("someone");
+for (const c of collections) {
+  for (let i = 0; i < c.sets.length; i++)
+    assert.equal(
+      validateFields({ ...initial, ...selectOccasion(initial, c.name, i) }),
+      null,
+    );
+  for (const k of [...styleKeys, "opening"]) {
+    const v = choices[k].at(-1);
+    const custom = { ...initial, ...customize(initial, { [k]: v }) };
+    assert.equal({ ...custom, ...selectOccasion(custom, c.name) }[k], v);
+  }
+}
+console.log(
+  "Idempotent schema upgrade, cascade deletion, 48 presets and all pinned finishes passed.",
+);
+const axe = readFileSync(
+  new URL("../node_modules/axe-core/axe.min.js", import.meta.url),
+  "utf8",
+);
+const output = new URL("../screenshots/", import.meta.url);
+const snapshots = process.argv.includes("--screenshots");
+if (snapshots) mkdirSync(output, { recursive: true });
+async function check(p, name) {
+  assert.equal(await p.locator("h1:visible").count(), 1);
+  assert(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    name + " overflows",
+  );
+  const viewport = p.viewportSize();
+  if (name.startsWith("0") && Number(name.slice(0, 2)) <= 5) {
+    for (const width of [320, 768, 860, 1024]) {
+      await p.setViewportSize({ width, height: 820 });
+      assert(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        name + " overflows at " + width,
+      );
+    }
+    await p.setViewportSize(viewport);
+  }
+  if (!(await p.evaluate(() => !!window.axe))) await p.evaluate(axe);
+  const issues = await p.evaluate(async () => {
+    const r = await window.axe.run({
+      runOnly: {
+        type: "tag",
+        values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+      },
+    });
+    return r.violations.flatMap((v) =>
+      v.nodes.map((n) => [v.id, n.target, n.failureSummary]),
+    );
+  });
+  if (issues.length) console.log(name, issues.slice(0, 3));
+  violations.push(...issues);
+  if (!snapshots) return;
+  await p.mouse.move(0, 0);
+  await p.evaluate(async () => {
+    document.activeElement?.blur();
+    await document.fonts.ready;
+    window.scrollTo(0, 0);
+    await Promise.all([...document.images].map((i) => i.decode()));
+  });
+  await p.screenshot({
+    path: fileURLToPath(new URL(name + ".png", output)),
+    fullPage: true,
+    animations: "disabled",
+  });
+}
+const violations = [];
+const saved = (p) => p.getByText("Saved", { exact: true }).waitFor();
+const photo = await postcard();
+const audio = silence();
+await withTestSite(async (browser, base) => {
+  const errors = [];
+  const page = async (width, reduce = true) => {
+    const p = await browser.newPage({
+      viewport: { width, height: 915 },
+      isMobile: width < 500,
+      hasTouch: width < 500,
+      reducedMotion: reduce ? "reduce" : "no-preference",
+    });
+    p.setDefaultTimeout(13000);
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("request", (r) => {
+      if (!r.url().startsWith(base) && !r.url().startsWith("blob:"))
+        errors.push("Nonlocal request");
+    });
+    return p;
+  };
+  const post = (p, action, data, headers = {}) =>
+    p.request.post(base + "api/" + action, {
+      headers: { "X-Letter": "1", ...headers },
+      data,
+    });
+  const request = async (p, action, data, status = 200) => {
+    const r = await post(p, action, data);
+    assert.equal(r.status(), status, action + " returned " + r.status());
+    if (action === "media") return r;
+    return r.json();
+  };
+  const writer = await page(1360),
+    reader = await page(390),
+    other = await page(375),
+    animated = await page(1100, false);
+  await writer.goto(base);
+  await click(writer, "Write to someone");
+  await account(writer, "luna");
+  await click(writer, "Birthday");
+  await saved(writer);
+  await check(writer, "01-occasions");
+  await click(writer, "Write your letter");
+  await writer.getByPlaceholder("Recipient name").fill("Mira");
+  await writer.getByPlaceholder("Your name").fill("Luna");
+  const message =
+    "Here’s to the day we took the long way home and found that little beach. I saved the sunset for you.\n\nHappy birthday, my friend.";
+  await writer.locator("textarea").fill(message);
+  await writer.locator("[name=signature]").fill("All my love,");
+  await click(writer, "Continue");
+  await writer.locator(".sets").waitFor();
+  await check(writer, "02-stationery");
+  await click(writer, "Paper");
+  await click(writer, "Lilac");
+  await click(writer, "Linen");
+  await click(writer, "Details");
+  const group = (p, label) => p.getByRole("group", { name: label });
+  await group(writer, "Border").getByRole("button", { name: "Double" }).click();
+  await group(writer, "Stickers")
+    .getByRole("button", { name: "Butterfly" })
+    .click();
+  await click(writer, "Envelope");
+  await click(writer, "Pine");
+  await click(writer, "Copper");
+  await click(writer, "Lettering");
+  await click(writer, "Script");
+  await click(writer, "Go to Occasion");
+  await click(writer, "Anniversary");
+  await click(writer, "Go to Stationery");
+  await writer.locator("article.Lilac.Script.tex-Linen.edge-Double").waitFor();
+  assert.equal(await writer.locator("article p").textContent(), message);
+  assert.equal(await writer.locator(".stickers span").count(), 1);
+  await click(writer, "Go to Occasion");
+  await click(writer, "Birthday");
+  await click(writer, "Go to Gifts & media");
+  await click(writer, "Bouquet");
+  await click(writer, "Lilac accent");
+  await writer.getByLabel("Gift note").fill("Wildflowers from the coast");
+  await click(writer, "Add gift");
+  await click(writer, "Teddy bear");
+  await click(writer, "Add gift");
+  await click(writer, "Remove Teddy bear");
+  const attach = writer.getByLabel("Add a photo");
+  await attach.setInputFiles({
+    name: "postcard.jpg",
+    mimeType: "image/jpeg",
+    buffer: photo,
+  });
+  await button(writer, "Remove photo 1").waitFor();
+  assert(await writer.getByLabel("Add a song").isDisabled());
+  await writer.getByLabel(/I own this audio/).check();
+  await writer.getByLabel("Add a song").setInputFiles({
+    name: "silence.wav",
+    mimeType: "audio/wav",
+    buffer: audio,
+  });
+  await button(writer, "Play song").waitFor();
+  await writer.reload();
+  await button(writer, "Play song").waitFor();
+  await check(writer, "03-gifts-and-media");
+  const id = writer.url().split("/").pop();
+  let d = await request(writer, "get", { id });
+  assert.equal(d.assets.length, 2);
+  assert.equal(d.gifts[0].tone, "Lilac");
+  assert.equal(d.opening, "Party");
+  const [imageKey, songKey] = d.assets.map((a) => a.key);
+  const binary = await request(writer, "media", { key: imageKey, id });
+  const meta = await sharp(await binary.body()).metadata();
+  assert.equal(meta.format, "webp");
+  assert(!meta.exif);
+  assert.equal(binary.headers()["content-type"], "image/webp");
+  await request(other, "register", {
+    name: "cal",
+    password: "synthetic-test-pass",
+  });
+  for (const key of [imageKey, songKey]) {
+    await request(reader, "media", { key, id }, 404);
+    await request(other, "media", { key, id }, 404);
+    await request(other, "detach", { key, id, updated: d.updated }, 404);
+  }
+  const send = (p, data, type, rights = "yes", letter = d) =>
+    post(p, "upload", data, {
+      "Content-Type": type,
+      "X-Letter-Id": letter.id,
+      "X-Revision": String(letter.updated),
+      "X-Audio-Rights": rights,
+    });
+  assert.equal((await send(other, photo, "image/jpeg")).status(), 404);
+  assert.equal((await send(writer, photo, "image/png")).status(), 415);
+  assert.equal(
+    (await send(writer, Buffer.from("<svg/>"), "image/svg+xml")).status(),
+    415,
+  );
+  assert.equal(
+    (await send(writer, Buffer.from("fake"), "audio/mpeg")).status(),
+    415,
+  );
+  assert.equal((await send(writer, audio, "audio/wav", "no")).status(), 400);
+  assert.equal((await send(writer, audio, "audio/wav")).status(), 422);
+  assert.equal(
+    (
+      await send(writer, Buffer.alloc(6 * 1024 * 1024 + 1), "image/jpeg")
+    ).status(),
+    413,
+  );
+  await request(
+    writer,
+    "save",
+    { ...d, gifts: [{ type: "Fake", tone: "Berry", note: "Hi" }] },
+    400,
+  );
+  await request(writer, "save", { ...d, opening: "Fake" }, 400);
+  await request(writer, "save", { ...d, stamp: "../../x" }, 400);
+  console.log(
+    "Birthday draft, pinned choices, gift removal, media permissions, metadata, signature and size checks passed.",
+  );
+  await click(writer, "Opening style");
+  await click(writer, "Memory Scrapbook");
+  await saved(writer);
+  await check(writer, "04-opening-styles");
+  await click(writer, "Test opening");
+  await click(writer, "Open letter");
+  await writer.getByRole("dialog").locator("article").waitFor();
+  await writer.keyboard.press("Escape");
+  assert.equal((await request(writer, "get", { id })).token, null);
+  await click(writer, "Preview");
+  await writer.locator(".delivery").waitFor();
+  await writer.locator(".polaroid img").waitFor();
+  await check(writer, "05-birthday-preview");
+  await click(writer, "Create shareable link");
+  await click(writer, "Create link");
+  const url = await writer.getByLabel("Share link").inputValue();
+  const token = url.split("/").pop();
+  await reader.goto(url);
+  await button(reader, "Open letter").waitFor();
+  await check(reader, "06-mobile-envelope");
+  await button(reader, "Open letter").press("Enter");
+  await reader.locator(".polaroid img").waitFor();
+  await button(reader, "Play song").waitFor();
+  assert(await reader.locator("audio").evaluate((el) => el.paused));
+  await check(reader, "07-mobile-letter");
+  await click(reader, "Play song");
+  await button(reader, "Pause song").waitFor();
+  await click(reader, "Mute song");
+  assert(await reader.locator("audio").evaluate((el) => el.muted));
+  await click(reader, "Unmute song");
+  await click(reader, "Pause song");
+  await animated.goto(url);
+  await click(animated, "Open letter");
+  await click(animated, "Skip animation");
+  await animated.locator("article").waitFor();
+  const access = await request(reader, "read", { token });
+  assert.equal(access.message, message);
+  assert.equal(access.opening, "Album");
+  assert.deepEqual(access.stickers, ["Butterfly"]);
+  assert.deepEqual(access.gifts, d.gifts);
+  assert.equal(access.seal, "Copper");
+  assert.equal(access.envelope, "Pine");
+  assert.equal(access.assets.length, 2);
+  for (const key of [imageKey, songKey])
+    await request(reader, "media", { key, token });
+  await writer.locator("header nav a").click();
+  await click(writer, "Revoke link");
+  await writer
+    .getByRole("dialog")
+    .getByRole("button", { name: "Revoke link" })
+    .click();
+  await button(writer, "Edit draft").waitFor();
+  await request(reader, "read", { token }, 404);
+  for (const key of [imageKey, songKey])
+    await request(reader, "media", { key, token }, 404);
+  await click(writer, "Edit draft");
+  await click(writer, "Go to Gifts & media");
+  await click(writer, "Remove photo 1");
+  await button(writer, "Remove photo 1").waitFor({ state: "detached" });
+  await request(writer, "media", { id, key: imageKey }, 404);
+  d = await request(writer, "get", { id });
+  await request(writer, "delete", {
+    id,
+    confirmDelete: true,
+    updated: d.updated,
+  });
+  await request(writer, "media", { id, key: songKey }, 404);
+  const extra = await request(writer, "new", { kind: "self" }, 201);
+  let limitTest = await request(writer, "get", extra);
+  for (let i = 0; i < 4; i++) {
+    const response = await send(writer, photo, "image/jpeg", "no", limitTest);
+    assert.equal(response.status(), 200);
+    limitTest = { ...limitTest, ...(await response.json()) };
+  }
+  assert.equal(
+    (await send(writer, photo, "image/jpeg", "no", limitTest)).status(),
+    422,
+  );
+  const silent = await send(
+    writer,
+    silentMp3(),
+    "audio/mpeg",
+    "yes",
+    limitTest,
+  );
+  assert.equal(silent.status(), 200);
+  const record = await silent.json();
+  const mp3 = await request(writer, "media", {
+    ...extra,
+    key: record.assets.at(-1).key,
+  });
+  assert.equal(mp3.headers()["content-type"], "audio/mpeg");
+  assert.equal((await mp3.body()).length, 417 * 160);
+  const rev = await request(writer, "save", {
+    ...limitTest,
+    updated: record.updated,
+    message: "A private test.",
+  });
+  await writer.goto(base + "#extras/" + extra.id);
+  await click(writer, "Play song");
+  await button(writer, "Pause song").waitFor();
+  await click(writer, "Pause song");
+  const locked = await request(writer, "finish", {
+    ...extra,
+    ...rev,
+    opensAt: Date.now() + 60000,
+  });
+  await request(writer, "media", { ...extra, key: record.assets[0].key }, 404);
+  await request(writer, "delete", { ...locked, confirmDelete: true });
+  console.log(
+    "Four-photo limit, silent MP3 playback and scheduled attachment lock passed.",
+  );
+  console.log(
+    "Isolated receiver, manual silent audio, reduced motion, skip, asset revocation and cleanup passed.",
+  );
+  for (const [occasion, style] of [
+    ["Anniversary", "Album"],
+    ["Christmas", "Ribbon"],
+    ["New Year", "Stars"],
+    ["Debut", "Ribbon"],
+    ["Birthday", "Party"],
+    ["Just because", "Instant"],
+    ["No occasion", "Classic"],
+  ]) {
+    await other.goto(base);
+    const self = occasion === "No occasion";
+    await click(other, self ? "Write to myself" : "Write to someone");
+    await click(other, occasion);
+    if (occasion === "Christmas") await check(other, "08-mobile-occasions");
+    await click(other, "Write your letter");
+    if (!self) await other.getByPlaceholder("Recipient name").fill("Theo");
+    await other.locator("textarea").fill("A quiet afternoon by the sea.");
+    await click(other, "Continue");
+    await other.locator(".sets").waitFor();
+    if (occasion === "Anniversary") {
+      await other.getByLabel("Search the catalog").fill("Golden years");
+      await other.locator(".sets button").click();
+      await other.locator("article.Butter.Script").waitFor();
+      await click(other, "Reset stationery");
+      await other.locator("article.Rose.Serif").waitFor();
+    }
+    if (occasion === "Christmas") await check(other, "09-mobile-christmas");
+    await click(other, "Gifts & media");
+    if (occasion === "Debut") {
+      await click(other, "Balloons");
+      await click(other, "Add gift");
+      await check(other, "10-mobile-gifts");
+    }
+    await click(other, "Opening style");
+    await button(other, openings[style][0]).waitFor();
+    assert.equal(
+      await button(other, openings[style][0]).getAttribute("aria-pressed"),
+      "true",
+    );
+    if (occasion === "New Year") await check(other, "11-mobile-openings");
+    await click(other, "Preview");
+    await other.locator(".delivery").waitFor();
+    if (self) {
+      await click(other, "Save privately");
+      await other.getByText("Saved privately").waitFor();
+    } else {
+      await click(other, "Create shareable link");
+      await click(other, "Create link");
+      const link = await other.getByLabel("Share link").inputValue();
+      await animated.goto(link);
+      if (occasion === "Christmas") {
+        const rect = await button(animated, "Open letter").boundingBox();
+        await animated.mouse.move(rect.x + 50, rect.y + 100);
+        await animated.mouse.down();
+        await animated.mouse.move(rect.x + 180, rect.y + 100, { steps: 8 });
+        await animated.mouse.up();
+      } else await click(animated, "Open letter");
+      await animated.locator("article").waitFor();
+      const value = await request(reader, "read", {
+        token: link.split("/").pop(),
+      });
+      assert.equal(value.occasion, occasion);
+      assert.equal(value.opening, style);
+    }
+    console.log(occasion, "passed");
+  }
+  assert.deepEqual(errors, []);
+  assert.deepEqual(violations, []);
+});

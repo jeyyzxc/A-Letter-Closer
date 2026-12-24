@@ -1,0 +1,17 @@
+[Unit]
+Description=Check A Letter Closer availability and capacity
+After=network-online.target
+RequiresMountsFor=/mnt/alc-backups
+
+[Service]
+Type=oneshot
+User=alc-backup
+WorkingDirectory=/opt/alc
+EnvironmentFile=/etc/alc/backup.env
+ExecStartPre=/usr/bin/mountpoint -q /mnt/alc-backups
+ExecStart=/usr/bin/node scripts/ops.mjs monitor
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+UMask=0077

@@ -1,0 +1,935 @@
+/* Landing page — interactive 3D gravity-pendulum hanging letters & editorial guide */
+
+.ceiling-hero {
+  position: relative;
+  margin-top: -1px;
+  background: linear-gradient(
+    180deg,
+    #f7eae2 0%,
+    #fbf2eb 18%,
+    #fcf6ee 52%,
+    transparent 100%
+  );
+  overflow-x: clip;
+}
+
+.ceiling-hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
+  gap: clamp(20px, 3vw, 48px);
+  align-items: start;
+  width: min(92%, 1340px);
+  margin: auto;
+  padding: 0 0 clamp(24px, 3.2vw, 48px);
+}
+
+.intro {
+  padding-top: clamp(74px, 8vw, 126px);
+  position: relative;
+  z-index: 3;
+}
+.intro h1 {
+  font-size: clamp(50px, 5.5vw, 86px);
+  letter-spacing: -0.035em;
+  line-height: 1.005;
+}
+.intro em {
+  display: block;
+  font-size: 0.9em;
+  line-height: 1.08;
+  letter-spacing: -0.028em;
+}
+.hero-lead {
+  font-size: clamp(16.5px, 1.22vw, 18.5px);
+  max-width: 29em;
+  line-height: 1.66;
+  color: var(--text);
+  margin: 24px 0 32px;
+  text-wrap: pretty;
+}
+.hero-actions {
+  gap: 14px;
+}
+.intro .cta-btn {
+  min-height: 54px;
+  padding: 14px clamp(21px, 1.8vw, 28px) 14px clamp(18px, 1.55vw, 24px);
+}
+
+/* =========================================================
+   Interactive 3D Ceiling-Hung Envelopes (Gravity + DoF)
+   ========================================================= */
+.hanging-field {
+  --px: 0;
+  --py: 0;
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  width: 100%;
+  height: 618px;
+  min-width: 0;
+  perspective: 1100px;
+  perspective-origin: 50% 34%;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 88%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(180deg, #000 0%, #000 88%, transparent 100%);
+}
+
+/* Far & mid depth-of-field blurred ceiling planes with subtle parallax */
+.hanging-plane {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: transform 0.6s ease-out;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 7%,
+    #000 93%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 7%,
+    #000 93%,
+    transparent 100%
+  );
+}
+.plane-far {
+  z-index: 1;
+  transform: translate3d(
+    calc(var(--px) * -12px),
+    calc(var(--py) * -6px),
+    0
+  );
+}
+.plane-mid {
+  z-index: 2;
+  transform: translate3d(calc(var(--px) * -6px), calc(var(--py) * -3px), 0);
+}
+
+.bg-hang {
+  position: absolute;
+  top: 0;
+  left: var(--sx);
+  width: var(--w, 110px);
+  opacity: var(--op, 0.56);
+  filter: blur(var(--blur, 1.5px));
+}
+.bg-hang .linen-thread {
+  opacity: 0.52;
+}
+
+.hanging-front-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  transform: translate3d(calc(var(--px) * 5px), calc(var(--py) * 2.5px), 0);
+  transition: transform 0.5s ease-out;
+}
+
+.fg-hang {
+  --dyn-swing: 0deg;
+  --dyn-twist: 0deg;
+  --dyn-pitch: 0deg;
+  --dyn-arc: 0px;
+  position: absolute;
+  top: 0;
+  left: var(--sx);
+  width: clamp(134px, var(--w, 174px), 27%);
+  z-index: var(--slot-z, 5);
+  pointer-events: none;
+  transition: filter 0.28s ease;
+}
+.fg-hang.tier-mid {
+  filter: blur(0.35px);
+}
+.fg-hang:hover,
+.fg-hang:focus-within {
+  z-index: 15;
+  filter: blur(0);
+}
+
+/* Stationary hit box aligned strictly to the envelope body */
+.fg-hit {
+  position: absolute;
+  top: var(--cord, 30px);
+  left: 0;
+  width: 100%;
+  aspect-ratio: 1.44 / 1;
+  min-height: 76px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  pointer-events: auto;
+  z-index: 6;
+}
+.fg-hit:hover {
+  background: transparent;
+}
+.fg-hit:active:not(:disabled) {
+  transform: none;
+}
+.fg-hit:focus-visible {
+  outline: 3px solid var(--berry);
+  outline-offset: 6px;
+}
+
+/* Gravity-eased ceiling drop entrance — single unified glide with zero post-drop jump */
+.letter-drop {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+  pointer-events: none;
+  animation: letterDrop 1.15s cubic-bezier(0.22, 1, 0.36, 1)
+    var(--drop-delay, 0s) both;
+}
+@keyframes letterDrop {
+  0% {
+    transform: translate3d(0, calc(-100% - 28px), 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes mobileLetterDrop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -36px, 0);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Foreground real-time gravity-pendulum wrapper (vertical thread at 0deg rest, driven smoothly from 0) */
+.gravity-pendulum {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+  transform: rotate(var(--dyn-swing, 0deg)) translateY(var(--dyn-arc, 0px));
+  will-change: transform;
+}
+
+/* Background & compact envelopes gentle pendulum sway starting seamlessly at 0deg */
+.letter-sway {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+  transform: rotate(0deg);
+  animation: letterSway var(--sway-duration, 10.4s) ease-in-out
+    calc(var(--drop-delay, 0s) + 1.15s) infinite both;
+}
+@keyframes letterSway {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(var(--sway-amp, 1.1deg));
+  }
+}
+
+/* Fine hairline suspension thread anchored straight down from the ceiling edge */
+.linen-thread {
+  width: 1px;
+  height: var(--cord, 32px);
+  background: linear-gradient(
+    180deg,
+    #86645562 0%,
+    #c8aa9792 30%,
+    #86645572 66%,
+    #ad8d7b74 100%
+  );
+  flex-shrink: 0;
+}
+
+/* =========================================================
+   True Double-Sided 3D Matte Cotton Cardstock Envelope
+   ========================================================= */
+.paper-env {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--env-ratio, 220 / 148);
+  perspective: 900px;
+  transform-origin: top center;
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (hover: hover) {
+  .fg-hit:hover ~ .letter-drop .paper-env {
+    transform: rotate(0deg) translateY(-6px) scale(1.045);
+  }
+}
+.fg-hit:focus-visible ~ .letter-drop .paper-env {
+  transform: rotate(0deg) translateY(-4px) scale(1.035);
+}
+
+.paper-pin {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: #a98778;
+  z-index: 4;
+}
+
+/* 3D cardstock body twisting smoothly around the vertical thread */
+.paper-3d-body {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateY(calc(var(--yaw, 0deg) + var(--dyn-twist, 0deg)))
+    rotateX(calc(var(--pitch, 0deg) + var(--dyn-pitch, 0deg)));
+  will-change: transform;
+}
+.paper-env.is-front .paper-3d-body {
+  transform: rotateY(calc(180deg + var(--yaw, 0deg) + var(--dyn-twist, 0deg)))
+    rotateX(calc(var(--pitch, 0deg) + var(--dyn-pitch, 0deg)));
+}
+
+/* Subtle 3D slow breathing for blurred background envelopes (starts seamlessly from base pose) */
+.bg-hang .paper-3d-body {
+  animation: bgTurnSeal calc(var(--sway-duration, 10.4s) * 1.4) ease-in-out
+    calc(var(--drop-delay, 0s) + 1.15s) infinite both;
+}
+.bg-hang .paper-env.is-front .paper-3d-body {
+  animation-name: bgTurnFront;
+}
+@keyframes bgTurnSeal {
+  0%,
+  100% {
+    transform: rotateY(var(--yaw, 24deg)) rotateX(var(--pitch, 3deg));
+  }
+  50% {
+    transform: rotateY(calc(var(--yaw, 24deg) + 6deg))
+      rotateX(calc(var(--pitch, 3deg) * 0.4));
+  }
+}
+@keyframes bgTurnFront {
+  0%,
+  100% {
+    transform: rotateY(calc(180deg + var(--yaw, -24deg)))
+      rotateX(var(--pitch, -3deg));
+  }
+  50% {
+    transform: rotateY(calc(180deg + var(--yaw, -24deg) - 6deg))
+      rotateX(calc(var(--pitch, -3deg) * 0.4));
+  }
+}
+
+/* On hover, face turns cleanly toward viewer while still honoring subtle pointer 3D lean */
+@media (hover: hover) {
+  .fg-hit:hover ~ .letter-drop .paper-3d-body {
+    transform: rotateY(var(--dyn-twist, 0deg)) rotateX(var(--dyn-pitch, 0deg));
+    transition: transform 0.14s ease-out;
+  }
+  .fg-hit:hover ~ .letter-drop .paper-env.is-front .paper-3d-body {
+    transform: rotateY(calc(180deg + var(--dyn-twist, 0deg)))
+      rotateX(var(--dyn-pitch, 0deg));
+    transition: transform 0.14s ease-out;
+  }
+}
+
+/* Cardstock paper edge thickness layer */
+.paper-thickness {
+  position: absolute;
+  inset: 0;
+  border-radius: 1.5px;
+  background: var(--env-edge, #d5bea8);
+  transform: translateZ(0px);
+  box-shadow:
+    0 15px 28px #4d222e1f,
+    0 3px 7px #4d222e13;
+  transition: box-shadow 0.3s ease;
+}
+@media (hover: hover) {
+  .fg-hit:hover ~ .letter-drop .paper-thickness {
+    box-shadow:
+      0 24px 40px #4d222e2b,
+      0 6px 12px #4d222e18;
+  }
+}
+
+.paper-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 1.5px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+.face-seal {
+  transform: translateZ(1.6px);
+}
+.face-front {
+  transform: rotateY(180deg) translateZ(1.6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 12px;
+  background: var(--env-paper, #faf2e6);
+  border: 1px solid var(--env-border, #d5bea8);
+  color: var(--env-ink, #512834);
+}
+
+.paper-env-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.paper-grain {
+  position: absolute;
+  inset: 0;
+  background: url(/grain.svg);
+  opacity: 0.065;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* Subtle natural window-light shading across matte cotton paper */
+.paper-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    136deg,
+    #ffffff1c 0%,
+    transparent 50%,
+    #3f182112 100%
+  );
+  pointer-events: none;
+}
+
+.paper-stamp-area {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  z-index: 2;
+}
+.post-waves {
+  width: 28px;
+  height: 14px;
+  color: var(--env-ink, #512834);
+  opacity: 0.24;
+  margin-right: -4px;
+}
+.paper-stamp {
+  width: 24px;
+  height: 28px;
+  border-radius: 1px;
+  background: #fffdf9;
+  border: 1.2px dotted #a46e75b5;
+  display: grid;
+  place-items: center;
+}
+.paper-stamp svg {
+  width: 16px;
+  height: 16px;
+}
+
+.paper-address {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-top: 8px;
+}
+.paper-script {
+  font:
+    500 22px/1.08 "Caveat",
+    cursive;
+  color: var(--env-ink, #512834);
+}
+.paper-subline {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  opacity: 0.68;
+  margin-top: 3px;
+}
+
+/* Quiet cream paper caption shown only on hover/focus */
+.paper-caption {
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  transform: translate3d(-50%, 3px, 20px);
+  opacity: 0;
+  pointer-events: none;
+  padding: 3px 10px;
+  border-radius: 2px;
+  background: #fffcf7;
+  border: 1px solid #d9beb2;
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 5px 14px #4d1e2b16;
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s ease;
+  z-index: 8;
+}
+@media (hover: hover) {
+  .fg-hit:hover ~ .letter-drop .paper-caption {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 22px);
+  }
+}
+.fg-hit:focus-visible ~ .letter-drop .paper-caption {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 22px);
+}
+
+/* =========================================================
+   Compact 3D Ceiling Trio for the Dedicated Auth Screen
+   ========================================================= */
+.ceiling-compact {
+  position: relative;
+  overflow: hidden;
+  padding: 0 12px 28px;
+  margin-bottom: 10px;
+  perspective: 900px;
+}
+.compact-letters {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 14px;
+  transform-style: preserve-3d;
+}
+.compact-hang {
+  flex: 1 1 0;
+  max-width: 148px;
+}
+.compact-hang .paper-script {
+  font-size: 17px;
+}
+.compact-hang .post-waves {
+  display: none;
+}
+.compact-hang .paper-stamp {
+  width: 20px;
+  height: 23px;
+}
+.compact-hang .paper-stamp svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* =========================================================
+   Clean Editorial "How it works" Guide Containers & Animations
+   ========================================================= */
+.guide-list {
+  list-style: none;
+  margin: 40px auto 0;
+  padding: 0;
+  width: min(90%, 1160px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(18px, 2.4vw, 28px);
+  text-align: left;
+}
+.guide-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 26px 28px;
+  border-radius: 8px;
+  border: 1px solid #e4cdc1;
+  background: #fffcf7;
+  box-shadow: 0 6px 20px #6d3a460b;
+  overflow: hidden;
+  transition:
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.28s ease,
+    box-shadow 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.guide-step::after {
+  content: "";
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: #b97782;
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0.72;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Staggered scroll-reveal entrance (papers settling smoothly onto the desk) */
+#how.how-pending .divider,
+#how.how-pending h2,
+#how.how-pending .guide-step {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+}
+#how .divider,
+#how h2 {
+  transition:
+    opacity 0.62s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#how.how-visible h2 {
+  transition-delay: 0.06s;
+}
+#how.how-visible .guide-step {
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--step-delay, 0s),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--step-delay, 0s),
+    border-color 0.28s ease,
+    box-shadow 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#how.how-settled .guide-step {
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.28s ease,
+    box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.guide-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.guide-art {
+  width: 112px;
+  height: auto;
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 5px 8px #6b394514);
+  transition: filter 0.34s ease;
+}
+.guide-num {
+  font: 600 21px/1 var(--serif);
+  color: #8f4455;
+  letter-spacing: 0.04em;
+  padding-top: 4px;
+  transition:
+    color 0.28s ease,
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.guide-step h3 {
+  font-size: clamp(24px, 2.05vw, 29px);
+  line-height: 1.15;
+  margin: 0 0 11px;
+  color: var(--ink);
+}
+.guide-step p {
+  font-size: 15.5px;
+  line-height: 1.66;
+  color: var(--text);
+  text-wrap: pretty;
+}
+
+/* Bespoke physical micro-animations for each stationery illustration */
+.art-sheet-back,
+.art-sheet-front,
+.art-pen-wrap,
+.art-swatch-left,
+.art-swatch-mid,
+.art-swatch-right,
+.art-wax-seal,
+.art-envelope,
+.art-send-seal,
+.art-date-tag,
+.art-clock-hand {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.art-sheet-back {
+  transform-origin: 44px 41px;
+}
+.art-pen-wrap {
+  transform-origin: 84px 52px;
+}
+.art-ink-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+#how.how-visible .art-ink-line {
+  animation: inkStrokeDraw 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
+}
+@keyframes inkStrokeDraw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes penSketch {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  35% {
+    transform: translate(-11px, -6px) rotate(-7deg);
+  }
+  68% {
+    transform: translate(-5px, -3px) rotate(-3deg);
+  }
+  100% {
+    transform: translate(-3px, -4px) rotate(-5deg);
+  }
+}
+
+.art-swatch-left {
+  transform-origin: 50px 58px;
+}
+.art-swatch-mid {
+  transform-origin: 57px 56px;
+}
+.art-swatch-right {
+  transform-origin: 64px 58px;
+}
+.art-wax-seal {
+  transform-origin: 57px 53px;
+}
+
+.art-envelope {
+  transform-origin: 51px 42px;
+}
+.art-send-seal {
+  transform-origin: 39px 30px;
+}
+.art-date-tag {
+  transform-origin: 86px 34px;
+}
+.art-clock-hand {
+  transform-origin: 13px 21px;
+}
+
+@media (hover: hover) {
+  .guide-step:hover {
+    transform: translate3d(0, -4px, 0);
+    border-color: #cfa99b;
+    box-shadow: 0 14px 30px #6d3a4614;
+  }
+  .guide-step:hover::after {
+    transform: scaleX(1);
+  }
+  .guide-step:hover .guide-art {
+    filter: drop-shadow(0 8px 13px #6b39451e);
+  }
+  .guide-step:hover .guide-num {
+    color: var(--berry);
+    transform: translateY(-2px);
+  }
+
+  /* Step 01: sheet fans slightly, ink flourish redraws, fountain pen writes */
+  .guide-step-write:hover .art-sheet-back {
+    transform: rotate(-4deg) translate(-2px, 1px);
+  }
+  .guide-step-write:hover .art-pen-wrap {
+    animation: penSketch 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .guide-step-write:hover .art-ink-line {
+    animation: inkStrokeDraw 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Step 02: cotton paper swatches fan open & pressed wax seal gives a tactile lift */
+  .guide-step-style:hover .art-swatch-left {
+    transform: rotate(-6.5deg) translate(-3px, 1px);
+  }
+  .guide-step-style:hover .art-swatch-mid {
+    transform: translateY(-3.5px) rotate(-1deg);
+  }
+  .guide-step-style:hover .art-swatch-right {
+    transform: rotate(6.5deg) translate(3px, 1px);
+  }
+  .guide-step-style:hover .art-wax-seal {
+    transform: scale(1.07) rotate(-3deg);
+  }
+
+  /* Step 03: sealed envelope lifts gently, date tag swings on its rings, clock ticks */
+  .guide-step-send:hover .art-envelope {
+    transform: translate(-1.5px, -3px) rotate(-2.5deg);
+  }
+  .guide-step-send:hover .art-send-seal {
+    transform: scale(1.08);
+  }
+  .guide-step-send:hover .art-date-tag {
+    transform: translate(2.5px, -1.5px) rotate(5.5deg);
+  }
+  .guide-step-send:hover .art-clock-hand {
+    transform: rotate(36deg);
+  }
+}
+
+/* =========================================================
+   Responsive Refinements across 320px–1920px
+   ========================================================= */
+@media (max-width: 1120px) {
+  .ceiling-hero-inner {
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+    gap: 22px;
+  }
+  .intro {
+    padding-top: 52px;
+  }
+  .intro h1 {
+    font-size: clamp(44px, 5vw, 68px);
+  }
+  .intro .cta-btn {
+    padding: 13px 18px;
+    font-size: 14.5px;
+    min-height: 48px;
+  }
+  .hanging-field {
+    height: 576px;
+  }
+  .fg-hang {
+    width: clamp(122px, 25.5%, 160px);
+  }
+  .paper-script {
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 940px) {
+  .ceiling-hero-inner {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding-bottom: 34px;
+  }
+  .hanging-field {
+    order: 1;
+    height: 564px;
+  }
+  .intro {
+    order: 2;
+    padding-top: 4px;
+    text-align: center;
+  }
+  .hero-lead {
+    margin: 18px auto 26px;
+    max-width: 31em;
+  }
+  .intro .row {
+    justify-content: center;
+  }
+  .guide-list {
+    grid-template-columns: 1fr;
+    max-width: 520px;
+    margin-top: 32px;
+    gap: 18px;
+  }
+  .guide-step {
+    padding: 22px 22px 24px;
+  }
+}
+
+@media (max-width: 639px) {
+  .hanging-field {
+    height: auto;
+    padding-bottom: 18px;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .hanging-plane {
+    display: none;
+  }
+  .hanging-front-layer {
+    height: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px 16px;
+    padding: 0 2px 8px;
+    transform: none;
+  }
+  .fg-hang {
+    position: relative;
+    top: auto;
+    left: auto;
+    flex: 0 0 calc((100% - 16px) / 2);
+    width: auto;
+    max-width: 174px;
+    transform: none;
+  }
+  .fg-hang:nth-child(n + 7) {
+    display: none;
+  }
+  .fg-hang .letter-drop {
+    animation-name: mobileLetterDrop;
+  }
+  .fg-hang.tier-mid {
+    filter: none;
+  }
+  .fg-hang .linen-thread {
+    height: var(--mobile-cord, 20px);
+  }
+  .fg-hit {
+    top: var(--mobile-cord, 20px);
+  }
+  .paper-script {
+    font-size: 18px;
+  }
+  .post-waves {
+    display: none;
+  }
+  .paper-stamp {
+    width: 20px;
+    height: 23px;
+  }
+  .paper-stamp svg {
+    width: 13px;
+    height: 13px;
+  }
+  .intro h1 {
+    font-size: clamp(42px, 12.2vw, 60px);
+  }
+  .intro .row {
+    flex-direction: column;
+    align-items: center;
+  }
+  .intro .cta-btn {
+    width: min(100%, 280px);
+  }
+}
+
+@media (max-width: 370px) {
+  .paper-script {
+    font-size: 16px;
+  }
+  .paper-subline {
+    font-size: 8px;
+  }
+}

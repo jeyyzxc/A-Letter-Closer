@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <filter id="paper-shadow" x="-16%" y="-14%" width="134%" height="142%">
+      <feDropShadow
+        dx="0"
+        dy="2"
+        stdDeviation="1.45"
+        flood-color="#4d222e"
+        flood-opacity="0.18"
+      />
+    </filter>
+    <filter id="flap-shadow" x="-10%" y="-10%" width="120%" height="135%">
+      <feDropShadow
+        dx="0"
+        dy="1.15"
+        stdDeviation="0.8"
+        flood-color="#451924"
+        flood-opacity="0.15"
+      />
+    </filter>
+    <filter id="wax-shadow" x="-26%" y="-22%" width="152%" height="156%">
+      <feDropShadow
+        dx="0.3"
+        dy="1.15"
+        stdDeviation="0.95"
+        flood-color="#350d17"
+        flood-opacity="0.26"
+      />
+    </filter>
+    <clipPath id="front-clip">
+      <rect x="10" y="16" width="48" height="36" rx="2.5" />
+    </clipPath>
+    <clipPath id="back-clip">
+      <rect x="4.5" y="14.5" width="47" height="34.5" rx="2.5" />
+    </clipPath>
+    <linearGradient id="thread-front" x1="30" y1="0.5" x2="30" y2="16.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8b695d" stop-opacity="0.06" />
+      <stop offset="38%" stop-color="#8b695d" stop-opacity="0.64" />
+      <stop offset="100%" stop-color="#6f434c" stop-opacity="0.92" />
+    </linearGradient>
+    <linearGradient id="thread-back" x1="43.5" y1="1.5" x2="43.5" y2="12.2" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a58276" stop-opacity="0.05" />
+      <stop offset="45%" stop-color="#9e796e" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#8a6265" stop-opacity="0.74" />
+    </linearGradient>
+  </defs>
+
+  <!-- Back companion thread behind the dusty-blush envelope -->
+  <line
+    x1="43.5"
+    y1="1.5"
+    x2="43.5"
+    y2="12.2"
+    stroke="url(#thread-back)"
+    stroke-width="1"
+    stroke-linecap="round"
+  />
+
+  <!-- Soft tucked dusty-blush companion envelope behind -->
+  <g transform="rotate(-10 28 32)">
+    <g clip-path="url(#back-clip)">
+      <rect x="4.5" y="14.5" width="47" height="34.5" fill="#efbec6" />
+      <path
+        d="M4.5 14.5 L51.5 14.5 L51.5 18.8 C44.5 25 35.2 30.2 30 33.6 C28.6 34.5 27.4 34.5 26 33.6 C20.8 30.2 11.5 25 4.5 18.8 Z"
+        fill="#f5ced4"
+        stroke="#c58c96"
+        stroke-width="0.9"
+      />
+    </g>
+    <rect
+      x="4.5"
+      y="14.5"
+      width="47"
+      height="34.5"
+      rx="2.5"
+      stroke="#7b3c4b"
+      stroke-width="1.3"
+    />
+  </g>
+
+  <!-- Primary front thread passing in front of the tucked blush envelope -->
+  <line
+    x1="30"
+    y1="0.5"
+    x2="30"
+    y2="16.4"
+    stroke="url(#thread-front)"
+    stroke-width="1.25"
+    stroke-linecap="round"
+  />
+
+  <!-- Primary suspended matte cotton-cream envelope (pivoting gently from its thread) -->
+  <g transform="rotate(4.2 30 16)" filter="url(#paper-shadow)">
+    <g clip-path="url(#front-clip)">
+      <!-- Matte cream cotton cardstock -->
+      <rect x="10" y="16" width="48" height="36" fill="#faf1e4" />
+
+      <!-- Subtle lower envelope fold wings -->
+      <path d="M10.5 51.5 L34 33.5 L57.5 51.5 Z" fill="#efe0cc" opacity="0.62" />
+      <path
+        d="M11 51.2 L27.6 38 M57 51.2 L40.4 38"
+        stroke="#cfb49d"
+        stroke-width="1.05"
+        stroke-linecap="round"
+      />
+
+      <!-- Signature curved stationery top flap (matching hanging ceiling letters & How it works) -->
+      <g filter="url(#flap-shadow)">
+        <path
+          d="M10 16 L58 16 L58 20 C50.8 27 41.5 33 37 36.4 C35.2 37.8 32.8 37.8 31 36.4 C26.5 33 17.2 27 10 20 Z"
+          fill="#fffaf2"
+          stroke="#c9ad99"
+          stroke-width="1"
+        />
+      </g>
+    </g>
+
+    <!-- Crisp outer cardstock outline -->
+    <rect
+      x="10"
+      y="16"
+      width="48"
+      height="36"
+      rx="2.5"
+      stroke="#6d3544"
+      stroke-width="1.45"
+    />
+
+    <!-- Tiny neat thread knot right on the top cardstock seam -->
+    <circle cx="30" cy="16" r="1.2" fill="#703d4b" />
+
+    <!-- Matte hand-stamped organic burgundy wax heart seal -->
+    <g filter="url(#wax-shadow)" transform="translate(34 37)">
+      <path
+        d="M0 -10.2 C3.9 -10.6 7.8 -8.5 9.4 -5.3 C10.8 -2.2 10.6 2.1 8.8 5.4 C7 8.8 3.4 10.7 -0.5 10.4 C-4.7 10.1 -8.3 8 -9.8 4.5 C-11.1 1.1 -10.4 -3.3 -8.3 -6.4 C-6.2 -9.4 -3.1 -9.8 0 -10.2 Z"
+        fill="#8d2438"
+        stroke="#5e1424"
+        stroke-width="0.85"
+      />
+      <circle
+        r="6.7"
+        fill="none"
+        stroke="#591221"
+        stroke-opacity="0.45"
+        stroke-width="0.9"
+      />
+      <circle
+        r="5.85"
+        fill="none"
+        stroke="#f6dfd6"
+        stroke-opacity="0.34"
+        stroke-width="0.65"
+      />
+      <path
+        d="M0 4.1 C0 4.1 -4.1 1.4 -4.1 -1.1 C-4.1 -2.5 -3 -3.5 -1.7 -3.5 C-0.85 -3.5 -0.2 -3.1 0 -2.2 C0.2 -3.1 0.85 -3.5 1.7 -3.5 C3 -3.5 4.1 -2.5 4.1 -1.1 C4.1 1.4 0 4.1 0 4.1 Z"
+        fill="#faf0e6"
+        fill-opacity="0.94"
+      />
+    </g>
+  </g>
+</svg>

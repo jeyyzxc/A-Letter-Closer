@@ -1,0 +1,146 @@
+import {
+  blankLetter,
+  unfinished,
+  validateFields,
+  hydrate,
+} from "../shared/model.mjs";
+import { problem, conflict, token, validId } from "./common.mjs";
+async function unpack(db, { id, body, status, token, created, updated }) {
+  const data = hydrate(body);
+  if (status === "private" && data.opensAt && !data.openedAt)
+    return {
+      id,
+      status,
+      created,
+      updated,
+      kind: "self",
+      sealed: true,
+      envelope: data.envelope,
+      seal: data.seal,
+      opening: data.opening,
+      opensAt: data.opensAt,
+    };
+  return {
+    ...data,
+    id,
+    status,
+    token,
+    created,
+    updated,
+    assets: await db.assets(id),
+  };
+}
+
+export async function letters(store, db, req, action) {
+  const { id, updated } = req.body;
+  const owner = db.owner;
+  if (action === "list") return db.list(owner);
+  if (action === "new") {
+    const { kind } = req.body;
+    if (!["someone", "self"].includes(kind))
+      throw problem(400, "Choose a recipient type.");
+    const id = token(),
+      now = Date.now();
+    await db.run(
+      "INSERT INTO letters VALUES(?,?,?,'draft',NULL,?,?)",
+      id,
+      owner,
+      JSON.stringify(blankLetter(kind)),
+      now,
+      now,
+    );
+    return { id };
+  }
+  const find = () =>
+    db.get("SELECT * FROM letters WHERE id=? AND owner=?", id, owner);
+  const row = validId(id) && (await find());
+  if (!row) throw problem(404, "Letter deleted or unavailable.");
+  if (action === "get") return unpack(db, row);
+  if (updated !== row.updated) throw conflict();
+  const match = [id, owner, row.updated];
+  if (action === "delete") {
+    if (req.body.confirmDelete !== true)
+      throw problem(400, "Confirm before deleting this letter.");
+    await store.storage?.record("letter", id);
+    if (
+      !(
+        await db.run(
+          "DELETE FROM letters WHERE id=? AND owner=? AND updated=?",
+          ...match,
+        )
+      ).changes
+    )
+      throw conflict();
+    return {};
+  }
+  const letter = hydrate(row.body);
+  let status = row.status,
+    shareKey = null;
+  if (action === "revoke" && status === "shared") {
+    await store.storage?.record("share", row.token);
+    status = "draft";
+  } else if (
+    action === "edit" &&
+    status === "private" &&
+    (!letter.opensAt || letter.openedAt)
+  ) {
+    status = "draft";
+    delete letter.opensAt;
+    delete letter.openedAt;
+  } else if (status === "draft" && action === "save") {
+    // Older tabs can still submit text without dropping any new fields.
+    const fields = { ...letter, ...req.body };
+    const error = validateFields(fields);
+    if (error) throw problem(400, error);
+    // The recipient type belongs to the stored letter and cannot be switched.
+    for (const key of Object.keys(blankLetter(letter.kind))) {
+      if (key !== "kind") letter[key] = fields[key];
+    }
+    if (letter.kind === "self") letter.to = "Myself";
+  } else if (status === "draft" && action === "finish") {
+    const error = unfinished(letter);
+    if (error) throw problem(400, error);
+    if (letter.kind === "self") {
+      status = "private";
+      const { opensAt } = req.body;
+      if (opensAt !== undefined) {
+        if (
+          !Number.isSafeInteger(opensAt) ||
+          opensAt <= Date.now() ||
+          opensAt > 253402300799999
+        )
+          throw problem(400, "Choose a date and time in the future.");
+        letter.opensAt = opensAt;
+      }
+    } else if (req.body.confirmShare === true) {
+      status = "shared";
+      shareKey = token();
+    } else throw problem(400, "Confirm before creating a link.");
+  } else if (
+    status === "private" &&
+    action === "open" &&
+    letter.kind === "self" &&
+    letter.opensAt &&
+    !letter.openedAt
+  ) {
+    if (letter.opensAt > Date.now())
+      throw problem(403, "This letter is still sealed.");
+    letter.openedAt = Date.now();
+  } else throw problem(400, "This letter cannot be changed.");
+  const version = Math.max(Date.now(), updated + 1);
+  if (
+    !(
+      await db.run(
+        `UPDATE letters SET body=?, status=?, token=?, updated=?
+      WHERE id=? AND owner=? AND updated=?`,
+        JSON.stringify(letter),
+        status,
+        shareKey,
+        version,
+        ...match,
+      )
+    ).changes
+  )
+    throw conflict();
+  return action === "save" ? { updated: version } : unpack(db, await find());
+}

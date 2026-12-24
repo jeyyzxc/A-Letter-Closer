@@ -1,0 +1,183 @@
+import express from "express";
+import { rateLimit } from "express-rate-limit";
+import { hydrate } from "../shared/model.mjs";
+import { problem, validId } from "./common.mjs";
+import { digest } from "./postgres.mjs";
+import { signIn, loginName, closeAccount, age, throttle } from "./auth.mjs";
+import { attach, download } from "./attachments.mjs";
+import { letters } from "./letters.mjs";
+
+const localHosts = ["127.0.0.1", "localhost"];
+const denied = () => problem(403, "Request not allowed.");
+export function application(store, { dist, secure = false, cronSecret } = {}) {
+  const app = express();
+  const cookie = secure ? "__Host-alc" : "alc";
+  const opts = { httpOnly: true, sameSite: "lax", secure, path: "/" };
+  const pattern = new RegExp("(?:^|;\\s*)" + cookie + "=([a-f0-9]{64})(?:;|$)");
+  app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    res.set({
+      "Cache-Control": "private, no-store",
+      "X-Robots-Tag": "noindex, nofollow, noarchive",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy":
+        "default-src 'self'; connect-src 'self' https://*.supabase.co https://*.storage.supabase.co; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    });
+    if (!secure && !localHosts.includes(req.hostname)) throw denied();
+    if (req.method === "POST") {
+      const origin = (secure ? "https://" : "http://") + req.get("host");
+      if (
+        (req.get("origin") && req.get("origin") !== origin) ||
+        req.get("x-letter") !== "1" ||
+        (req.path !== "/api/upload" && !req.is("application/json"))
+      )
+        throw denied();
+      if (
+        store.cloud &&
+        (req.path === "/api/upload" ||
+          Number(req.get("content-length")) > 163840)
+      )
+        throw problem(413, "Use direct upload for attachments.");
+    }
+    next();
+  });
+  if (dist) app.use(express.static(dist));
+  if (store.cloud) {
+    app.get("/api/maintenance", async (req, res) => {
+      if (!cronSecret || req.get("authorization") !== "Bearer " + cronSecret)
+        throw denied();
+      await store.tx({}, (db) => db.run("SELECT alc.expire_transient()"));
+      await store.storage.check();
+      res.json({ removed: await store.sweep(50) });
+    });
+    app.get("/api/health", async (req, res) => {
+      await store.tx({}, (db) => db.get("SELECT 1"));
+      await store.storage.check();
+      res.json({ ok: true });
+    });
+  } else {
+    app.use(
+      ["/api/login", "/api/register", "/api/delete-account"],
+      rateLimit({
+        limit: 30,
+        windowMs: 60000,
+        message: { error: "Please wait a minute before trying again." },
+      }),
+    );
+    app.use(
+      "/api/upload",
+      express.raw({ type: () => true, inflate: false, limit: "16mb" }),
+    );
+  }
+  app.use(express.json({ limit: "160kb", inflate: false }));
+  app.post("/api/:action", async (req, res) => {
+    const { action } = req.params,
+      body = req.body;
+    if (!body || Array.isArray(body) || typeof body !== "object")
+      throw problem(400, "Missing request data.");
+    const auth = ["register", "login"].includes(action);
+    const share =
+      ["read", "seal", "media"].includes(action) && validId(body.token)
+        ? body.token
+        : "";
+    const ctx = {
+      session: digest(req.headers.cookie?.match(pattern)?.[1] || ""),
+      login: auth ? loginName(body) : "",
+      share,
+      write:
+        !auth &&
+        !["session", "get", "read", "seal", "list", "media"].includes(action),
+    };
+    if (
+      store.cloud &&
+      (auth || action === "delete-account" || action === "prepare")
+    ) {
+      const ip = secure
+        ? req.get("x-vercel-forwarded-for")?.split(",")[0] || req.ip
+        : req.ip;
+      await throttle(store, ip, action === "prepare" ? "media" : "auth", 30);
+    }
+    const result = await store.tx(ctx, async (db) => {
+      if (auth) return signIn(db, ctx, body.password, action === "register");
+      if (action === "session") return { owner: db.owner || null };
+      if (action === "logout") {
+        await db.run("DELETE FROM sessions WHERE hash=?", ctx.session);
+        return {};
+      }
+      if (action === "media") return download(db, body);
+      if (action === "seal" || action === "read") {
+        const row =
+          share &&
+          (await db.get(
+            "SELECT id,body FROM letters WHERE token=? AND status='shared'",
+            share,
+          ));
+        if (!row || JSON.parse(row.body).kind !== "someone")
+          throw problem(
+            404,
+            "This link is invalid, revoked or the letter was deleted.",
+          );
+        const data = hydrate(row.body);
+        const { opening, envelope, seal } = data;
+        return action === "seal"
+          ? { sealed: true, opening, envelope, seal }
+          : { ...data, assets: await db.assets(row.id) };
+      }
+      if (!db.owner || (body.account && body.account !== db.owner))
+        throw problem(401, "Your session changed. Please sign in again.");
+      if (action === "delete-account") return closeAccount(store, db, body);
+      if (["prepare", "upload", "complete", "detach"].includes(action))
+        return attach(store, db, req, action);
+      return letters(store, db, req, action);
+    });
+    if (auth) {
+      res.cookie(cookie, result.key, { ...opts, maxAge: age });
+      return res.json({ owner: result.owner });
+    }
+    if (action === "media") {
+      const bytes =
+        result.bytes ||
+        (await store.storage.read(
+          "media/" + result.key,
+          result.size,
+          result.range,
+        ));
+      return res.set("Content-Type", result.mime).send(bytes);
+    }
+    if (["logout", "delete-account"].includes(action))
+      res.clearCookie(cookie, opts);
+    if (store.cloud) {
+      if (action === "complete")
+        await store.storage
+          .remove("incoming/" + body.key)
+          .catch(() => console.warn("Staging cleanup queued."));
+      if (["delete", "delete-account", "detach", "prepare"].includes(action)) {
+        try {
+          await store.sweep(action === "prepare" ? 3 : 15);
+        } catch {
+          console.warn("Media cleanup queued for retry.");
+        }
+      }
+    }
+    res.status(action === "new" ? 201 : 200).json(result);
+  });
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    if (error.display)
+      return res.status(error.status).json({ error: error.message });
+    if (
+      error.type === "entity.too.large" ||
+      error.type === "entity.parse.failed"
+    )
+      return res
+        .status(error.status)
+        .json({ error: "Check the request size and format." });
+    console.error("Application request failed.");
+    res
+      .status(503)
+      .json({ error: "Unable to complete the request. Try again." });
+  });
+  return app;
+}

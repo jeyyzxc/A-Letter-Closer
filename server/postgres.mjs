@@ -1,0 +1,160 @@
+import pg from "pg";
+import { createHash } from "node:crypto";
+
+export const digest = (text) => createHash("sha256").update(text).digest("hex");
+export function poolFor(url, env = process.env, role = "alc_app") {
+  const u = new URL(url);
+  const expected = new URL(env.SUPABASE_S3_ENDPOINT).hostname.split(".")[0];
+  if (
+    !["postgresql:", "postgres:"].includes(u.protocol) ||
+    !u.password ||
+    u.search ||
+    u.hash ||
+    !u.hostname.endsWith(".pooler.supabase.com") ||
+    u.username !== role + "." + expected ||
+    u.port !== (role === "alc_app" ? "6543" : "5432") ||
+    u.pathname !== "/postgres"
+  ) {
+    throw Error("Check the Supabase pooler URL, project and login.");
+  }
+  const pool = new pg.Pool({
+    connectionString: url,
+    max: role === "alc_app" ? 3 : 1,
+    idleTimeoutMillis: 10000,
+    connectionTimeoutMillis: 8000,
+    ssl: {
+      rejectUnauthorized: true,
+      ...(env.DATABASE_CA_BASE64
+        ? { ca: Buffer.from(env.DATABASE_CA_BASE64, "base64").toString() }
+        : {}),
+    },
+  });
+  pool.on("error", () => console.error("PostgreSQL connection interrupted."));
+  return pool;
+}
+
+// SQLite and PostgreSQL share the same parameterized application statements.
+// No prepared statement names, session state or reliance on pooler affinity.
+function operations(client) {
+  async function run(sql, ...args) {
+    let i = 0;
+    const result = await client.query(
+      sql.replaceAll("?", () => "$" + ++i),
+      args,
+    );
+    for (const row of result.rows)
+      for (const k of [
+        "created",
+        "updated",
+        "expires",
+        "revision",
+        "opensAt",
+        "size",
+      ])
+        if (row[k] != null) row[k] = Number(row[k]);
+    return { changes: result.rowCount, rows: result.rows };
+  }
+  const all = async (...args) => (await run(...args)).rows;
+  const get = async (...args) => (await all(...args))[0];
+  return {
+    run,
+    all,
+    get,
+    cloud: true,
+    assets: (id) =>
+      all(
+        "SELECT key,mime,size FROM attachments WHERE letter=? ORDER BY position",
+        id,
+      ),
+    lock: async (owner) => {
+      await get("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", owner);
+    },
+    list: (owner) =>
+      all(
+        `SELECT id,status,created,updated,body::json->>'kind' AS kind,
+       body::json->>'to' AS "to",body::json->>'paper' AS paper,
+       CASE WHEN body::json->>'openedAt' IS NULL THEN body::json->>'opensAt' END AS "opensAt"
+       FROM letters WHERE owner=? ORDER BY updated DESC`,
+        owner,
+      ),
+  };
+}
+
+export function postgres(pool, storage, stage = "development") {
+  async function tx(ctx, fn) {
+    const client = await pool.connect();
+    let destroy = false;
+    try {
+      await client.query("BEGIN");
+      await client.query("SET LOCAL search_path=pg_catalog,alc");
+      const db = operations(client);
+      const ready = await db.get(
+        `SELECT current_user AS role, alc.storage_ready() AS private, (SELECT stage FROM alc.environment) AS stage,
+       set_config('alc.session',?,true),set_config('alc.login',?,true),
+       set_config('alc.share',?,true),set_config('alc.owner','',true)`,
+        ctx.session || "",
+        ctx.login || "",
+        ctx.share || "",
+      );
+      if (ready.role !== "alc_app" || ready.stage !== stage || !ready.private)
+        throw Error("Invalid storage configuration");
+      if (ctx.session) {
+        const find = async () =>
+          (
+            await db.get(
+              "SELECT owner FROM sessions WHERE hash=? AND expires>?",
+              ctx.session,
+              Date.now(),
+            )
+          )?.owner;
+        db.owner = await find();
+        if (db.owner && ctx.write) {
+          await db.lock(db.owner);
+          db.owner = await find();
+        }
+        if (db.owner)
+          await db.get("SELECT set_config('alc.owner',?,true)", db.owner);
+      }
+      const result = await fn(db);
+      await client.query("COMMIT");
+      return result;
+    } catch (e) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        destroy = true;
+      }
+      throw e;
+    } finally {
+      client.release(destroy);
+    }
+  }
+  // Only due paths may be removed. A failed Storage call leaves work queued.
+  async function sweep(limit = 10) {
+    const rows = await tx({}, (db) =>
+      db.all(
+        "SELECT path FROM cleanup WHERE due<=? ORDER BY due LIMIT ?",
+        Date.now(),
+        limit,
+      ),
+    );
+    for (let i = 0; i < rows.length; i += 5) {
+      const attempts = await Promise.allSettled(
+        rows.slice(i, i + 5).map(async ({ path }) => {
+          await storage.remove(path);
+          await tx({}, (db) =>
+            db.run(
+              "DELETE FROM cleanup WHERE path=? AND due<=?",
+              path,
+              Date.now(),
+            ),
+          );
+        }),
+      );
+      if (attempts.some((r) => r.status === "rejected"))
+        throw Error("Storage deletion pending");
+    }
+    return rows.length;
+  }
+  return { tx, storage, sweep, cloud: true, close: () => pool.end() };
+}

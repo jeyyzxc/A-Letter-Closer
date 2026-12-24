@@ -1,0 +1,10 @@
+import { randomBytes } from "node:crypto";
+export const token = () => randomBytes(32).toString("hex");
+export const validId = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+export const problem = (status, message) =>
+  Object.assign(new Error(message), { status, display: true });
+export const conflict = () =>
+  problem(
+    409,
+    "This letter changed in another tab. Reload to see the latest version.",
+  );

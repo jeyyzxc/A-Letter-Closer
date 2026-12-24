@@ -1,0 +1,436 @@
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { randomBytes } from "node:crypto";
+import assert from "node:assert/strict";
+import { join, resolve } from "node:path";
+import { readFile, writeFile, readdir } from "node:fs/promises";
+import { cluster } from "./helpers/pg.mjs";
+import { gateway } from "./helpers/objects.mjs";
+import { openBrowser, account, click, button } from "./helpers/browser.mjs";
+import { postcard, silence } from "./helpers/fixtures.mjs";
+import { backup, restore, prune } from "../scripts/backup.mjs";
+import { install, sqliteSnapshot, migrate } from "../scripts/migrate.mjs";
+import { production } from "../server/production.mjs";
+import { local } from "../server/local.mjs";
+import { token } from "../server/common.mjs";
+import { blankLetter } from "../shared/model.mjs";
+import { build } from "vite";
+import sharp from "sharp";
+import { postgres } from "../server/postgres.mjs";
+
+assert.throws(() => production({ NODE_ENV: "production" }));
+assert.throws(() => production({ VERCEL: "1", CRON_SECRET: "x".repeat(32) }));
+
+await cluster(async (admin, runtime, dir, config) => {
+  const edge = await gateway(),
+    target = await gateway();
+  let browser, child;
+  async function stop() {
+    if (child?.connected) {
+      const exit = once(child, "exit");
+      child.disconnect();
+      await exit;
+    }
+  }
+  async function deploy(dist) {
+    await stop();
+    child = fork(new URL("./helpers/deployment.mjs", import.meta.url), [], {
+      windowsHide: true,
+    });
+    const ready = once(child, "message");
+    child.send({ config, url: edge.url, dist });
+    [edge.port] = await ready;
+  }
+  const url = edge.url + "/";
+  async function post(page, action, data = {}, code = 200) {
+    const r = await page.request.post(url + "api/" + action, {
+      headers: { "X-Letter": "1" },
+      data,
+    });
+    assert.equal(r.status(), code, action + " returned " + r.status());
+    return action === "media" ? r : r.json();
+  }
+  const clean = async () =>
+    admin.query("TRUNCATE alc.users, alc.cleanup, alc.throttle CASCADE");
+  try {
+    const db = postgres(runtime(), edge.storage);
+    await assert.rejects(migrate(admin, "production"));
+    await assert.rejects(
+      postgres(runtime(), edge.storage, "production").tx({}, async () => {}),
+    );
+    const readOnly = runtime("alc_backup");
+    await assert.rejects(readOnly.query("SELECT * FROM alc.sessions"));
+    await assert.rejects(readOnly.query("DELETE FROM alc.letters WHERE false"));
+    await admin.query("UPDATE storage.buckets SET public=true");
+    await assert.rejects(db.tx({}, async () => {}));
+    await admin.query("UPDATE storage.buckets SET public=false");
+    const file = join(dir, "legacy.sqlite"),
+      legacy = local(file);
+    const id = token(),
+      link = token(),
+      key = token(),
+      image = await sharp(await postcard())
+        .webp()
+        .toBuffer();
+    const body = JSON.stringify({
+      ...blankLetter("someone"),
+      message: "A fictional imported note.",
+      to: "Sam",
+    });
+    await legacy.tx({}, async ({ run }) => {
+      run(
+        "INSERT INTO users VALUES(?,?,?)",
+        "legacy",
+        token(),
+        randomBytes(64),
+      );
+      run(
+        "INSERT INTO sessions VALUES(?,?,?)",
+        token(),
+        "legacy",
+        Date.now() + 86400000,
+      );
+      run(
+        "INSERT INTO letters VALUES(?,?,?,?,?,?,?)",
+        id,
+        "legacy",
+        body,
+        "shared",
+        link,
+        1,
+        2,
+      );
+      run(
+        "INSERT INTO attachments VALUES(?,?,?,?)",
+        key,
+        id,
+        "image/webp",
+        image,
+      );
+    });
+    legacy.close();
+    const snapshot = await sqliteSnapshot(file);
+    assert.deepEqual(await install(admin, edge.storage, snapshot), {
+      users: 1,
+      letters: 1,
+      attachments: 1,
+      sessions: 1,
+    });
+    await assert.rejects(install(admin, edge.storage, snapshot));
+    snapshot.close();
+    assert.deepEqual(
+      await db.tx({}, (db) => db.all("SELECT * FROM letters")),
+      [],
+    );
+    assert.equal(
+      (await db.tx({ share: link }, (db) => db.all("SELECT * FROM letters")))
+        .length,
+      1,
+    );
+    assert.deepEqual(
+      await db.tx({}, (db) => db.all("SELECT * FROM attachments")),
+      [],
+    );
+    assert.equal(
+      (await db.tx({}, (db) => db.all("SELECT * FROM users"))).length,
+      0,
+    );
+    await deploy(resolve("dist"));
+    browser = await openBrowser();
+    const page = async (width) => {
+      const p = await browser.newPage({
+        viewport: { width, height: 850 },
+        reducedMotion: "reduce",
+      });
+      p.setDefaultTimeout(15000);
+      return p;
+    };
+    const writer = await page(1280),
+      reader = await page(375),
+      other = await page(390);
+    assert.equal(
+      (await post(reader, "read", { token: link })).message,
+      JSON.parse(body).message,
+    );
+    assert(
+      image.equals(
+        await (await post(reader, "media", { token: link, key })).body(),
+      ),
+    );
+    await clean();
+    edge.files.clear();
+    console.log(
+      "PostgreSQL migrations, legacy SQLite transfer, original share and RLS checks passed.",
+    );
+    assert.equal((await fetch(url + "api/health")).status, 200);
+    assert.equal((await fetch(url + "api/maintenance")).status, 403);
+    await writer.goto(url);
+    await click(writer, "Write to someone");
+    await account(writer, "alice");
+    await click(writer, "Birthday");
+    await click(writer, "Write your letter");
+    await writer.getByPlaceholder("Recipient name").fill("Mira");
+    await writer
+      .locator("textarea")
+      .fill("A fictional note to test a second build.");
+    await click(writer, "Continue");
+    await click(writer, "Paper");
+    await click(writer, "Lilac");
+    await click(writer, "Go to Gifts & media");
+    await click(writer, "Bouquet");
+    await click(writer, "Add gift");
+    await writer
+      .getByLabel("Add a photo")
+      .setInputFiles({
+        name: "postcard.jpg",
+        mimeType: "image/jpeg",
+        buffer: await postcard(),
+      });
+    await button(writer, "Remove photo 1").waitFor();
+    await writer.getByLabel(/I own this audio/).check();
+    await writer
+      .getByLabel("Add a song")
+      .setInputFiles({
+        name: "silence.wav",
+        mimeType: "audio/wav",
+        buffer: silence(5 * 1024 * 1024),
+      });
+    await button(writer, "Play song").waitFor();
+    assert.equal(edge.direct, 2);
+    const letter = writer.url().split("/").pop();
+    await deploy(resolve("dist"));
+    await writer.reload();
+    await button(writer, "Play song").waitFor();
+    const draft = await post(writer, "get", { id: letter });
+    assert.equal(draft.paper, "Lilac");
+    assert.equal(draft.gifts[0].type, "Bouquet");
+    assert.equal(draft.assets.length, 2);
+    await post(other, "register", {
+      name: "bob",
+      password: "synthetic-test-password",
+    });
+    await post(other, "get", { id: letter }, 404);
+    for (const asset of draft.assets)
+      await post(other, "media", { id: letter, key: asset.key }, 404);
+    await post(
+      other,
+      "prepare",
+      { id: letter, updated: draft.updated, size: 22, mime: "image/jpeg" },
+      404,
+    );
+    await post(
+      writer,
+      "prepare",
+      { ...draft, size: 160, mime: "audio/wav" },
+      400,
+    );
+    await post(
+      writer,
+      "prepare",
+      { ...draft, size: 17000000, mime: "audio/wav", rights: true },
+      413,
+    );
+    await click(writer, "Opening style");
+    await click(writer, "Memory Scrapbook");
+    await click(writer, "Preview");
+    await click(writer, "Create shareable link");
+    await click(writer, "Create link");
+    const sharedUrl = await writer.getByLabel("Share link").inputValue();
+    const shared = await post(writer, "get", { id: letter });
+    const secondBuild = join(dir, "build-b");
+    await build({
+      logLevel: "silent",
+      build: { outDir: secondBuild, assetsDir: "second-build" },
+    });
+    await deploy(secondBuild);
+    await reader.goto(sharedUrl);
+    await button(reader, "Open letter").press("Enter");
+    await reader.locator("article.Lilac").waitFor();
+    await reader.locator(".polaroid img").waitFor();
+    await button(reader, "Play song").waitFor();
+    assert(
+      await reader.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    assert.equal(
+      (await post(writer, "get", { id: letter })).token,
+      shared.token,
+    );
+    console.log(
+      "Editor, signed direct PUT, photo, 5 MiB silent WAV, draft restart, rebuild, new process and mobile link passed.",
+    );
+    const privateLetter = await post(other, "new", { kind: "self" }, 201);
+    const privateDraft = await post(other, "get", privateLetter);
+    await post(writer, "get", privateLetter, 404);
+    const extra = await post(writer, "new", { kind: "self" }, 201);
+    const trash = await post(writer, "get", extra);
+    const transfer = async (d, buffer) => {
+      const ticket = await post(other, "prepare", {
+        id: d.id,
+        updated: d.updated,
+        mime: "image/jpeg",
+        size: buffer.length,
+      });
+      const response = await fetch(ticket.url, {
+        method: "PUT",
+        headers: { "content-type": "image/jpeg" },
+        body: buffer,
+      });
+      assert(response.ok);
+      return { id: d.id, key: ticket.key, updated: d.updated };
+    };
+    await post(
+      other,
+      "complete",
+      await transfer(privateDraft, Buffer.from("invalid")),
+      415,
+    );
+    const upload = await transfer(privateDraft, await postcard());
+    await post(writer, "complete", upload, 404);
+    const bob = await post(other, "complete", upload);
+    await post(
+      writer,
+      "media",
+      { ...privateLetter, key: bob.assets[0].key },
+      404,
+    );
+    await post(writer, "delete", trash, 400);
+    const vault = join(dir, "backups"),
+      secret = randomBytes(32).toString("base64");
+    const first = await backup(readOnly, edge.storage, vault, secret);
+    assert.equal(first.attachments, 3);
+    const manifest = join(vault, first.dir, "manifest.alc");
+    const encrypted = await readFile(manifest);
+    assert(!encrypted.includes("A fictional note"));
+    await post(writer, "revoke", shared);
+    await post(reader, "read", { token: shared.token }, 404);
+    for (const asset of draft.assets)
+      await post(reader, "media", { key: asset.key, token: shared.token }, 404);
+    const back = await post(writer, "get", { id: letter });
+    const audio = back.assets[1];
+    edge.fail = true;
+    await post(writer, "detach", {
+      id: letter,
+      updated: back.updated,
+      key: audio.key,
+    });
+    await post(writer, "media", { id: letter, key: audio.key }, 404);
+    assert(edge.files.has("alc-private/media/" + audio.key));
+    edge.fail = false;
+    const sweep = async () =>
+      assert.equal(
+        (
+          await fetch(url + "api/maintenance", {
+            headers: { Authorization: "Bearer local-cron" },
+          })
+        ).status,
+        200,
+      );
+    await sweep();
+    assert(!edge.files.has("alc-private/media/" + audio.key));
+    await post(writer, "delete", { ...trash, confirmDelete: true });
+    await post(
+      other,
+      "delete-account",
+      { confirmDelete: true, password: "incorrect", account: "bob" },
+      403,
+    );
+    await other.goto(url + "#letters");
+    await other.locator("summary").click();
+    await other.getByLabel("Current password").fill("synthetic-test-password");
+    await click(other, "Delete account");
+    await click(other, "Cancel");
+    await click(other, "Delete account");
+    await click(other, "Permanently delete account");
+    await button(other, "Write to someone").waitFor();
+    assert.equal((await post(other, "session")).owner, null);
+    assert(!edge.files.has("alc-private/media/" + bob.assets[0].key));
+    await post(
+      other,
+      "login",
+      { name: "bob", password: "synthetic-test-password" },
+      401,
+    );
+    await admin.query(
+      "UPDATE alc.cleanup SET due=0; UPDATE alc.uploads SET expires=0",
+    );
+    await sweep();
+    assert.equal(
+      [...edge.files.keys()].filter((k) => k.startsWith("alc-private/")).length,
+      1,
+    );
+    console.log(
+      "Authorization, revocation, failed delete retry, account confirmation, sessions and media cleanup passed.",
+    );
+    await stop();
+    await clean();
+    const recover = () =>
+      restore(admin, target.storage, edge.storage, vault, secret, first.dir);
+    const tampered = Buffer.from(encrypted);
+    tampered[37] ^= 1;
+    await writeFile(manifest, tampered);
+    await assert.rejects(recover());
+    await writeFile(manifest, encrypted);
+    await assert.rejects(
+      restore(admin, target.storage, target.storage, vault, secret, first.dir),
+    );
+    assert.deepEqual(await recover(), {
+      users: 1,
+      letters: 1,
+      sessions: 0,
+      attachments: 1,
+    });
+    const result = (await admin.query("SELECT token,status FROM alc.letters"))
+      .rows[0];
+    assert.deepEqual(result, { token: null, status: "draft" });
+    assert(
+      target.files
+        .get("alc-private/media/" + draft.assets[0].key)
+        .equals(edge.files.get("alc-private/media/" + draft.assets[0].key)),
+    );
+    await db.close();
+    const restored = postgres(runtime(), target.storage);
+    const { application } = await import("../server/app.mjs");
+    const api = application(restored).listen(0, "127.0.0.1");
+    await once(api, "listening");
+    target.port = api.address().port;
+    const request = async (action, data, code = 200) => {
+      const r = await writer.request.post(target.url + "/api/" + action, {
+        headers: { "X-Letter": "1" },
+        data,
+      });
+      assert.equal(r.status(), code);
+      return r.json();
+    };
+    try {
+      await request("login", {
+        name: "alice",
+        password: "synthetic-test-password",
+      });
+      const current = await request("get", { id: letter });
+      await request("read", { token: shared.token }, 404);
+      assert.equal(current.assets.length, 1);
+      await request("delete", {
+        id: letter,
+        updated: current.updated,
+        confirmDelete: true,
+      });
+      assert(!target.files.has("alc-private/media/" + draft.assets[0].key));
+      await request("get", { id: letter }, 404);
+    } finally {
+      api.close();
+      api.closeAllConnections();
+    }
+    await prune(vault, secret, Date.now() + 31 * 86400000);
+    assert.deepEqual(await readdir(vault), []);
+    console.log(
+      "Encrypted backup, tamper rejection, fail-closed ledger, 30-day rotation and filtered database/media recovery passed.",
+    );
+  } finally {
+    await browser?.close();
+    await stop();
+    edge.close();
+    target.close();
+  }
+});

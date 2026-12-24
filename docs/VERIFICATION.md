@@ -1,0 +1,29 @@
+# Verification report
+
+## Local results
+
+Windows, Node.js 22.14, installed Chromium-family browser through Playwright and embedded PostgreSQL 17. The hosted path uses the actual PostgreSQL schema, roles, AWS S3 SDK and Express handlers. The tests use local HTTP simulation for Storage and a small simulation of Supabase’s bucket metadata tables. No real services or songs were used.
+
+| Check | Result |
+|---|---|
+| Clean `npm ci --include=optional` and `npm run build` | Passed. Vite reported nonblocking Lucide module directive warnings. Local SQLite emits Node’s experimental module warning. |
+| `npm test` | Passed both existing suites. Covers both writing paths, autosave retries, file-backed restart, private access, explicit shares, revocation, time capsules, all 48 sets, gifts, media validation, recipient openings and responsive views from 320 through 1920 px. |
+| Browser accessibility | Keyboard and reduced motion passed. No axe WCAG 2.1 A/AA violations in the tested states. This is not a full manual accessibility audit. |
+| `npm run test:production` | Passed from a clean installation. Applied the migrations twice. Wrong stage, public bucket and unauthorized SQL access were rejected. The backup reader could neither change letters nor read sessions. |
+| Restart and redeployment rehearsal | Wrote a fictional birthday letter with Lilac paper, Bouquet, photo, 5 MiB silent WAV and Memory Scrapbook. Restarted the application on the saved draft, then shared it. Built Vite again into a new directory and restarted a separate Node process on the same local origin. A separate 375 px browser session opened the identical link by keyboard and loaded both attachments. |
+| Authorization and removal | Rejected nonowner reads and uploads, oversized, damaged and unauthorized files, stale access, missing confirmation and wrong account password. Revocation stopped subsequent reads and both media requests. A simulated object deletion failure left work queued and the next maintenance call removed it. Letter and account cascade cleanup passed. |
+| Recovery | Encrypted logical snapshot of accounts, letters and media using the restricted reader. Tampering and a missing source ledger caused restore failure. A valid restore excluded removed users, letters, media and revoked shares. It restored the remaining photo byte-for-byte and allowed password sign-in. Simulated retention pruning after 31 days passed. |
+| Existing database | Used a read-only SQLite snapshot and a disposable local PostgreSQL database. The source had 2 accounts, 1 session, 5 letters (3 drafts and 2 shared) and 0 attachments. The importer compared all columns and counts. A separate fictional SQLite migration verified attachment bytes and an existing share token. The live SQLite database remains in place. |
+| Local entry | Checked `http://127.0.0.1:4173/` at 375 and 1360 px. Both entry buttons opened registration. The actual Vercel handler returned 503 without configuration. |
+| Dependency audit | `npm audit --omit=dev` reported zero known vulnerabilities at the time of testing. This is a point-in-time registry check. |
+
+## Hosted acceptance after approval
+
+The local Storage stand-in exercises HTTP methods, ranges, SDK signing and response sizes. It does not verify Supabase’s implementation of signatures, regional TLS, CORS, permissions, quotas or latency. A local rebuild cannot establish Vercel routing, deployment protection or real redeployment behavior.
+
+1. Use synthetic data and an approved protected Preview. Verify the matching project reference, environment stage, private buckets, denied anonymous object requests and `GET /api/health`. Check secure cookie attributes and confirm the runtime role cannot read an arbitrary letter outside an authorized transaction.
+2. From the landing page create a birthday draft. Add stationery, a gift, JPEG and authorized silent WAV larger than 4.5 MB. Verify the only direct file PUT goes to the configured Supabase staging location. Test signed upload expiry and wrong type or size. Check private final objects contain normalized data. Do not log capabilities or byte content.
+3. Refresh, sign out and return. Verify all choices and media. Save a private self-letter with a photo. From an independent signed-in account try the same letter and attachment IDs and confirm denial. Test scheduled access and private editing after opening.
+4. Create a link explicitly. Open the identical link from a separate application session without registering. With Vercel preview protection enabled, the tester may first need platform-level access. Repeat after a fresh deployment on the **same stable host**. Check desktop, a physical phone, keyboard, reduced motion, Safari, Firefox and a screen reader.
+5. Confirm link revocation disables the envelope, reveal and future media blocks. Confirm deleting a letter and deleting an account remove relational rows and final objects. Inspect the queue privately and verify authenticated maintenance. Confirm invalid secrets are rejected.
+6. Check the latest encrypted snapshot using the recovery drill on a separate empty project. Compare counts, recovery time and restored media. Verify alerts reach an operator. No production or preview release, hosted credential setup, paid service activation, timer installation, external alerts or off-site replication was performed here.
