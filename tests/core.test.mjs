@@ -145,8 +145,7 @@ const tests = async (browser, base) => {
   await desktop.locator(".brand").click();
   await desktop.waitForURL(base + "#");
   await click(desktop, "Write to someone");
-  await account(desktop, "first-user");
-  await click(desktop, "Write your letter");
+  await account(desktop, "first.user@example.com");
   await desktop.locator("textarea").waitFor();
   await check(desktop);
   const id = desktop.url().split("/").pop();
@@ -162,11 +161,66 @@ const tests = async (browser, base) => {
   );
   await click(desktop, "Continue");
   assert(await desktop.locator("textarea").isVisible());
+  // Editor inline field validation: highlights invalid fields, sets aria attributes, focuses first invalid, never toasts
+  await desktop.locator("#letter-to-error").waitFor();
+  await desktop.locator("#letter-message-error").waitFor();
+  assert.equal(
+    await desktop.locator("#letter-to").getAttribute("aria-invalid"),
+    "true",
+  );
+  assert.equal(
+    await desktop.locator("#letter-to").getAttribute("aria-describedby"),
+    "letter-to-error",
+  );
+  assert.equal(
+    await desktop.evaluate(() => document.activeElement?.id),
+    "letter-to",
+  );
+  assert.equal(await desktop.locator(".toast-card.toast-error").count(), 0);
   await desktop.getByPlaceholder("Recipient name").fill("Alex");
+  assert.equal(await desktop.locator("#letter-to-error").count(), 0);
+  // Reactive data binding: Recipient name immediately syncs salutation
+  assert.equal(await desktop.locator("[name=greeting]").inputValue(), "Dear Alex,");
   await desktop.getByPlaceholder("Your name").fill("Jules");
-  await desktop.locator("[name=greeting]").fill("Dearest Alex,");
+  assert.equal(await desktop.locator("[name=signature]").inputValue(), "With love,");
+  // Date sits cleanly above To, and "Samples" is removed in favor of Quick Phrases
+  assert.equal(await desktop.locator(".occasion-bar").count(), 0);
+  assert(!/\bsamples\b/i.test(await desktop.locator("main").innerText()));
+  const dateRect = await desktop.locator(".letter-date-line").boundingBox();
+  const toRect = await desktop.locator("#letter-to").boundingBox();
+  assert(dateRect.y + dateRect.height < toRect.y);
+  await desktop.getByRole("group", { name: "Greeting presets" }).getByRole("button", { name: "Dearest Alex,", exact: true }).click();
+  assert.equal(await desktop.locator("[name=greeting]").inputValue(), "Dearest Alex,");
+  const penBefore = await desktop.locator(".writing-pen-layer").evaluate((el) => ({
+    x: parseFloat(el.dataset.penTargetX || el.dataset.penX || "0"),
+    y: parseFloat(el.dataset.penTargetY || el.dataset.penY || "0"),
+  }));
+  await desktop.locator("textarea").click();
   await desktop.locator("textarea").fill(msg);
-  await desktop.locator("[name=signature]").pressSequentially("Always,");
+  const penAfter = await desktop.locator(".writing-pen-layer").evaluate((el) => ({
+    x: parseFloat(el.dataset.penTargetX || el.dataset.penX || "0"),
+    y: parseFloat(el.dataset.penTargetY || el.dataset.penY || "0"),
+  }));
+  assert(
+    penAfter.x !== penBefore.x || penAfter.y !== penBefore.y,
+    "Expected writing pen to track caret while typing",
+  );
+  await desktop.getByRole("tab", { name: "Closings" }).click();
+  await desktop.getByRole("group", { name: "Closing presets" }).getByRole("button", { name: "Always yours,", exact: true }).click();
+  assert.equal(await desktop.locator("[name=signature]").inputValue(), "Always yours,");
+  await desktop.locator("[name=signature]").fill("Always,");
+  await desktop.locator("#letter-sign-text").fill("Jules M.");
+  await desktop.getByRole("group", { name: "Signature style" }).getByRole("button", { name: /Fountain/ }).click();
+  await desktop.locator(".editor-cursive-preview.sig-fountain").waitFor();
+  await desktop.getByRole("group", { name: "Personal mark" }).getByRole("button", { name: "Moon" }).click();
+  await desktop.getByRole("button", { name: "Add hidden P.S." }).click();
+  await desktop.locator("#letter-ps").fill("Check the pocket of your blue coat.");
+  await desktop.getByRole("button", { name: "4-digit PIN" }).click();
+  await desktop.getByLabel("Set PIN digit 1").fill("2");
+  await desktop.getByLabel("Set PIN digit 2").fill("4");
+  await desktop.getByLabel("Set PIN digit 3").fill("6");
+  await desktop.getByLabel("Set PIN digit 4").fill("8");
+  await desktop.getByRole("button", { name: "Done" }).click();
   await saved(desktop);
   await text(desktop, "7 words");
   await desktop.reload();
@@ -175,6 +229,11 @@ const tests = async (browser, base) => {
     await desktop.locator("[name=signature]").inputValue(),
     "Always,",
   );
+  assert.equal(
+    await desktop.locator("#letter-sign-text").inputValue(),
+    "Jules M.",
+  );
+  await desktop.locator(".editor-cursive-preview.sig-fountain").waitFor();
   // Recover from a failed save using the visible Retry action.
   await desktop.route("**/api/save", (r) => r.abort(), { times: 1 });
   await desktop.locator("[name=signature]").fill("With love,");
@@ -182,6 +241,19 @@ const tests = async (browser, base) => {
   await click(desktop, "Retry");
   await saved(desktop);
   await click(desktop, "Continue");
+  // Cursive signature, chibi emblem, and PIN-locked hidden P.S. render on the live letter preview
+  await desktop.locator("article .paper-cursive-sign.sig-fountain").waitFor();
+  await desktop.locator("article [aria-label='Moon personal mark']").waitFor();
+  await desktop.locator("article").getByLabel("PIN digit 1").fill("1");
+  await desktop.locator("article").getByLabel("PIN digit 2").fill("1");
+  await desktop.locator("article").getByLabel("PIN digit 3").fill("1");
+  await desktop.locator("article").getByLabel("PIN digit 4").fill("1");
+  await desktop.locator("article .ps-pin-error").getByText(/Incorrect PIN/).waitFor();
+  await desktop.locator("article").getByLabel("PIN digit 1").fill("2");
+  await desktop.locator("article").getByLabel("PIN digit 2").fill("4");
+  await desktop.locator("article").getByLabel("PIN digit 3").fill("6");
+  await desktop.locator("article").getByLabel("PIN digit 4").fill("8");
+  await desktop.locator("article .paper-ps-text").getByText(/Check the pocket of your blue coat/).waitFor();
   await click(desktop, "Paper");
   await click(desktop, "Rose");
   assert.equal(
@@ -291,10 +363,212 @@ const tests = async (browser, base) => {
 
   await mobile.goto(base);
   await button(mobile, "Write to myself").tap();
-  await mobile.locator("form").waitFor();
+  await mobile.locator("form.auth-letter-card").waitFor();
+  assert.equal(await mobile.locator(".auth-art").count(), 0);
+  assert.equal(await mobile.locator(".privacy-note").count(), 0);
+  assert.equal(
+    await mobile.getByRole("button", { name: "Continue with Google" }).innerText(),
+    "",
+  );
+  assert.equal(
+    await mobile
+      .getByRole("button", { name: "Continue with Facebook" })
+      .innerText(),
+    "",
+  );
+  // Persistent visible labels above inputs with helpful example-based placeholders and registration-focused copy
+  assert.equal(
+    await mobile.locator("#email").getAttribute("type"),
+    "email",
+  );
+  assert.equal(
+    await mobile.locator("#email").getAttribute("placeholder"),
+    "e.g., juandelacruz@example.com",
+  );
+  assert.equal(
+    await mobile.locator("#password").getAttribute("placeholder"),
+    "Create a password",
+  );
+  assert.equal(
+    await mobile.locator("#confirm-password").getAttribute("placeholder"),
+    "Re-enter your password",
+  );
+  assert.equal(
+    (await mobile.locator('label[for="email"]').innerText()).trim(),
+    "Email",
+  );
+  assert.match(
+    await mobile.locator(".auth-sub").innerText(),
+    /Create an account/,
+  );
+  // Resting & empty: field title starts inside the input and example placeholder stays hidden
+  const emailInputBox = await mobile.locator("#email").boundingBox();
+  const emailRestingLabelBox = await mobile
+    .locator('label[for="email"]')
+    .boundingBox();
+  assert(
+    emailRestingLabelBox.y >= emailInputBox.y &&
+      emailRestingLabelBox.y + emailRestingLabelBox.height <=
+        emailInputBox.y + emailInputBox.height,
+  );
+  assert.equal(
+    await mobile
+      .locator("#confirm-password")
+      .evaluate((el) => getComputedStyle(el, "::placeholder").opacity),
+    "0",
+  );
+  // Clicking/focusing an empty field moves its title outside above the input and reveals its placeholder text
+  await mobile.locator("#confirm-password").click();
+  const confirmInputBox = await mobile
+    .locator("#confirm-password")
+    .boundingBox();
+  const confirmFloatedLabelBox = await mobile
+    .locator('label[for="confirm-password"]')
+    .boundingBox();
+  assert(
+    confirmFloatedLabelBox.y + confirmFloatedLabelBox.height <=
+      confirmInputBox.y + 1,
+  );
+  assert.equal(
+    await mobile
+      .locator("#confirm-password")
+      .evaluate((el) => getComputedStyle(el, "::placeholder").opacity),
+    "1",
+  );
+  assert.equal(
+    await mobile.locator("#confirm-password").getAttribute("placeholder"),
+    "Re-enter your password",
+  );
+  // Blurring while still empty returns the title inside and hides the placeholder again
+  await mobile.locator("#confirm-password").blur();
+  const confirmReturnedLabelBox = await mobile
+    .locator('label[for="confirm-password"]')
+    .boundingBox();
+  assert(
+    confirmReturnedLabelBox.y >= confirmInputBox.y &&
+      confirmReturnedLabelBox.y + confirmReturnedLabelBox.height <=
+        confirmInputBox.y + confirmInputBox.height,
+  );
+  assert.equal(
+    await mobile
+      .locator("#confirm-password")
+      .evaluate((el) => getComputedStyle(el, "::placeholder").opacity),
+    "0",
+  );
+  // Show-on-focus helper text & password checklist: hidden by default and tip removed
+  assert.equal(await mobile.locator(".pw-tip").count(), 0);
+  assert.equal(await mobile.locator("#email-hint").isVisible(), false);
+  assert.equal(await mobile.locator("#password-rules").isVisible(), false);
+  // Email helper reveals on focus, collapses on empty blur, and persists inline error on invalid blur
+  await mobile.locator("#email").click();
+  assert.equal(await mobile.locator("#email-hint").isVisible(), true);
+  assert.equal(
+    await mobile.locator("#email").getAttribute("aria-describedby"),
+    "email-hint",
+  );
+  await mobile.locator("#email").blur();
+  assert.equal(await mobile.locator("#email-hint").isVisible(), false);
+  assert.equal(await mobile.locator("#email-error").count(), 0);
+  await mobile.locator("#email").fill("not-an-email");
+  await mobile.locator("#email").blur();
+  assert.match(
+    await mobile.locator("#email-error").innerText(),
+    /valid email address/,
+  );
+  await mobile.locator("#email").fill("valid.blur@example.com");
+  await mobile.locator("#email").blur();
+  assert.equal(await mobile.locator("#email-error").count(), 0);
+  assert.equal(await mobile.locator("#email-hint").isVisible(), false);
+  await mobile.locator("#email").fill("");
+  await mobile.locator("#email").blur();
+  // Password checklist reveals on focus, stays open when toggling eye button, collapses on empty or satisfied blur
+  await mobile.locator("#password").click();
+  assert.equal(await mobile.locator("#password-rules").isVisible(), true);
+  assert.equal(
+    await mobile.locator("#password").getAttribute("aria-describedby"),
+    "password-rules",
+  );
+  await mobile.getByRole("button", { name: "Show password" }).click();
+  assert.equal(await mobile.locator("#password-rules").isVisible(), true);
+  await mobile.getByRole("button", { name: "Hide password" }).click();
+  await mobile.locator("#password").blur();
+  assert.equal(await mobile.locator("#password-rules").isVisible(), false);
+  await mobile.locator("#password").fill("Quiet#Morning2026");
+  assert.equal(
+    await mobile.locator("#password-rules .pw-checklist li.met").count(),
+    4,
+  );
+  await mobile.locator("#password").blur();
+  assert.equal(await mobile.locator("#password-rules").isVisible(), false);
+  await mobile.locator("#password").fill("");
+  await mobile.locator("#password").blur();
+  assert.equal(await mobile.locator(".auth-submit .auth-submit-icon").count(), 1);
+  // 1) Inline field validation on Register: empty submit flags inline errors (including required consent), focuses first invalid, no toast & no form alert
+  assert.equal(await mobile.locator("#accept-terms").isChecked(), false);
+  await click(mobile, "Create account");
+  await mobile.locator("#email-error").waitFor();
+  await mobile.locator("#password-error").waitFor();
+  await mobile.locator("#confirm-password-error").waitFor();
+  await mobile.locator("#accept-terms-error").waitFor();
+  assert.equal(
+    await mobile.locator("#email").getAttribute("aria-invalid"),
+    "true",
+  );
+  assert.match(
+    (await mobile.locator("#email").getAttribute("aria-describedby")) || "",
+    /email-error/,
+  );
+  assert.equal(
+    await mobile.locator("#accept-terms").getAttribute("aria-invalid"),
+    "true",
+  );
+  assert.equal(
+    await mobile.locator("#accept-terms").getAttribute("aria-describedby"),
+    "accept-terms-error",
+  );
+  assert.equal(
+    await mobile.evaluate(() => document.activeElement?.id),
+    "email",
+  );
+  assert.equal(await mobile.locator(".auth-form-alert").count(), 0);
+  assert.equal(await mobile.locator(".toast-card").count(), 0);
+  // Invalid email syntax shows inline error immediately on edit after submit
+  await mobile.locator("#email").fill("not-an-email");
+  assert.match(
+    await mobile.locator("#email-error").innerText(),
+    /valid email address/,
+  );
+  // Non-destructive legal modal preserves form inputs while viewing Terms & Privacy
+  await mobile.locator("#email").fill("second.user@example.com");
+  await mobile.locator("#password").fill("Synthetic#Letter2026!");
+  await mobile.locator("#confirm-password").fill("Synthetic#Letter2026!");
+  await mobile
+    .locator(".consent-label")
+    .getByRole("link", { name: "Terms of Service" })
+    .click();
+  await mobile.locator("dialog.legal-dialog[open]").waitFor();
+  assert.equal(await mobile.locator("#accept-terms").isChecked(), false);
+  await mobile
+    .locator("dialog.legal-dialog")
+    .getByRole("tab", { name: "Privacy Policy" })
+    .click();
+  await mobile
+    .locator("dialog.legal-dialog")
+    .getByRole("heading", { name: "Privacy Policy" })
+    .waitFor();
+  await mobile.keyboard.press("Escape");
+  assert.equal(await mobile.locator("dialog.legal-dialog[open]").count(), 0);
+  assert.equal(
+    await mobile.locator("#email").inputValue(),
+    "second.user@example.com",
+  );
+  assert.equal(
+    await mobile.locator("#password").inputValue(),
+    "Synthetic#Letter2026!",
+  );
   await check(mobile);
-  await account(mobile, "second-user");
-  await click(mobile, "Write your letter");
+  await account(mobile, "second.user@example.com");
+  await mobile.locator(".toast-card.toast-success").getByText("Account created!").waitFor();
   await mobile.locator("textarea").fill("private-text only for me");
   await saved(mobile);
   await mobile.reload();
@@ -353,9 +627,81 @@ const tests = async (browser, base) => {
   await request(mobile, "get", { id: privateId }, 401);
   await openMenu(mobile);
   await click(mobile, "Sign in");
-  await account(mobile, "second-user", "Sign in");
+  assert.equal(
+    await mobile.locator("#email").getAttribute("placeholder"),
+    "Enter your email",
+  );
+  // 2) Form-level alert banner on failed login: generic anti-enumeration error, dismissible, auto-vanishes after 3s, never a toast
+  await mobile.locator("#email").fill("second.user@example.com");
+  await mobile.locator("#password").fill("Wrong#Password2026!");
+  await click(mobile, "Sign in");
+  const authAlert = mobile.locator('.auth-form-alert[role="alert"]');
+  await authAlert.waitFor();
+  assert.match(await authAlert.innerText(), /Incorrect email or password\./);
+  assert.equal(await mobile.locator(".toast-card.toast-error").count(), 0);
+  await check(mobile);
+  await authAlert.getByRole("button", { name: "Dismiss alert" }).click();
+  assert.equal(await authAlert.count(), 0);
+  // Confirm the form alert banner automatically vanishes after 3 seconds
+  await click(mobile, "Sign in");
+  await authAlert.waitFor();
+  await authAlert.waitFor({ state: "detached", timeout: 4500 });
+  // 3) Global network/system error routes to deduplicated corner toast (not form banner)
+  await mobile.route("**/api/login", (r) => r.abort(), { times: 2 });
+  await click(mobile, "Sign in");
+  await mobile
+    .locator(".toast-card.toast-error")
+    .getByText("Connection error. Please try again.")
+    .waitFor();
+  await click(mobile, "Sign in");
+  await mobile.waitForTimeout(120);
+  assert.equal(await mobile.locator(".toast-card.toast-error").count(), 1);
+  assert.equal(await mobile.locator(".auth-form-alert").count(), 0);
+  await mobile
+    .locator(".toast-card.toast-error")
+    .getByRole("button", { name: "Dismiss notification" })
+    .click();
+  assert.equal(await mobile.locator(".toast-card.toast-error").count(), 0);
+  await account(mobile, "second.user@example.com", "Sign in");
+  await mobile
+    .locator(".toast-card.toast-success")
+    .getByText("Signed in successfully.")
+    .waitFor();
+  // Successful Sign in directs straight into creating a letter (#create) on Step 1 (Write a letter)
+  await mobile.getByRole("heading", { name: "Write a letter" }).waitFor();
+  assert.match(mobile.url(), /#create$/);
+  assert.equal(
+    await mobile
+      .locator(".kind-switch")
+      .getByRole("button", { name: "Write to someone" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await mobile.locator("textarea").waitFor();
+  assert.equal(await mobile.locator(".occasion-bar").count(), 0);
+  await check(mobile);
+  // My Letters remains accessible from the header navigation without creating phantom drafts
+  await library(mobile);
   await click(mobile, "Delete");
+  // While modal dialog is active, background is static, unscrollable, and inaccessible
+  await mobile.locator("dialog[open]").waitFor();
+  assert.deepEqual(
+    await mobile.evaluate(() => ({
+      modalClass: document.documentElement.classList.contains("modal-open"),
+      htmlOverflow: getComputedStyle(document.documentElement).overflow,
+      bodyPosition: getComputedStyle(document.body).position,
+    })),
+    { modalClass: true, htmlOverflow: "hidden", bodyPosition: "fixed" },
+  );
+  await mobile.mouse.wheel(0, 400);
+  assert.equal(await mobile.evaluate(() => window.scrollY), 0);
   await click(mobile, "Delete letter");
+  assert.equal(
+    await mobile.evaluate(() =>
+      document.documentElement.classList.contains("modal-open"),
+    ),
+    false,
+  );
   await text(mobile, "Letter deleted.");
   await mobile.getByText(/haven’t written/).waitFor();
   await request(mobile, "get", { id: privateId }, 404);
@@ -388,9 +734,125 @@ const tests = async (browser, base) => {
   });
   await request(reader, "read", { token: shared.token }, 404);
   await request(desktop, "new", { kind: "invalid" }, 400);
-  await request(desktop, "register", { name: "ab", password: "short" }, 400);
+  // Email, password complexity (8+ chars, upper & lower, number, special char), and consent policy checks
+  await request(
+    desktop,
+    "register",
+    { email: "not-an-email", password: "Quiet#Morning2026", acceptedTerms: true },
+    400,
+  );
+  await request(
+    desktop,
+    "register",
+    { email: "user@localhost", password: "Quiet#Morning2026", acceptedTerms: true },
+    400,
+  );
+  await request(
+    desktop,
+    "register",
+    { email: "juan..delacruz@example.com", password: "Quiet#Morning2026", acceptedTerms: true },
+    400,
+  );
+  await request(
+    desktop,
+    "register",
+    { email: "juan dela@example.com", password: "Quiet#Morning2026", acceptedTerms: true },
+    400,
+  );
+  await request(
+    desktop,
+    "register",
+    { email: "guard.short@example.com", password: "Aa1!567", acceptedTerms: true },
+    400,
+  );
+  await request(
+    desktop,
+    "register",
+    { email: "guard.nocase@example.com", password: "lowercase123!", acceptedTerms: true },
+    400,
+  );
+  await request(
+    desktop,
+    "register",
+    { email: "guard.nonum@example.com", password: "NoNumberHere!", acceptedTerms: true },
+    400,
+  );
+  await request(
+    desktop,
+    "register",
+    { email: "guard.nosym@example.com", password: "NoSymbol1234", acceptedTerms: true },
+    400,
+  );
+  await request(
+    desktop,
+    "register",
+    {
+      email: "guard.mismatch@example.com",
+      password: "Quiet#Morning2026",
+      confirmPassword: "Different#Password2026",
+      acceptedTerms: true,
+    },
+    400,
+  );
+  // Backend rejects registration without explicit Terms & Privacy consent
+  await request(
+    reader,
+    "register",
+    {
+      email: "no.consent@example.com",
+      password: "Quiet#Morning2026",
+      confirmPassword: "Quiet#Morning2026",
+      acceptedTerms: false,
+    },
+    400,
+  );
+  // Accepts a valid email + password meeting all 4 rules + consent and supports case-insensitive login
+  await request(
+    reader,
+    "register",
+    {
+      email: "jerome.test@example.com",
+      password: "betatesting0101@J",
+      confirmPassword: "betatesting0101@J",
+      acceptedTerms: true,
+    },
+    200,
+  );
+  await request(reader, "logout", {}, 200);
+  await request(
+    reader,
+    "login",
+    { email: "Jerome.Test@EXAMPLE.COM", password: "betatesting0101@J" },
+    200,
+  );
+  await request(reader, "logout", {}, 200);
+  // Standalone Terms of Service and Privacy Policy pages are accessible via footer links
+  await desktop.goto(base);
+  await desktop.locator("footer.site-footer").getByRole("link", { name: "Terms of Service" }).click();
+  await desktop.locator(".legal-sheet").getByRole("heading", { name: "Terms of Service" }).waitFor();
+  await check(desktop);
+  await desktop.locator("footer.site-footer").getByRole("link", { name: "Privacy Policy" }).click();
+  await desktop.locator(".legal-sheet").getByRole("heading", { name: "Privacy Policy" }).waitFor();
+  await check(desktop);
+  // Per-account brute-force lockout after 5 failed attempts on a dedicated target email
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await request(
+      reader,
+      "login",
+      { email: "lockout.target@example.com", password: "Wrong#Password2026!" },
+      401,
+    );
+  }
+  await request(
+    reader,
+    "login",
+    { email: "lockout.target@example.com", password: "Wrong#Password2026!" },
+    429,
+  );
+  await request(reader, "oauth", { provider: "google", intent: "login" }, 501);
+  await request(reader, "oauth", { provider: "facebook", intent: "register" }, 501);
+  await request(reader, "oauth", { provider: "unknown" }, 400);
   await click(mobile, "Write to myself");
-  await click(mobile, "Write your letter");
   await mobile.locator("textarea").fill("For tomorrow.");
   await click(mobile, "Continue");
   await click(mobile, "Paper");
@@ -449,8 +911,7 @@ const tests = async (browser, base) => {
     await withServer(db, async (url) => {
       await persistent.goto(url);
       await click(persistent, "Write to myself");
-      await account(persistent, "returning_writer");
-      await click(persistent, "Write your letter");
+      await account(persistent, "returning.writer@example.com");
       await persistent
         .locator("textarea")
         .fill("Remember this after a restart.");

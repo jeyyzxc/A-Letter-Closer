@@ -25,9 +25,9 @@ export function useClock(dates) {
   return now;
 }
 
-export function Schedule({ value, change }) {
+export function Schedule({ value, change, error, inputRef }) {
   return (
-    <div className="schedule">
+    <div className={`schedule${error ? " is-invalid" : ""}`}>
       <label>
         <input
           type="checkbox"
@@ -40,16 +40,25 @@ export function Schedule({ value, change }) {
         <>
           <label htmlFor="open-date">Open after (local time)</label>
           <input
+            ref={inputRef}
             id="open-date"
             type="datetime-local"
             required
             value={value}
+            aria-invalid={Boolean(error) || undefined}
+            aria-describedby={error ? "open-date-error" : "open-date-hint"}
             onChange={(e) => change(e.target.value)}
           />
-          <small>
-            Your letter stays sealed until then. A reminder will appear in My
-            Letters when it’s ready.
-          </small>
+          {error ? (
+            <p id="open-date-error" className="field-error">
+              {error}
+            </p>
+          ) : (
+            <small id="open-date-hint">
+              Your letter stays sealed until then. A reminder will appear in My
+              Letters when it’s ready.
+            </small>
+          )}
         </>
       )}
     </div>

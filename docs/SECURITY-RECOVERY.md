@@ -4,7 +4,7 @@
 
 | Data | Existing loopback path | Hosted path and lifetime |
 |---|---|---|
-| Accounts | SQLite `users` with canonical username, salt and scrypt password verifier | `alc.users` in Supabase PostgreSQL, retained until confirmed account deletion |
+| Accounts | SQLite `users` with canonical email, salt, scrypt password verifier, and consent metadata | `alc.users` in Supabase PostgreSQL, retained until confirmed account deletion |
 | Sessions | SQLite `sessions` stores only the hash of the cookie secret | `alc.sessions` in PostgreSQL, seven days or logout. Account deletion invalidates every session |
 | Drafts, letters and personalization | SQLite `letters` contains the owner, JSON body, status, token and timestamps | `alc.letters` with the original body, IDs, tokens and millisecond timestamps. Saved text, stationery, opening, gifts, notes, stickers and schedules have no TTL |
 | Shared access | Random 256-bit token in a URL fragment | Same format and bearer access until owner revocation, letter or account deletion |
@@ -14,7 +14,7 @@
 | Client state | React memory, session cookie, temporary browser object URLs | Same. No localStorage, sessionStorage, IndexedDB or service worker persistence. Unsaved changes can be lost if a tab is forced closed |
 | Files | `letters.sqlite` or explicit `DB` plus SQLite journal files, built `dist` assets | The Vercel function has no database file, permanent upload folder or local cache dependency. Native image work uses request buffers. Test databases, embedded Postgres and temporary rebuilds live on the test host. Backups live on a separate operator volume |
 
-No expiry job targets accounts, letters, drafts, saved media or shares. Sealing a future letter restricts access until the owner opens it after the selected time. Active sender edits to shared letters begin with explicit revocation, preserving control of earlier recipients’ access. Deleting a letter requires a confirmation and matching revision. Deleting an account requires its current password and a confirmation. Hard deletes remove relational data in a transaction. The owner can reuse the username later without acquiring the old data.
+No expiry job targets accounts, letters, drafts, saved media or shares. Sealing a future letter restricts access until the owner opens it after the selected time. Active sender edits to shared letters begin with explicit revocation, preserving control of earlier recipients’ access. Deleting a letter requires a confirmation and matching revision. Deleting an account requires its current password and a confirmation. Hard deletes remove relational data in a transaction. The owner can reuse the email address later without acquiring the old data.
 
 ## Access controls
 

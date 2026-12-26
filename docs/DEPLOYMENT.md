@@ -48,7 +48,7 @@ SELECT file, applied FROM alc.migrations ORDER BY file;
 SELECT stage, alc.storage_ready() FROM alc.environment;
 ```
 
-Expect four files, the correct stage and `true`. The app uses its existing username and password authentication with PostgreSQL storing the original password verifiers. No Supabase Auth accounts, mail service or browser SDK are needed.
+Expect five files, the correct stage and `true`. The app uses email and password authentication with PostgreSQL storing the password verifiers. No Supabase Auth accounts, mail service or browser SDK are needed.
 
 ## 3. Set runtime secrets
 
@@ -65,7 +65,7 @@ Use [.env.example](../.env.example) as the list of required names. In Vercel Pro
 
 The stage must match the database. The DB username suffix must match the Storage project reference. The function returns a generic 503 if configuration, database permissions or bucket privacy fail. Preview and production always use HTTPS-only host cookies. Never add administrator, backup or recovery credentials to Vercel.
 
-For a local test against the development Supabase project use `node --env-file=/secure/development.env server/index.mjs` with the six development values. Open `http://127.0.0.1:4173/`. Run this separately from the SQLite preview or set `PORT` to an unused port. Do not set `NODE_ENV=production` for plain HTTP loopback testing.
+For a local test against the development Supabase project use `node --env-file=/secure/development.env server/index.mjs` with the six development values. Open `http://127.0.0.1:4175/`. Run this separately from the SQLite preview or set `PORT` to an unused port. Do not set `NODE_ENV=production` for plain HTTP loopback testing.
 
 ## 4. Transfer SQLite once at the approved cutover
 

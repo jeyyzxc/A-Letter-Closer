@@ -494,6 +494,31 @@ export const collections = rows.map(
   },
 );
 export const occasions = collections.map((c) => c.name);
+export const signStyles = [
+  "None",
+  "Classic",
+  "Fountain",
+  "Fine Nib",
+  "Handwritten",
+  "Casual",
+  "Calligraphy",
+];
+export const psModes = ["scratch", "pin"];
+export const signMarks = [
+  "None",
+  "Heart",
+  "Moon",
+  "Sun",
+  "Star",
+  "Rose",
+  "Sunflower",
+  "Butterfly",
+  "Dove",
+  "Coffee",
+  "Cat",
+  "Music",
+  "Clover",
+];
 export const defaults = {
   occasion: occasions[0],
   ...collections[0].sets[0].style,
@@ -501,6 +526,13 @@ export const defaults = {
   pinned: [],
   stickers: [],
   gifts: [],
+  ps: "",
+  psMode: "scratch",
+  psPin: "",
+  signText: "",
+  signStyle: "None",
+  signMark: "None",
+  handSign: [],
 };
 export const styleKeys = Object.keys(choices).filter(
   (key) => key !== "opening",

@@ -6,6 +6,7 @@ import { Paper, StepBar } from "./Stationery";
 import { Keepsakes, Asset } from "./Extras";
 import { api } from "../api/client";
 import { Alert } from "../components/ui";
+import { useModalScrollLock } from "../components/scrollLock";
 
 const prompts = {
   Classic: "Break the wax seal",
@@ -205,6 +206,7 @@ export function Reveal({
 export function TestOpening({ d }) {
   const dialog = useRef();
   const [running, run] = useState(false);
+  useModalScrollLock(running);
   function close() {
     dialog.current.close();
     run(false);

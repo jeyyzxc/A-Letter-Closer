@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node tests/core.test.mjs && node tests/features.test.mjs",
     "build": "vite build",
+    "dev": "node --watch server/index.mjs",
     "start": "node server/index.mjs",
     "references": "node tests/features.test.mjs --screenshots && node tests/references.mjs",
     "test:production": "node tests/production.test.mjs",
@@ -16,9 +17,15 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
     "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "@fontsource/alex-brush": "^6.0.0",
+    "@fontsource/allura": "^6.0.0",
     "@fontsource/caveat": "^5.3.1",
     "@fontsource/cormorant-garamond": "^5.3.1",
     "@fontsource/dm-sans": "^5.3.1",
+    "@fontsource/great-vibes": "^6.0.0",
+    "@fontsource/la-belle-aurore": "^6.0.0",
+    "@fontsource/marck-script": "^6.0.0",
+    "@fontsource/sacramento": "^6.0.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "lucide-react": "^1.96.0",

@@ -21,7 +21,6 @@ const foregroundLetters = [
     occasion: "Birthday",
     label: "Birthday",
     script: "Happy Birthday",
-    subline: "Make a wish",
     face: "front",
     stamp: "Cake",
     paper: "#faf2e6",
@@ -50,7 +49,6 @@ const foregroundLetters = [
     occasion: "Valentine’s Day",
     label: "Valentine’s Day",
     script: "Mon Amour",
-    subline: "Feb. 14",
     face: "seal",
     stamp: "Heart",
     paper: "#efbec6",
@@ -79,7 +77,6 @@ const foregroundLetters = [
     occasion: "Debut",
     label: "Debut",
     script: "Happy 18th",
-    subline: "For your debut",
     face: "front",
     stamp: "Crown",
     paper: "#f5e9ee",
@@ -108,7 +105,6 @@ const foregroundLetters = [
     occasion: "Anniversary",
     label: "Anniversary",
     script: "Happy Anniversary",
-    subline: "Every year with you",
     face: "seal",
     stamp: "Rose",
     paper: "#963344",
@@ -138,7 +134,6 @@ const foregroundLetters = [
     occasion: "Wedding",
     label: "Wedding",
     script: "My Love",
-    subline: "To the two of you",
     face: "front",
     stamp: "Rings",
     paper: "#f3cad0",
@@ -167,7 +162,6 @@ const foregroundLetters = [
     occasion: "No occasion",
     label: "Everyday letter",
     script: "Dear You,",
-    subline: "Just a note",
     face: "seal",
     stamp: "Heart",
     paper: "#f7ecdc",
@@ -196,7 +190,6 @@ const foregroundLetters = [
     occasion: "Christmas",
     label: "Christmas",
     script: "Merry Christmas",
-    subline: "Dec. 25",
     face: "front",
     stamp: "Holly",
     paper: "#f8f1e6",
@@ -225,7 +218,6 @@ const foregroundLetters = [
     occasion: "Thank you",
     label: "Thank you",
     script: "Thank You",
-    subline: "With gratitude",
     face: "seal",
     stamp: "Tulip",
     paper: "#dfa0a9",
@@ -254,7 +246,6 @@ const foregroundLetters = [
     occasion: "Graduation",
     label: "Graduation",
     script: "So Proud of You",
-    subline: "Congrats",
     face: "front",
     stamp: "Cap",
     paper: "#f6f2eb",
@@ -593,9 +584,6 @@ function PaperEnvelope3D({ item, interactive = false }) {
           )}
           <span className="paper-address" aria-hidden="true">
             <span className="paper-script">{item.script || "With Love"}</span>
-            {item.subline && (
-              <span className="paper-subline">{item.subline}</span>
-            )}
           </span>
           <span className="paper-grain" aria-hidden="true" />
           <span className="paper-shade" aria-hidden="true" />

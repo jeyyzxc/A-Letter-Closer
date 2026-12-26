@@ -2,6 +2,16 @@ export const go = (route) => {
   location.hash = route;
 };
 
+export function isSystemError(error) {
+  if (!error) return false;
+  if (error.network) return true;
+  return (
+    typeof error.status === "number" &&
+    error.status >= 500 &&
+    error.status !== 501
+  );
+}
+
 export async function api(action, values = {}) {
   let response;
   try {
@@ -17,14 +27,17 @@ export async function api(action, values = {}) {
       ),
     });
   } catch {
-    throw new Error(
-      "Couldn’t reach A Letter Closer. Check your connection and try again.",
-    );
+    const error = new Error("Connection error. Please try again.");
+    error.network = true;
+    throw error;
   }
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {
     const error = new Error(
-      result?.error || "Something went wrong. Please try again.",
+      result?.error ||
+        (response.status >= 500
+          ? "Something went wrong on our end. Please try again."
+          : "Something went wrong. Please try again."),
     );
     error.status = response.status;
     throw error;

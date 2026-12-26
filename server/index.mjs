@@ -18,6 +18,19 @@ const app = hosted
         cronSecret: env.CRON_SECRET,
       })
     : application((await import("./local.mjs")).local(), { dist });
-const server = app.listen(Number(env.PORT || 4173), "127.0.0.1", () =>
+const port = Number(env.PORT || 4175);
+const server = app.listen(port, "127.0.0.1", () =>
   console.log("Ready at http://127.0.0.1:" + server.address().port),
 );
+server.on("error", (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(
+      `Port ${port} is already in use by an older server process.\n` +
+        `Stop the older process (Ctrl+C in its terminal, or run:\n` +
+        `  Get-NetTCPConnection -LocalPort ${port} | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }\n` +
+        `in PowerShell), then run npm run dev or npm start again.`,
+    );
+    process.exit(1);
+  }
+  throw err;
+});

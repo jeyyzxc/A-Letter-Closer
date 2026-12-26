@@ -3,7 +3,14 @@ import { rateLimit } from "express-rate-limit";
 import { hydrate } from "../shared/model.mjs";
 import { problem, validId } from "./common.mjs";
 import { digest } from "./postgres.mjs";
-import { signIn, loginName, closeAccount, age, throttle } from "./auth.mjs";
+import {
+  signIn,
+  loginName,
+  closeAccount,
+  age,
+  throttle,
+  startOAuth,
+} from "./auth.mjs";
 import { attach, download } from "./attachments.mjs";
 import { letters } from "./letters.mjs";
 
@@ -23,6 +30,8 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       "Content-Security-Policy":
         "default-src 'self'; connect-src 'self' https://*.supabase.co https://*.storage.supabase.co; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
       "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
       "Cross-Origin-Resource-Policy": "same-origin",
     });
     if (!secure && !localHosts.includes(req.hostname)) throw denied();
@@ -43,7 +52,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     }
     next();
   });
-  if (dist) app.use(express.static(dist));
+  if (dist) app.use(express.static(dist, { cacheControl: false }));
   if (store.cloud) {
     app.get("/api/maintenance", async (req, res) => {
       if (!cronSecret || req.get("authorization") !== "Bearer " + cronSecret)
@@ -59,7 +68,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     });
   } else {
     app.use(
-      ["/api/login", "/api/register", "/api/delete-account"],
+      ["/api/login", "/api/register", "/api/oauth", "/api/delete-account"],
       rateLimit({
         limit: 30,
         windowMs: 60000,
@@ -78,13 +87,18 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     if (!body || Array.isArray(body) || typeof body !== "object")
       throw problem(400, "Missing request data.");
     const auth = ["register", "login"].includes(action);
+    if (action === "oauth") {
+      const origin = (secure ? "https://" : "http://") + req.get("host");
+      const flow = startOAuth(body, origin);
+      return res.json({ authorizeUrl: flow.authorizeUrl });
+    }
     const share =
       ["read", "seal", "media"].includes(action) && validId(body.token)
         ? body.token
         : "";
     const ctx = {
       session: digest(req.headers.cookie?.match(pattern)?.[1] || ""),
-      login: auth ? loginName(body) : "",
+      login: auth ? loginName(body, { register: action === "register" }) : "",
       share,
       write:
         !auth &&
@@ -100,7 +114,10 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       await throttle(store, ip, action === "prepare" ? "media" : "auth", 30);
     }
     const result = await store.tx(ctx, async (db) => {
-      if (auth) return signIn(db, ctx, body.password, action === "register");
+      if (auth)
+        return signIn(db, ctx, body.password, action === "register", {
+          termsVersion: body.termsVersion,
+        });
       if (action === "session") return { owner: db.owner || null };
       if (action === "logout") {
         await db.run("DELETE FROM sessions WHERE hash=?", ctx.session);
@@ -165,8 +182,10 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
   });
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
-    if (error.display)
+    if (error.display) {
+      if (error.retryAfter) res.set("Retry-After", String(error.retryAfter));
       return res.status(error.status).json({ error: error.message });
+    }
     if (
       error.type === "entity.too.large" ||
       error.type === "entity.parse.failed"

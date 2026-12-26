@@ -5,15 +5,22 @@ import "@fontsource/cormorant-garamond/latin-600-italic.css";
 import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-600.css";
 import "@fontsource/caveat/latin-500.css";
+import "@fontsource/allura/latin-400.css";
+import "@fontsource/alex-brush/latin-400.css";
+import "@fontsource/sacramento/latin-400.css";
+import "@fontsource/la-belle-aurore/latin-400.css";
+import "@fontsource/marck-script/latin-400.css";
 import "./styles/base.css";
 import "./styles/landing.css";
 import "./styles/workspace.css";
 import "./styles/studio.css";
 import { selectOccasion } from "../shared/catalog.mjs";
 import { Home } from "./features/Home";
-import { Compose } from "./features/Compose";
+import { Compose, CreateLetter } from "./features/Compose";
 import { Collection, Receiver, Unavailable } from "./features/Letters";
-import { Alert, Auth, Header, Loading, useAction } from "./components/ui";
+import { LegalPage } from "./features/Legal";
+import { Alert, Auth, Footer, Header, Loading, useAction } from "./components/ui";
+import { ToastProvider, useToast } from "./components/Toast";
 import { api, go, flush, hasUnsaved, discardUnsaved } from "./api/client";
 
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -24,10 +31,11 @@ window.scrollTo(0, 0);
 
 const route = () => location.hash.slice(1);
 const authPage = (page) => ["register", "login"].includes(page);
+const legalPage = (page) => ["terms", "privacy"].includes(page);
 const titles = {
+  create: "Write a letter",
   letters: "My Letters",
   read: "You have a letter",
-  occasion: "Occasion",
   extras: "Gifts & media",
   opening: "Opening style",
   write: "Write",
@@ -35,21 +43,51 @@ const titles = {
   preview: "Preview",
   login: "Sign in",
   register: "Create account",
+  terms: "Terms of Service",
+  privacy: "Privacy Policy",
 };
 
-async function createLetter(kind, account, occasion) {
+async function createLetter(kind, account, occasion, step = "write") {
   const { id } = await api("new", { kind, account });
   if (occasion && occasion !== "No occasion") {
     const draft = await api("get", { id });
     await api("save", { ...draft, ...selectOccasion(draft, occasion) });
   }
-  go("occasion/" + id);
+  go(step + "/" + id);
+}
+
+async function saveNewLetter(draft, account, step = "style") {
+  const { id } = await api("new", { kind: draft.kind, account });
+  const fresh = await api("get", { id });
+  const withStyle =
+    draft.occasion && draft.occasion !== "No occasion"
+      ? { ...fresh, ...selectOccasion(fresh, draft.occasion) }
+      : fresh;
+  await api("save", {
+    ...withStyle,
+    to: draft.to,
+    sender: draft.sender,
+    greeting: draft.greeting,
+    message: draft.message,
+    signature: draft.signature,
+    signText: draft.signText || "",
+    signStyle: draft.signStyle || "None",
+    ps: draft.ps || "",
+    psMode: draft.psMode || "scratch",
+    psPin: draft.psPin || "",
+    signMark: draft.signMark || "None",
+    handSign: Array.isArray(draft.handSign) ? draft.handSign : [],
+  });
+  go(step + "/" + id);
 }
 
 function App() {
   const [view, setView] = useState({ path: route(), loading: true });
   const [owner, setOwner] = useState(null);
-  const { busy, run, error } = useAction();
+  const toast = useToast();
+  const { busy, run, error, clearError } = useAction({
+    onSystemError: (msg) => toast.error(msg),
+  });
   const { path, loading, data } = view;
   const [page, id] = path.split("/");
   const home = !page;
@@ -90,27 +128,26 @@ function App() {
       setOwner(user);
       let data;
       if (page === "read") data = await api("seal", { token: id });
-      else if (authPage(page)) {
-        if (user) return go("letters");
+      else if (legalPage(page)) {
+        /* Accessible whether signed in or visiting */
+      } else if (authPage(page)) {
+        if (user) return go("create");
       } else if (page) {
-        if (!user) return go("login/" + path);
-        if (page === "letters") data = await api("list");
+        if (!user) return go(page === "create" ? "login" : "login/" + path);
+        if (page === "create") {
+          /* Ready to write immediately before persisting a draft */
+        } else if (page === "occasion") {
+          return go(id ? "write/" + id : "create");
+        } else if (page === "letters") data = await api("list");
         else if (
-          [
-            "occasion",
-            "write",
-            "style",
-            "extras",
-            "opening",
-            "preview",
-          ].includes(page)
+          ["write", "style", "extras", "opening", "preview"].includes(page)
         ) {
           data = await api("get", { id });
           if (request !== generation.current) return;
           if (data.status !== "draft" && page !== "preview")
             return go("preview/" + id);
           if (
-            !["occasion", "write"].includes(page) &&
+            page !== "write" &&
             data.status === "draft" &&
             (!data.message.trim() || !data.to.trim())
           )
@@ -172,6 +209,7 @@ function App() {
       if (!(await leaveDraft())) return;
       await api("logout");
       setOwner(null);
+      toast.success("Signed out.");
       if (route()) go("");
       else navigate();
     });
@@ -195,11 +233,13 @@ function App() {
           start={(kind, occasion) => run(() => start(kind, occasion))}
           busy={busy || loading}
           error={error}
+          onDismissError={clearError}
         />
       );
     if (loading) return <Loading />;
+    if (legalPage(page)) return <LegalPage doc={page} />;
     if (authPage(page)) {
-      const target = path.slice(page.length + 1) || "letters";
+      const target = path.slice(page.length + 1) || "create";
       return (
         <Auth
           register={page === "register"}
@@ -215,6 +255,12 @@ function App() {
         />
       );
     }
+    if (page === "create")
+      return (
+        <CreateLetter
+          onStart={(draft, step) => saveNewLetter(draft, owner, step)}
+        />
+      );
     if (page === "read") return <Receiver token={id} design={data} />;
     if (page === "letters")
       return <Collection initial={data} owner={owner} start={start} />;
@@ -234,10 +280,15 @@ function App() {
       </a>
       <Header key={"header-" + path} {...{ owner, signOut, busy }} />
       <main key={path} id="main" ref={main} tabIndex={-1}>
-        {!home && <Alert error={error} />}
+        {!home && <Alert error={error} onDismiss={clearError} />}
         {content()}
       </main>
+      <Footer />
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(
+  <ToastProvider>
+    <App />
+  </ToastProvider>,
+);

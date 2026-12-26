@@ -12,7 +12,7 @@ npm run build
 npm start
 ```
 
-Open [A Letter Closer](http://127.0.0.1:4173/). The server binds only to 127.0.0.1. If it is already running, open that URL directly. Use Ctrl+C to stop a foreground server. Rebuild after frontend changes and restart after server changes. Set `PORT` or `DB` to override the port or SQLite file path. No service accounts, environment secrets or email providers are needed.
+Open [A Letter Closer](http://127.0.0.1:4175/). The server binds only to 127.0.0.1. If it is already running, open that URL directly. Use Ctrl+C to stop a foreground server. Rebuild after frontend changes and restart after server changes. Set `PORT` or `DB` to override the port or SQLite file path. No service accounts, environment secrets or email providers are needed.
 
 ## Hosting and recovery
 
@@ -26,7 +26,7 @@ Run `npm run test:production` after the build for a disposable PostgreSQL cluste
 
 ## Write and share
 
-- Choose **Write to someone** or **Write to myself**. Create a local username and password or sign in. Keep the password safe. There is no email or password recovery.
+- Choose **Write to someone** or **Write to myself**. Create a local account with your email and password, or sign in. Keep the password safe. There is no automated email delivery or password recovery.
 - Drafts save as you write. Wait for **Saved** before closing the tab. A stale tab cannot overwrite a newer revision. Copy unsaved text before reloading a conflicting draft.
 - Personalize the paper, ink, font and stamp. Preview the result, then explicitly confirm sharing or save privately. For future letters choose a local date and time. My Letters shows an in-app reminder when the letter is ready. No email or background notification is sent.
 - Anyone with an active shared link can read the letter without registering. Open the link in an independent browser on the same computer to try it locally. In My Letters, **Revoke link** returns a shared letter to drafts for editing and disables that link. Deleting a letter also disables access. Neither action can retrieve an existing copy.

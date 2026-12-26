@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Lock,
   Link2,
@@ -21,6 +21,7 @@ import {
   WriteSomeoneIcon,
   useAction,
 } from "../components/ui";
+import { useToast } from "../components/Toast";
 import { api, go } from "../api/client";
 
 const categories = {
@@ -38,8 +39,10 @@ export function Collection({ initial, owner, start }) {
   const [letters, setLetters] = useState(initial);
   const [filter, setFilter] = useState("all");
   const [pending, setPending] = useState(null);
-  const [notice, setNotice] = useState("");
-  const { run, error, busy } = useAction();
+  const toast = useToast();
+  const { run, error, clearError, busy } = useAction({
+    onSystemError: (msg) => toast.error(msg),
+  });
   const now = useClock(letters.map((l) => l.opensAt));
   const ready = letters.filter((l) => l.opensAt && l.opensAt <= now);
   const shown = letters.filter((l) => filter === "all" || filter === l.status);
@@ -47,7 +50,6 @@ export function Collection({ initial, owner, start }) {
   function confirm() {
     const { action, letter } = pending;
     setPending(null);
-    setNotice("");
     run(async () => {
       await api(action, {
         id: letter.id,
@@ -56,7 +58,7 @@ export function Collection({ initial, owner, start }) {
       });
       setLetters(await api("list"));
       setFilter("all");
-      setNotice(
+      toast.success(
         deleting
           ? "Letter deleted."
           : "Link revoked. Your letter is back in Drafts.",
@@ -82,17 +84,14 @@ export function Collection({ initial, owner, start }) {
           <button
             key={value}
             aria-pressed={value === filter}
-            onClick={() => {
-              setFilter(value);
-              setNotice("");
-            }}
+            onClick={() => setFilter(value)}
           >
             <Icon />
             {title}
           </button>
         ))}
       </div>
-      <Alert error={error} />
+      <Alert error={error} onDismiss={clearError} />
       {!!ready.length && (
         <p role="status" className="notice">
           <MailOpen />
@@ -106,11 +105,6 @@ export function Collection({ initial, owner, start }) {
             View letter
           </button>
         </p>
-      )}
-      {notice && (
-        <div className="notice" role="status">
-          {notice}
-        </div>
       )}
       {!shown.length && (
         <div className="empty">
@@ -241,7 +235,12 @@ export function Collection({ initial, owner, start }) {
 function AccountDeletion({ owner }) {
   const [confirming, confirm] = useState(false);
   const [password, change] = useState("");
-  const { run, error, busy } = useAction();
+  const [passwordError, setPasswordError] = useState(null);
+  const passwordRef = useRef(null);
+  const toast = useToast();
+  const { run, error, clearError, busy } = useAction({
+    onSystemError: (msg) => toast.error(msg),
+  });
   return (
     <details className="account-settings">
       <summary>Account &amp; privacy</summary>
@@ -254,27 +253,49 @@ function AccountDeletion({ owner }) {
         attachment and link. Encrypted backups are kept for up to 30 days.
       </p>
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
+          clearError();
+          if (!password) {
+            setPasswordError("Enter your current password.");
+            passwordRef.current?.focus();
+            return;
+          }
+          setPasswordError(null);
           confirm(true);
         }}
       >
-        <label>
-          Current password
+        <Alert error={error} onDismiss={clearError} />
+        <div className={`account-field${passwordError ? " is-invalid" : ""}`}>
+          <label htmlFor="delete-password">Current password</label>
           <input
+            ref={passwordRef}
+            id="delete-password"
             type="password"
             required
             autoComplete="current-password"
             maxLength={128}
             value={password}
-            onChange={(e) => change(e.target.value)}
+            aria-invalid={Boolean(passwordError) || undefined}
+            aria-describedby={
+              passwordError ? "delete-password-error" : undefined
+            }
+            onChange={(e) => {
+              change(e.target.value);
+              if (passwordError) setPasswordError(null);
+            }}
           />
-        </label>
+          {passwordError && (
+            <p id="delete-password-error" className="field-error">
+              {passwordError}
+            </p>
+          )}
+        </div>
         <button className="text-link" disabled={busy}>
           <Trash2 />
           Delete account
         </button>
-        <Alert error={error} />
       </form>
       {confirming && (
         <Confirm
@@ -291,6 +312,7 @@ function AccountDeletion({ owner }) {
                 confirmDelete: true,
               });
               change("");
+              toast.success("Account deleted.");
               go("");
             });
           }}

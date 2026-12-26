@@ -461,21 +461,13 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding-top: 8px;
+  padding-top: 6px;
 }
 .paper-script {
   font:
-    500 22px/1.08 "Caveat",
+    500 24px/1.1 "Caveat",
     cursive;
   color: var(--env-ink, #512834);
-}
-.paper-subline {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  opacity: 0.68;
-  margin-top: 3px;
 }
 
 /* Quiet cream paper caption shown only on hover/focus */
@@ -536,7 +528,7 @@
   max-width: 148px;
 }
 .compact-hang .paper-script {
-  font-size: 17px;
+  font-size: 18.5px;
 }
 .compact-hang .post-waves {
   display: none;
@@ -819,7 +811,7 @@
     width: clamp(122px, 25.5%, 160px);
   }
   .paper-script {
-    font-size: 19px;
+    font-size: 20px;
   }
 }
 
@@ -900,7 +892,7 @@
     top: var(--mobile-cord, 20px);
   }
   .paper-script {
-    font-size: 18px;
+    font-size: 19px;
   }
   .post-waves {
     display: none;
@@ -927,9 +919,6 @@
 
 @media (max-width: 370px) {
   .paper-script {
-    font-size: 16px;
-  }
-  .paper-subline {
-    font-size: 8px;
+    font-size: 17px;
   }
 }

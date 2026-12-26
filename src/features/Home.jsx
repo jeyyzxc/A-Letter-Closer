@@ -325,7 +325,7 @@ const guide = [
   },
 ];
 
-export function Home({ start, busy, error }) {
+export function Home({ start, busy, error, onDismissError }) {
   const guideRef = useRef(null);
   const [guideShown, setGuideShown] = useState(() => {
     if (typeof window === "undefined") return true;
@@ -400,7 +400,7 @@ export function Home({ start, busy, error }) {
                 <span>Write to myself</span>
               </button>
             </div>
-            <Alert error={error} />
+            <Alert error={error} onDismiss={onDismissError} />
           </div>
           <HangingLetters
             busy={busy}

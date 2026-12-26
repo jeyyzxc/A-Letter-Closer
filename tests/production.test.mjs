@@ -166,14 +166,13 @@ await cluster(async (admin, runtime, dir, config) => {
     assert.equal((await fetch(url + "api/maintenance")).status, 403);
     await writer.goto(url);
     await click(writer, "Write to someone");
-    await account(writer, "alice");
-    await click(writer, "Birthday");
-    await click(writer, "Write your letter");
+    await account(writer, "alice@example.com");
     await writer.getByPlaceholder("Recipient name").fill("Mira");
     await writer
       .locator("textarea")
       .fill("A fictional note to test a second build.");
     await click(writer, "Continue");
+    await click(writer, "Birthday");
     await click(writer, "Paper");
     await click(writer, "Lilac");
     await click(writer, "Go to Gifts & media");
@@ -206,8 +205,9 @@ await cluster(async (admin, runtime, dir, config) => {
     assert.equal(draft.gifts[0].type, "Bouquet");
     assert.equal(draft.assets.length, 2);
     await post(other, "register", {
-      name: "bob",
-      password: "synthetic-test-password",
+      email: "bob@example.com",
+      password: "Synthetic#Letter2026!",
+      acceptedTerms: true,
     });
     await post(other, "get", { id: letter }, 404);
     for (const asset of draft.assets)
@@ -333,12 +333,12 @@ await cluster(async (admin, runtime, dir, config) => {
     await post(
       other,
       "delete-account",
-      { confirmDelete: true, password: "incorrect", account: "bob" },
+      { confirmDelete: true, password: "incorrect", account: "bob@example.com" },
       403,
     );
     await other.goto(url + "#letters");
     await other.locator("summary").click();
-    await other.getByLabel("Current password").fill("synthetic-test-password");
+    await other.getByLabel("Current password").fill("Synthetic#Letter2026!");
     await click(other, "Delete account");
     await click(other, "Cancel");
     await click(other, "Delete account");
@@ -349,7 +349,7 @@ await cluster(async (admin, runtime, dir, config) => {
     await post(
       other,
       "login",
-      { name: "bob", password: "synthetic-test-password" },
+      { email: "bob@example.com", password: "Synthetic#Letter2026!" },
       401,
     );
     await admin.query(
@@ -405,8 +405,8 @@ await cluster(async (admin, runtime, dir, config) => {
     };
     try {
       await request("login", {
-        name: "alice",
-        password: "synthetic-test-password",
+        email: "alice@example.com",
+        password: "Synthetic#Letter2026!",
       });
       const current = await request("get", { id: letter });
       await request("read", { token: shared.token }, 404);

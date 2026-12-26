@@ -11,11 +11,26 @@ export function local(
   db.exec(`
     PRAGMA busy_timeout=3000;
     PRAGMA secure_delete=ON;
-    CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,salt TEXT,password BLOB);
+    CREATE TABLE IF NOT EXISTS users(
+      name TEXT PRIMARY KEY,
+      salt TEXT,
+      password BLOB,
+      accepted_terms_at INTEGER,
+      terms_version TEXT
+    );
     CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,owner TEXT,expires INTEGER);
     CREATE TABLE IF NOT EXISTS letters(id TEXT PRIMARY KEY,owner TEXT,body TEXT,status TEXT,token TEXT UNIQUE,created INTEGER,updated INTEGER);
     CREATE INDEX IF NOT EXISTS byOwner ON letters(owner,updated);
   `);
+  const userCols = new Set(
+    db.prepare("PRAGMA table_info(users)").all().map((c) => c.name),
+  );
+  if (!userCols.has("accepted_terms_at")) {
+    db.exec("ALTER TABLE users ADD COLUMN accepted_terms_at INTEGER");
+  }
+  if (!userCols.has("terms_version")) {
+    db.exec("ALTER TABLE users ADD COLUMN terms_version TEXT");
+  }
   migrate(db);
   const get = (sql, ...args) => db.prepare(sql).get(...args);
   const all = (sql, ...args) => db.prepare(sql).all(...args);

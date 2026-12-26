@@ -13,6 +13,8 @@ import { gifts, tones, limitsMB } from "../../shared/catalog.mjs";
 import { Art } from "../components/Art";
 import { StepBar } from "./Stationery";
 import { Alert } from "../components/ui";
+import { useToast } from "../components/Toast";
+import { isSystemError } from "../api/client";
 
 function Recording({ url }) {
   const audio = useRef();
@@ -187,6 +189,7 @@ export function Keepsakes({ d, token }) {
 function Uploads({ d, transfer, busy }) {
   const [rights, setRights] = useState(false),
     [error, err] = useState(null);
+  const toast = useToast();
   const audio = d.assets.some((m) => m.mime.startsWith("audio/"));
   const photos = d.assets.length - Number(audio);
   const used = d.assets.reduce((n, m) => n + m.size, 0) / (1024 * 1024);
@@ -205,7 +208,8 @@ function Uploads({ d, transfer, busy }) {
       if (file?.type.startsWith("audio/") || remove?.mime.startsWith("audio/"))
         setRights(false);
     } catch (e) {
-      err(e);
+      if (isSystemError(e)) toast.error(e.message);
+      else err(e);
     }
   }
   return (
@@ -263,7 +267,7 @@ function Uploads({ d, transfer, busy }) {
         </>
       )}
       {busy && <p role="status">Updating attachments…</p>}
-      <Alert error={error} />
+      <Alert error={error} onDismiss={() => err(null)} />
       {d.assets.map((item, i) => (
         <div className="attachment" key={item.key}>
           <div>

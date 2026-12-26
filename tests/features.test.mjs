@@ -150,19 +150,20 @@ await withTestSite(async (browser, base) => {
     animated = await page(1100, false);
   await writer.goto(base);
   await click(writer, "Write to someone");
-  await account(writer, "luna");
-  await click(writer, "Birthday");
-  await saved(writer);
-  await check(writer, "01-occasions");
-  await click(writer, "Write your letter");
+  await account(writer, "luna@example.com");
+  // Step 1 starts straight on writing (no occasion container here; occasion lives inside Step 2 Stationery)
   await writer.getByPlaceholder("Recipient name").fill("Mira");
   await writer.getByPlaceholder("Your name").fill("Luna");
   const message =
     "Here’s to the day we took the long way home and found that little beach. I saved the sunset for you.\n\nHappy birthday, my friend.";
   await writer.locator("textarea").fill(message);
   await writer.locator("[name=signature]").fill("All my love,");
+  await saved(writer);
   await click(writer, "Continue");
   await writer.locator(".sets").waitFor();
+  await click(writer, "Birthday");
+  await saved(writer);
+  await check(writer, "01-occasions");
   await check(writer, "02-stationery");
   await click(writer, "Paper");
   await click(writer, "Lilac");
@@ -178,13 +179,12 @@ await withTestSite(async (browser, base) => {
   await click(writer, "Copper");
   await click(writer, "Lettering");
   await click(writer, "Script");
-  await click(writer, "Go to Occasion");
+  // Switch occasions right inside Stationery's Occasion tab while preserving handpicked finishes
+  await click(writer, "Occasion");
   await click(writer, "Anniversary");
-  await click(writer, "Go to Stationery");
   await writer.locator("article.Lilac.Script.tex-Linen.edge-Double").waitFor();
   assert.equal(await writer.locator("article p").textContent(), message);
   assert.equal(await writer.locator(".stickers span").count(), 1);
-  await click(writer, "Go to Occasion");
   await click(writer, "Birthday");
   await click(writer, "Go to Gifts & media");
   await click(writer, "Bouquet");
@@ -224,8 +224,9 @@ await withTestSite(async (browser, base) => {
   assert(!meta.exif);
   assert.equal(binary.headers()["content-type"], "image/webp");
   await request(other, "register", {
-    name: "cal",
-    password: "synthetic-test-pass",
+    email: "cal@example.com",
+    password: "Synthetic#Letter2026!",
+    acceptedTerms: true,
   });
   for (const key of [imageKey, songKey]) {
     await request(reader, "media", { key, id }, 404);
@@ -395,13 +396,13 @@ await withTestSite(async (browser, base) => {
     await other.goto(base);
     const self = occasion === "No occasion";
     await click(other, self ? "Write to myself" : "Write to someone");
-    await click(other, occasion);
-    if (occasion === "Christmas") await check(other, "08-mobile-occasions");
-    await click(other, "Write your letter");
     if (!self) await other.getByPlaceholder("Recipient name").fill("Theo");
     await other.locator("textarea").fill("A quiet afternoon by the sea.");
     await click(other, "Continue");
     await other.locator(".sets").waitFor();
+    // Pick the occasion right inside Step 2 (Stationery -> Occasion tab)
+    await click(other, occasion);
+    if (occasion === "Christmas") await check(other, "08-mobile-occasions");
     if (occasion === "Anniversary") {
       await other.getByLabel("Search the catalog").fill("Golden years");
       await other.locator(".sets button").click();

@@ -65,9 +65,16 @@ export const click = (p, name) => button(p, name).click();
 export async function openMenu(p) {
   if (await button(p, "Menu").isVisible()) await click(p, "Menu");
 }
-export async function account(p, name, action = "Create account") {
-  await p.locator("[name=name]").fill(name);
-  await p.locator("[name=password]").fill("synthetic-test-password");
+export async function account(p, email, action = "Create account") {
+  const pass = "Synthetic#Letter2026!";
+  const address = email.includes("@") ? email : email + "@example.com";
+  await p.locator("[name=email]").fill(address);
+  await p.locator("[name=password]").fill(pass);
+  if (action === "Create account") {
+    await p.locator("[name=confirmPassword]").fill(pass);
+    const terms = p.locator("[name=acceptedTerms]");
+    if (!(await terms.isChecked())) await terms.check();
+  }
   await p
     .locator("form")
     .getByRole("button", { name: action, exact: true })
