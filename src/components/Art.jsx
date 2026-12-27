@@ -1,5 +1,5 @@
 import React, { useId } from "react";
-import { tones, wraps, wax } from "../../shared/catalog.mjs";
+import { paperColors, tones, wraps, wax } from "../../shared/catalog.mjs";
 
 const gold = "#d49c42",
   paper = "#fff3dc",
@@ -425,15 +425,796 @@ function Illustration({ type, c }) {
       );
   }
 }
+// Shared silhouettes for matching wax impressions and corner ornaments.
+const crescent = "M3-15A15.4 15.4 0 1 0 15 7C2 12-9-5 3-15Z";
+const butterflyWing =
+  "M1-2C5-10 17-17 17-9Q17 0 10 2C17 6 10 16 5 12Q1 9 1 2Z";
+const lotusPetal = "M0 10Q-13-1 0-16Q13-1 0 10Z";
+const glint = "M0-6Q1-1 6 0Q1 1 0 6Q-1 1-6 0Q-1-1 0-6Z";
+
+function WaxImprint({ d, gleam }) {
+  return (
+    <g fillRule="evenodd" strokeLinejoin="round">
+      <path d={d} transform="translate(.5 1)" stroke="#320c1b99" strokeWidth="2.2" />
+      <path d={d} fill="#ffdfba36" stroke="#fff1dba6" strokeWidth="1.1" />
+      <path d={d} fill={gleam} />
+    </g>
+  );
+}
+
+function SealRelief({ design = "Heart", gleam }) {
+  const shadow = {
+    stroke: "#3f0f1475",
+    strokeWidth: "2.6",
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    fill: "none",
+  };
+  const ridge = {
+    stroke: "#ffedd894",
+    strokeWidth: "1.6",
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    fill: "none",
+  };
+  switch (design) {
+    case "Crescent":
+      return (
+        <g>
+          <WaxImprint d={crescent} gleam={gleam} />
+          <path d={glint} transform="translate(8 -6)" fill="#ffebc9cc" />
+          <circle cx="14" cy="-11" r="1.3" fill="#ffeac7b0" />
+        </g>
+      );
+    case "Sunburst":
+      return (
+        <g strokeLinecap="round">
+          {Array.from({ length: 12 }, (_, i) => (
+            <path
+              key={i}
+              d={i % 2 ? "M0-11V-14" : "M0-11V-17"}
+              transform={`rotate(${i * 30})`}
+              stroke="#ffebc6bc"
+              strokeWidth="2.2"
+            />
+          ))}
+          <WaxImprint d="M0-7.5A7.5 7.5 0 1 0 0 7.5A7.5 7.5 0 1 0 0-7.5Z" gleam={gleam} />
+        </g>
+      );
+    case "Butterfly":
+      return (
+        <g>
+          {[-1, 1].map((side) => (
+            <g key={side} transform={`scale(${side} 1)`}>
+              <WaxImprint d={butterflyWing} gleam={gleam} />
+              <path d="M3 1L11-5M3 3L8 7" {...shadow} strokeWidth="1.4" />
+              <path d="M0-3Q1-10 5-12" {...ridge} />
+            </g>
+          ))}
+          <ellipse rx="1.7" ry="7.5" fill="#ffe5c1b0" />
+        </g>
+      );
+    case "Lotus":
+      return (
+        <g>
+          {[-1, 1].map((side) => (
+            <g key={side} transform={`scale(${side} 1)`}>
+              <WaxImprint d="M0 10Q-1-5 15-7Q15 11 0 10Z" gleam={gleam} />
+              <path d="M0 11Q11 14 17 4" {...ridge} strokeWidth="2" />
+            </g>
+          ))}
+          <WaxImprint d={lotusPetal} gleam={gleam} />
+        </g>
+      );
+    case "Key":
+      return (
+        <g transform="rotate(42)">
+          <WaxImprint
+            d="M-2-2A7.5 7.5 0 1 1 2-2V8H7V11H2V14H6V17H-2ZM0-13A3.5 3.5 0 1 0 0-6A3.5 3.5 0 1 0 0-13Z"
+            gleam={gleam}
+          />
+        </g>
+      );
+    case "Letter":
+      return (
+        <g>
+          <WaxImprint d="M-15-10H15V10H-15Z" gleam={gleam} />
+          <path d="M-14-9L0 2L14-9M-14 9L-5-1M14 9L5-1" {...shadow} strokeWidth="1.9" />
+          <path d={heart} transform="translate(-5 -4) scale(.1)" stroke="#58172c" strokeWidth="9" fill="#ffe5ca" />
+        </g>
+      );
+    case "Clover":
+      return (
+        <g transform="rotate(-18)">
+          <path d="M0 2Q-4 11 4 17" {...ridge} strokeWidth="2" />
+          {[0, 90, 180, 270].map((angle) => (
+            <g key={angle} transform={`rotate(${angle})`}>
+              <WaxImprint d="M0-2C-12-9-6-18 0-13C6-18 12-9 0-2Z" gleam={gleam} />
+            </g>
+          ))}
+          <circle r="2" fill="#ffe8c3" />
+        </g>
+      );
+    case "Quill":
+      return (
+        <g>
+          <WaxImprint
+            d="M-9 9Q-12 2-5-6L-4-2L-2-9Q4-15 13-14Q14-6 8 1L2 2L6 4Q0 11-9 9Z"
+            gleam={gleam}
+          />
+          <path d="M-14 14L8-9" {...shadow} strokeWidth="2" />
+          <path d="M-14 14L-5 5" {...ridge} strokeWidth="2" />
+        </g>
+      );
+    case "Plain":
+      return (
+        <g>
+          <circle r="15" stroke="#42101450" strokeWidth="1.6" fill="none" />
+          <circle r="13.8" stroke="#ffedd866" strokeWidth="1" fill="none" />
+        </g>
+      );
+    case "Laurel":
+      return (
+        <g>
+          {[1, -1].map((dir) => (
+            <g key={dir} transform={`scale(${dir} 1)`}>
+              <path
+                d="M-3 14 C-14 11 -17 -3 -9 -14"
+                {...shadow}
+                strokeWidth="2.1"
+              />
+              <path
+                d="M-3 14 C-14 11 -17 -3 -9 -14"
+                {...ridge}
+                strokeWidth="1.3"
+              />
+              {[
+                [-12, 7, -36],
+                [-14, 0, -18],
+                [-13, -7, 4],
+                [-9, -12, 24],
+              ].map(([x, y, a], idx) => (
+                <ellipse
+                  key={idx}
+                  cx={x}
+                  cy={y}
+                  rx="2.6"
+                  ry="4.8"
+                  transform={`rotate(${a} ${x} ${y})`}
+                  fill="#ffecd64a"
+                  stroke="#46121668"
+                  strokeWidth="1.3"
+                />
+              ))}
+            </g>
+          ))}
+          <circle cx="0" cy="-14.5" r="2.2" fill="#ffecd670" stroke="#46121660" strokeWidth="1" />
+        </g>
+      );
+    case "Crest":
+      return (
+        <g>
+          <path
+            d="M-11 -12 H11 V1 C11 9 5 14 0 16 C-5 14 -11 9 -11 1 Z"
+            fill="#ffecd630"
+            stroke="#42101470"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M-9 -10 H9 V0.5 C9 7.5 4 11.8 0 13.6 C-4 11.8 -9 7.5 -9 0.5 Z"
+            {...ridge}
+            strokeWidth="1.2"
+          />
+          <path d="M0 -8 V10 M-6 -2 H6" {...shadow} strokeWidth="2" />
+          <path d="M0 -8 V10 M-6 -2 H6" {...ridge} strokeWidth="1.2" />
+          <path
+            d="M-6 -14.5 L-3 -12 L0 -15.5 L3 -12 L6 -14.5"
+            {...ridge}
+            strokeWidth="1.5"
+          />
+        </g>
+      );
+    case "Rose":
+      return (
+        <g>
+          <circle
+            r="12.5"
+            fill="#ffecd626"
+            stroke="#46121668"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M-2 -1 C-2 -4 2 -5 4 -2 C6 2 1 6 -3 4 C-8 2 -9 -5 -4 -9 C2 -13 10 -9 10 -1 C10 7 2 12 -6 9"
+            {...shadow}
+            strokeWidth="2.4"
+          />
+          <path
+            d="M-2 -1 C-2 -4 2 -5 4 -2 C6 2 1 6 -3 4 C-8 2 -9 -5 -4 -9 C2 -13 10 -9 10 -1 C10 7 2 12 -6 9"
+            {...ridge}
+            strokeWidth="1.35"
+          />
+        </g>
+      );
+    case "Star":
+      return (
+        <g>
+          <path
+            d="M0 -16 L3.4 -4.2 L15.2 0 L3.4 4.2 L0 16 L-3.4 4.2 L-15.2 0 L-3.4 -4.2 Z"
+            fill="#ffecd64a"
+            stroke="#46121670"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M-8 -8 L8 8 M8 -8 L-8 8"
+            {...ridge}
+            strokeWidth="1.3"
+          />
+          <circle r="3" fill="#ffedd880" stroke="#46121665" strokeWidth="1.1" />
+        </g>
+      );
+    case "Ribbon":
+      return (
+        <g>
+          <path
+            d="M-2 0 C-14 -11 -17 4 -3 3 M2 0 C14 -11 17 4 3 3 M-2 3 L-9 14 M2 3 L9 14"
+            {...shadow}
+            strokeWidth="2.8"
+          />
+          <path
+            d="M-2 0 C-14 -11 -17 4 -3 3 M2 0 C14 -11 17 4 3 3 M-2 3 L-9 14 M2 3 L9 14"
+            {...ridge}
+            strokeWidth="1.45"
+          />
+          <circle r="3.4" fill="#ffedd868" stroke="#46121672" strokeWidth="1.5" />
+        </g>
+      );
+    case "Olive":
+      return (
+        <g>
+          <path d="M-9 13 Q-1 1 10 -12" {...shadow} strokeWidth="2.2" />
+          <path d="M-9 13 Q-1 1 10 -12" {...ridge} strokeWidth="1.3" />
+          {[
+            [-5, 6, -42],
+            [2, 5, 38],
+            [-3, -2, -46],
+            [5, -2, 34],
+            [3, -9, -28],
+          ].map(([x, y, a], idx) => (
+            <ellipse
+              key={idx}
+              cx={x}
+              cy={y}
+              rx="2.6"
+              ry="5.2"
+              transform={`rotate(${a} ${x} ${y})`}
+              fill="#ffecd648"
+              stroke="#46121666"
+              strokeWidth="1.25"
+            />
+          ))}
+        </g>
+      );
+    case "Heart":
+    default:
+      return (
+        <g transform="translate(-16 -15) scale(.32)" strokeLinejoin="round">
+          <path d={heart} transform="translate(1 4)" stroke="#390d1980" strokeWidth="7" />
+          <path d={heart} stroke="#ffe9cf88" strokeWidth="3" />
+          <path d={heart} fill={gleam} />
+        </g>
+      );
+  }
+}
+
+// Use the same pressed wax for the design picker and the finished envelope.
+function WaxSeal({ color, design }) {
+  const uid = useId();
+  const edge =
+    "M-8-33C-1-34 5-36 12-33S21-29 26-23S33-14 34-6S36 6 32 14S27 23 19 29S8 34-1 34S-14 35-20 29S-30 22-33 13S-36 1-34-7S-32-18-25-24S-17-32-8-33Z";
+  const gleam = `url(#${uid}-light)`;
+  return (
+    <g fill={color}>
+      <defs>
+        <linearGradient id={uid + "-light"} x2=".36" y2="1">
+          <stop stopColor="#fff0da" stopOpacity=".6" />
+          <stop offset=".48" stopColor="#ffd5b8" stopOpacity=".16" />
+          <stop offset="1" stopColor="#290713" stopOpacity=".38" />
+        </linearGradient>
+        <radialGradient id={uid + "-press"} cx=".56" cy=".64" r=".62">
+          <stop stopColor="#ffd0aa" stopOpacity=".12" />
+          <stop offset=".56" stopColor="#4b0c1e" stopOpacity="0" />
+          <stop offset="1" stopColor="#260610" stopOpacity=".52" />
+        </radialGradient>
+      </defs>
+      <path d={edge} transform="translate(0 1.5)" stroke="#38101c88" />
+      <path d={edge} />
+      <path d={edge} fill={gleam} />
+      <path
+        d="M-30-8Q-27-27-7-30Q-25-24-30-8M-4-31Q2-34 8-31Q2-32-4-31"
+        fill="#fff1d982"
+      />
+      <circle r="27.6" stroke="#39081780" strokeWidth="1.5" />
+      <circle r="27" fill={`url(#${uid}-press)`} />
+      <circle r="24" fill="none" stroke="#470b1970" strokeWidth="3.5" />
+      <circle r="24" fill="none" stroke={gleam} strokeWidth="2.6" />
+      <circle r="23" fill="none" stroke="#ffddbb97" />
+      <SealRelief design={design} gleam={gleam} />
+    </g>
+  );
+}
+
+export function WaxSealArt({ color, design = "Heart", className = "wax-seal-swatch" }) {
+  return (
+    <svg viewBox="-40 -40 80 80" className={className} aria-hidden="true">
+      <WaxSeal color={color || wax.Bordeaux} design={design} />
+    </svg>
+  );
+}
+
+const STAMP_PERFS = (() => {
+  // Subtle authentic perforated postage stamp silhouette (76 x 88 viewBox)
+  const pts = [];
+  const x0 = 5,
+    x1 = 71,
+    y0 = 5,
+    y1 = 83,
+    r = 2.4;
+  pts.push(`M ${x0} ${y0}`);
+  for (let x = 11; x <= 65; x += 9) {
+    pts.push(`L ${x - r} ${y0} A ${r} ${r} 0 0 0 ${x + r} ${y0}`);
+  }
+  pts.push(`L ${x1} ${y0}`);
+  for (let y = 13; y <= 75; y += 9.5) {
+    pts.push(`L ${x1} ${y - r} A ${r} ${r} 0 0 0 ${x1} ${y + r}`);
+  }
+  pts.push(`L ${x1} ${y1}`);
+  for (let x = 65; x >= 11; x -= 9) {
+    pts.push(`L ${x + r} ${y1} A ${r} ${r} 0 0 0 ${x - r} ${y1}`);
+  }
+  pts.push(`L ${x0} ${y1}`);
+  for (let y = 75; y >= 13; y -= 9.5) {
+    pts.push(`L ${x0} ${y + r} A ${r} ${r} 0 0 0 ${x0} ${y - r}`);
+  }
+  pts.push("Z");
+  return pts.join(" ");
+})();
+
+export function PostageStampArt({
+  type,
+  tone = "Berry",
+  className = "postage-stamp-svg",
+}) {
+  const uid = useId();
+  if (!type || type === "None") return null;
+  return (
+    <svg viewBox="0 0 76 88" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={uid + "-bg"} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fffdf9" />
+          <stop offset="55%" stopColor="#fbf1e9" />
+          <stop offset="100%" stopColor="#f1dfd4" />
+        </linearGradient>
+        <linearGradient id={uid + "-plate"} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.68" />
+          <stop offset="100%" stopColor="#e5c8bb" stopOpacity="0.24" />
+        </linearGradient>
+      </defs>
+      {/* Subtle 3D embossed postage paper shadow */}
+      <path d={STAMP_PERFS} transform="translate(1.2 2)" fill="#4c232924" />
+      {/* Perforated cotton postage stamp body */}
+      <path
+        d={STAMP_PERFS}
+        fill={`url(#${uid}-bg)`}
+        stroke="#c7a59e"
+        strokeWidth="1"
+        strokeLinejoin="round"
+      />
+      {/* Delicate embossed inner plate & fine hairline frame */}
+      <rect
+        x="11"
+        y="11"
+        width="54"
+        height="66"
+        rx="2"
+        fill={`url(#${uid}-plate)`}
+        stroke="#b8848e"
+        strokeWidth="0.9"
+        strokeOpacity="0.58"
+      />
+      <rect
+        x="13.5"
+        y="13.5"
+        width="49"
+        height="61"
+        rx="1"
+        fill="none"
+        stroke="#fffdfa"
+        strokeWidth="0.9"
+        strokeOpacity="0.85"
+      />
+      {/* Refined inner motif scaled crisply with Step 1's cohesive contour */}
+      <g
+        transform="translate(16 20) scale(0.44)"
+        stroke="#582c39"
+        strokeOpacity="0.84"
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        fill="none"
+      >
+        <Illustration type={type} c={tones[tone]} />
+      </g>
+      {/* Subtle vintage postal rule at bottom of stamp */}
+      <line
+        x1="21"
+        y1="69.5"
+        x2="55"
+        y2="69.5"
+        stroke="#9b6e78"
+        strokeWidth="0.85"
+        strokeOpacity="0.45"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function StickerArt({ type, tone = "Berry", className = "sticker-art-svg" }) {
+  const uid = useId();
+  if (!type || type === "None") return null;
+  return (
+    <svg viewBox="0 0 112 112" className={className} aria-hidden="true">
+      <defs>
+        <radialGradient id={uid + "-sheen"} cx="32%" cy="24%" r="72%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.46" />
+          <stop offset="65%" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="100%" stopColor="#4c1f29" stopOpacity="0.12" />
+        </radialGradient>
+        <filter id={uid + "-die"} x="-14%" y="-14%" width="128%" height="132%">
+          <feMorphology in="SourceAlpha" operator="dilate" radius="4" result="thick" />
+          <feFlood floodColor="#fffdf9" result="paper" />
+          <feComposite in="paper" in2="thick" operator="in" result="cut" />
+          <feDropShadow
+            dx="0"
+            dy="2.2"
+            stdDeviation="2.1"
+            floodColor="#4d242c"
+            floodOpacity="0.22"
+          />
+          <feMerge>
+            <feMergeNode in="cut" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      <g filter={`url(#${uid}-die)`} transform="translate(6 6)">
+        <g
+          stroke="#582c39"
+          strokeOpacity="0.84"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          fill="none"
+        >
+          <Illustration type={type} c={tones[tone]} />
+        </g>
+        <circle cx="50" cy="50" r="46" fill={`url(#${uid}-sheen)`} opacity="0.22" pointerEvents="none" />
+      </g>
+    </svg>
+  );
+}
+
+export function CornerArt({ type, className = "corner-art-svg" }) {
+  const uid = useId();
+  const ink = "#582c39";
+  const sage = "#60816a";
+  const rose = "#b85566";
+  const gilt = "#c49446";
+  if (!type || type === "None") return null;
+  const goldLeaf = `url(#${uid}-g)`;
+  const petal = `url(#${uid}-r)`;
+  const foliage = `url(#${uid}-l)`;
+
+  return (
+    <svg
+      viewBox="0 0 60 60"
+      className={className}
+      aria-hidden="true"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <defs>
+        <linearGradient id={uid + "-g"} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#e5be6d" />
+          <stop offset="100%" stopColor="#b07c31" />
+        </linearGradient>
+        <linearGradient id={uid + "-r"} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#e58c99" />
+          <stop offset="100%" stopColor="#9f3f52" />
+        </linearGradient>
+        <linearGradient id={uid + "-l"} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#85a68c" />
+          <stop offset="100%" stopColor="#4c6e58" />
+        </linearGradient>
+      </defs>
+      {type === "Sprigs" && (
+        <g>
+          <path d="M8 8 C12 24 14 38 9 52 M8 8 C24 12 38 14 52 9" stroke={sage} strokeWidth="1.7" />
+          <path d="M10 18 Q20 18 22 25 Q13 26 10 18 Z" fill={`url(#${uid}-l)`} stroke={ink} strokeWidth="1.05" />
+          <path d="M18 10 Q18 20 25 22 Q26 13 18 10 Z" fill={`url(#${uid}-l)`} stroke={ink} strokeWidth="1.05" />
+          <path d="M11 33 Q19 31 20 38 Q13 40 11 33 Z" fill={`url(#${uid}-l)`} stroke={ink} strokeWidth="1" />
+          <path d="M33 11 Q31 19 38 20 Q40 13 33 11 Z" fill={`url(#${uid}-l)`} stroke={ink} strokeWidth="1" />
+          <circle cx="9" cy="9" r="2.6" fill={`url(#${uid}-r)`} stroke={ink} strokeWidth="0.9" />
+        </g>
+      )}
+      {type === "Laurel" && (
+        <g>
+          <path d="M8 50 C8 25 24 9 50 8" stroke={gilt} strokeWidth="1.65" />
+          {[
+            [11, 39, -62],
+            [14, 29, -46],
+            [20, 20, -28],
+            [29, 14, -14],
+            [39, 11, 4],
+          ].map(([x, y, a], i) => (
+            <ellipse
+              key={i}
+              cx={x}
+              cy={y}
+              rx="3"
+              ry="6.2"
+              transform={`rotate(${a} ${x} ${y})`}
+              fill={`url(#${uid}-l)`}
+              stroke={ink}
+              strokeWidth="0.95"
+            />
+          ))}
+          <circle cx="10.5" cy="10.5" r="2.8" fill={`url(#${uid}-g)`} stroke={ink} strokeWidth="0.9" />
+        </g>
+      )}
+      {type === "Scroll" && (
+        <g stroke={gilt} strokeWidth="1.6">
+          <path d="M8 50 V14 C8 10 10 8 14 8 H50" stroke={ink} strokeOpacity="0.62" />
+          <path d="M14 38 C14 23 23 14 38 14" stroke={`url(#${uid}-g)`} strokeWidth="1.8" />
+          <path d="M14 24 C20 24 24 20 24 14" stroke={ink} strokeOpacity="0.52" strokeWidth="1.25" />
+          <path d="M14 38 C14 43 18 45 20 42 C22 39 19 36 16 37" stroke={`url(#${uid}-g)`} strokeWidth="1.4" />
+          <path d="M38 14 C43 14 45 18 42 20 C39 22 36 19 37 16" stroke={`url(#${uid}-g)`} strokeWidth="1.4" />
+          <circle cx="13" cy="13" r="2.2" fill={`url(#${uid}-g)`} stroke="none" />
+        </g>
+      )}
+      {type === "Bracket" && (
+        <g>
+          <path d="M7 48 V7 H48" stroke={ink} strokeOpacity="0.72" strokeWidth="1.8" />
+          <path d="M13 38 V13 H38" stroke={gilt} strokeWidth="1.2" />
+          <rect x="7" y="7" width="6" height="6" fill={`url(#${uid}-g)`} stroke={ink} strokeWidth="0.9" />
+        </g>
+      )}
+      {type === "Fans" && (
+        <g stroke={ink} strokeOpacity="0.68" strokeWidth="1.25">
+          {[0, 18, 36, 54, 72, 90].map((n) => (
+            <path
+              key={n}
+              transform={`rotate(${n} 8 8)`}
+              d="M8 8 Q28 7 44 11 Q26 16 8 8"
+              fill={`url(#${uid}-g)`}
+              fillOpacity={n % 36 === 0 ? "0.28" : "0.14"}
+            />
+          ))}
+          <circle cx="9.5" cy="9.5" r="3.4" fill={`url(#${uid}-g)`} stroke={ink} strokeWidth="1.1" />
+        </g>
+      )}
+      {type === "Hearts" && (
+        <g>
+          <path d="M9 46 V14 C9 10 10 9 14 9 H46" stroke={rose} strokeOpacity="0.55" strokeWidth="1.3" />
+          <path
+            d="M21 31 C21 31 10 24.5 10 17 C10 12.8 13.4 10.5 16.8 10.5 C19 10.5 20.3 11.7 21 13.2 C21.7 11.7 23 10.5 25.2 10.5 C28.6 10.5 32 12.8 32 17 C32 24.5 21 31 21 31 Z"
+            fill={`url(#${uid}-r)`}
+            stroke={ink}
+            strokeWidth="1.25"
+          />
+          <path d="M14.2 15.8 C14.5 14 15.9 13 17.4 13.1" stroke="#fff8fa" strokeWidth="1.35" opacity="0.72" />
+        </g>
+      )}
+      {type === "Diamonds" && (
+        <g>
+          <path d="M7 48 V7 H48" stroke={ink} strokeOpacity="0.65" strokeWidth="1.5" />
+          <path d="M7 7 L24 12 L19 19 L12 24 Z" fill={`url(#${uid}-g)`} stroke={ink} strokeWidth="1.15" />
+          <path d="M26 26 L33 19 L40 26 L33 33 Z" fill={`url(#${uid}-g)`} fillOpacity="0.32" stroke={ink} strokeWidth="1.15" />
+        </g>
+      )}
+      {type === "Stars" && (
+        <g>
+          <path
+            d="M20 7 L23.4 16.6 L33 20 L23.4 23.4 L20 33 L16.6 23.4 L7 20 L16.6 16.6 Z"
+            fill={`url(#${uid}-g)`}
+            stroke={ink}
+            strokeWidth="1.15"
+          />
+          <path
+            d="M42 11 L43.5 15 L47.5 16.5 L43.5 18 L42 22 L40.5 18 L36.5 16.5 L40.5 15 Z"
+            fill={`url(#${uid}-g)`}
+            stroke={ink}
+            strokeWidth="0.9"
+          />
+          <path
+            d="M16.5 36.5 L18 40.5 L22 42 L18 43.5 L16.5 47.5 L15 43.5 L11 42 L15 40.5 Z"
+            fill={`url(#${uid}-g)`}
+            stroke={ink}
+            strokeWidth="0.9"
+          />
+        </g>
+      )}
+      {type === "Bows" && (
+        <g transform="rotate(-45 21 21)">
+          <path
+            d="M21 20 C11 10 6 14 7 21 C8 27 14 27 21 22 C28 27 34 27 35 21 C36 14 31 10 21 20 Z"
+            fill={`url(#${uid}-r)`}
+            stroke={ink}
+            strokeWidth="1.25"
+          />
+          <path d="M19 22 L12 34 M23 22 L30 34" stroke={rose} strokeWidth="2.4" />
+          <circle cx="21" cy="21" r="3.4" fill="#fff6f2" stroke={ink} strokeWidth="1.2" />
+        </g>
+      )}
+      {type === "Blooms" && (
+        <g>
+          {[0, 60, 120, 180, 240, 300].map((a) => (
+            <ellipse
+              key={a}
+              cx="21"
+              cy="12.5"
+              rx="4.4"
+              ry="7.5"
+              transform={`rotate(${a} 21 21)`}
+              fill={`url(#${uid}-r)`}
+              stroke={ink}
+              strokeWidth="1.05"
+            />
+          ))}
+          <circle cx="21" cy="21" r="5" fill={`url(#${uid}-g)`} stroke={ink} strokeWidth="1.1" />
+          <path d="M32 13 Q41 11 45 16 Q38 19 32 13 Z" fill={`url(#${uid}-l)`} stroke={ink} strokeWidth="0.95" />
+          <path d="M13 32 Q11 41 16 45 Q19 38 13 32 Z" fill={`url(#${uid}-l)`} stroke={ink} strokeWidth="0.95" />
+        </g>
+      )}
+      {type === "Acorn" && (
+        <g>
+          <path d="M8 46 C9 25 25 9 46 8" stroke="#855a3b" strokeWidth="1.5" />
+          <path
+            d="M14 24 C14 17 20 13 26 16 C29 22 25 28 19 29 C16 29 14 27 14 24 Z"
+            fill="#c78a53"
+            stroke={ink}
+            strokeWidth="1.15"
+          />
+          <path
+            d="M15 17 C18 12 24 12 27 16 L24 19 C21 17 18 17 15 17 Z"
+            fill="#7b4d32"
+            stroke={ink}
+            strokeWidth="1.1"
+          />
+          <path d="M29 12 Q37 9 42 14 Q35 18 29 12 Z" fill={`url(#${uid}-l)`} stroke={ink} strokeWidth="0.95" />
+          <path d="M12 29 Q9 37 14 42 Q18 35 12 29 Z" fill={`url(#${uid}-l)`} stroke={ink} strokeWidth="0.95" />
+          <circle cx="32" cy="21" r="2.3" fill={`url(#${uid}-r)`} stroke={ink} strokeWidth="0.85" />
+        </g>
+      )}
+      {type === "Wisteria" && (
+        <g>
+          <path d="M6 34Q5 6 34 7L52 8M18 14Q15 26 20 47M34 8L34 26" stroke={sage} strokeWidth="2" />
+          <path d="M6 25Q19 35 6 43Q2 36 6 25M19 12Q26 1 37 6Q31 14 19 12M36 8Q50 6 53 16Q44 17 36 8"
+            fill={foliage} stroke={ink} strokeWidth="1" />
+          {["translate(17 17)", "translate(34 12) scale(.72)"].map((position) => (
+            <g key={position} transform={position} stroke="#593d6b" strokeWidth="1">
+              <path d="M2 22Q-3 30 3 35Q9 29 2 22" fill="#c8a2d7" />
+              {[2, 1, 0].map((i) => (
+                <path
+                  key={i}
+                  transform={`translate(${i} ${i * 7}) scale(${1 - i * 0.12})`}
+                  d="M0 0Q-12 2-7 12Q-1 11 0 5Q1 11 7 12Q12 2 0 0Z"
+                  fill={["#9270b2", "#aa86c6", "#be99d2"][i]}
+                />
+              ))}
+            </g>
+          ))}
+        </g>
+      )}
+      {type === "Crescent" && (
+        <g>
+          <path d="M10 48A39 39 0 0 1 48 10" stroke="#596286" strokeDasharray="1 5" strokeWidth="2.4" />
+          <path d={crescent} transform="translate(23 23) rotate(35)" fill={goldLeaf} stroke={ink} strokeWidth="1.3" />
+          <path d={glint} transform="translate(32 26)" fill="#58668b" />
+          <path d={glint} transform="translate(47 10)" fill={goldLeaf} stroke={ink} strokeWidth=".9" />
+          <path d={glint} transform="translate(10 47)" fill={goldLeaf} stroke={ink} strokeWidth=".9" />
+        </g>
+      )}
+      {type === "Lace" && (
+        <g stroke="#a24d60" strokeWidth="1.65">
+          <path d="M7 50a7 7 0 0 0 0-14a7 7 0 0 0 0-14Q23 25 22 7a7 7 0 0 0 14 0a7 7 0 0 0 14 0H7Z"
+            fill="#df98a335" />
+          <path d="M7 52V7H52" stroke={gilt} />
+          <path d="M8 8Q23 10 17 17Q10 23 8 8Z" fill={petal} />
+          {[29, 43].map((n) => (
+            <g key={n} fill={rose} stroke="none">
+              <circle cx="9" cy={n} r="2.1" />
+              <circle cx={n} cy="9" r="2.1" />
+              <circle cx="18" cy={n} r="1.65" />
+              <circle cx={n} cy="18" r="1.65" />
+            </g>
+          ))}
+        </g>
+      )}
+      {type === "Deco" && (
+        <g stroke="#996721" strokeWidth="1.8" strokeLinejoin="miter">
+          <path d="M7 52V16H16V7H52M12 45V21H21V12H45" />
+          <path d="M6 6L32 13L21 21L13 32Z" fill="#37756e" />
+          <path d="M7 7L21 21M27 17L18 12L12 18L17 27" stroke="#f2d489" />
+          <path d="M7 52L17 35M52 7L35 17" stroke="#37756e" />
+        </g>
+      )}
+      {type === "Butterfly" && (
+        <g>
+          <path d="M9 51Q24 49 20 35M51 9Q49 24 35 20" stroke={gilt} strokeDasharray="1 5" strokeWidth="2.4" />
+          <g transform="translate(23 23) rotate(-45)" stroke="#464366" strokeWidth="1.35">
+            {[-1, 1].map((side) => (
+              <g key={side} transform={`scale(${side} 1)`}>
+                <path d={butterflyWing} fill="#8da4d3" />
+                <path d="M2 1Q10 0 15-9M3 2L9 9M0-3Q-1-12 5-15" />
+                <circle cx="10" cy="-5" r="2.5" fill="#fff2d7" stroke="none" />
+                <circle cx="8" cy="6" r="2.5" fill={goldLeaf} stroke="none" />
+              </g>
+            ))}
+            <ellipse rx="1.6" ry="7.5" fill={ink} />
+          </g>
+        </g>
+      )}
+      {type === "Berries" && (
+        <g stroke={ink} strokeWidth="1.2">
+          <path d="M9 49Q7 9 49 9M13 13L20 20" stroke={sage} strokeWidth="2" />
+          <path d="M11 37Q2 40 9 53Q19 46 11 37M37 11Q40 2 53 9Q46 19 37 11M25 13Q13 0 6 8Q11 18 25 13" fill={foliage} />
+          {[[14, 22], [25, 16], [24, 28]].map(([x, y]) => (
+            <g key={x} transform={`translate(${x} ${y})`}>
+              <circle r="6.4" fill={petal} />
+              <circle cx="-2" cy="-2" r="1.7" fill="#ffdacb" stroke="none" />
+            </g>
+          ))}
+        </g>
+      )}
+      {type === "Shell" && (
+        <g>
+          <path d="M10 51C3 39 19 37 15 48M51 10C39 3 37 19 48 15" stroke="#468988" strokeWidth="2" />
+          <g transform="translate(23 23) rotate(-45)" stroke="#995942" strokeWidth="1.4">
+            <path d="M-5 12L-18 0Q-22-6-15-8Q-14-14-8-13Q0-21 8-13Q14-14 15-8Q22-6 18 0L5 12Z" fill="#efb493" />
+            <path d="M-15-8L-3 10L-8-13M15-8L3 10L8-13M0-15V9" />
+            <circle cy="11" r="4" fill="#fff5da" />
+          </g>
+        </g>
+      )}
+      {type === "Lotus" && (
+        <g stroke={ink} strokeWidth="1.3">
+          <path d="M8 50Q26 43 29 29Q43 26 50 8" stroke={gilt} strokeWidth="1.9" />
+          <g transform="translate(22 22) rotate(-45)">
+            {[-70, 70, -38, 38, 0].map((angle) => (
+              <path key={angle} d={lotusPetal} transform={`rotate(${angle} 0 10)`}
+                fill={Math.abs(angle) > 50 ? foliage : petal} />
+            ))}
+            <circle cy="10" r="3.3" fill={goldLeaf} />
+          </g>
+        </g>
+      )}
+    </svg>
+  );
+}
+
 export function Art({ type, tone = "Berry" }) {
   return (
     <svg
       viewBox="0 0 100 100"
       className="illustration"
       aria-hidden="true"
-      stroke="#673c35"
-      strokeOpacity=".69"
-      strokeWidth="1.75"
+      stroke="#582c39"
+      strokeOpacity=".78"
+      strokeWidth="1.85"
       strokeLinejoin="round"
       strokeLinecap="round"
       fill="none"
@@ -444,50 +1225,63 @@ export function Art({ type, tone = "Berry" }) {
 }
 export function Envelope({ d }) {
   const id = useId(),
-    c = wraps[d.envelope],
-    seal = wax[d.seal];
+    paper = wraps[d.envelope] || wraps.Ivory,
+    liner = paperColors[d.paper] || paperColors.Cream,
+    seal = wax[d.seal],
+    sealDesign = d.sealDesign || "Heart";
+  const pocket = "M0 236L162 102Q180 87 198 102L360 236Z";
+  const flap = "M0 7Q0 0 7 0H353Q360 0 360 7L196 140Q180 153 164 140Z";
+  const grain = `url(#${id}-grain)`;
   return (
-    <svg viewBox="-10 -8 380 259" className="folds" aria-hidden="true" fill={c}>
+    <svg viewBox="-10 -8 380 259" className="folds" aria-hidden="true" fill={paper}>
       <defs>
-        <linearGradient id={id} x2=".35" y2="1">
-          <stop stopColor="white" stopOpacity=".26" />
-          <stop offset=".62" stopColor="white" stopOpacity=".04" />
-          <stop offset="1" stopColor="#471b15" stopOpacity=".13" />
+        <clipPath id={id + "-body"}>
+          <rect width="360" height="236" rx="6" />
+        </clipPath>
+        <pattern id={id + "-grain"} width="150" height="150" patternUnits="userSpaceOnUse">
+          <image href="/grain.svg" width="150" height="150" opacity=".16" />
+        </pattern>
+        <linearGradient id={id + "-sides"} x2=".96" y2=".34">
+          <stop stopColor="#fff8ed" stopOpacity=".2" />
+          <stop offset=".38" stopColor="#3b2030" stopOpacity=".05" />
+          <stop offset=".73" stopColor="#321c2d" stopOpacity=".16" />
+          <stop offset="1" stopColor="#392333" stopOpacity=".05" />
         </linearGradient>
-        <radialGradient id={id + "s"} cx=".35" cy=".28" r=".73">
-          <stop stopColor="white" stopOpacity=".33" />
-          <stop offset=".5" stopColor="#290609" stopOpacity=".03" />
-          <stop offset="1" stopColor="#290609" stopOpacity=".43" />
-        </radialGradient>
+        <linearGradient id={id + "-pocket"} x2=".14" y2="1">
+          <stop stopColor="#fff8e9" stopOpacity=".28" />
+          <stop offset=".72" stopColor="#fff8e9" stopOpacity=".04" />
+          <stop offset="1" stopColor="#382433" stopOpacity=".09" />
+        </linearGradient>
+        <linearGradient id={id + "-flap"} x2=".32" y2="1">
+          <stop stopColor="#fffaf0" stopOpacity=".31" />
+          <stop offset=".6" stopColor="#fffaf0" stopOpacity=".09" />
+          <stop offset="1" stopColor="#42283a" stopOpacity=".08" />
+        </linearGradient>
       </defs>
-      <rect width="360" height="236" rx="5" />
-      <rect width="360" height="236" rx="5" fill={"url(#" + id + ")"} />
-      <path
-        d="M0 234L166 95Q180 84 194 95L360 234"
-        stroke="#632f2845"
-        strokeWidth="2"
-      />
-      <path d="M0 234L166 95Q180 84 194 95L360 234" fill={"url(#" + id + ")"} />
+      <g clipPath={`url(#${id}-body)`}>
+        <rect width="360" height="236" />
+        {/* Inset the liner inside the closed flap so only lifting it reveals the paper. */}
+        <path className="envelope-liner" d="M16 9H344L191 128Q180 137 169 128Z" fill={liner} />
+        <rect width="360" height="236" fill={`url(#${id}-sides)`} />
+        <g className="envelope-pocket">
+          <path d={pocket} />
+          <path d={pocket} fill={`url(#${id}-pocket)`} stroke="#fff6e92e" />
+        </g>
+        <rect width="360" height="236" fill={grain} />
+      </g>
       <g className="flap">
-        <path d="M0 3L169 139Q180 148 191 139L360 3Z" />
-        <path
-          d="M0 3L169 139Q180 148 191 139L360 3Z"
-          fill={"url(#" + id + ")"}
-        />
+        <path d={flap} />
+        <path d={flap} fill={`url(#${id}-flap)`} />
+        <path d={flap} fill={grain} />
+        <path d="M1 7L164 139Q180 152 196 139L359 7" fill="none" stroke="#fff7e93a" />
       </g>
       {seal && (
-        <g className="wax-press" fill={seal} transform="translate(180 133)">
-          <path d="M-3-34Q26-36 32-12T23 26Q-5 45-27 23Q-42 2-28-22Q-21-33-3-34" />
-          <circle r="34" fill={"url(#" + id + "s)"} />
-          <circle r="26" stroke="#4b160f77" strokeWidth="3" />
-          <circle r="24" fill={"url(#" + id + "s)"} stroke="#ffe4cc88" />
-          <path
-            d={heart}
-            transform="translate(-16 -15) scale(.32)"
-            stroke="#50141788"
-            strokeWidth="6"
-            fill="#ffeed355"
-          />
+        <g
+          className="wax-press"
+          data-seal-design={sealDesign}
+          transform="translate(180 133)"
+        >
+          <WaxSeal color={seal} design={sealDesign} />
         </g>
       )}
     </svg>
@@ -987,6 +1781,265 @@ export function SignMark({ type, className = "sign-mark-svg", labelled = false }
           <path d="M21.2 28.4 Q22.6 30.2 24 28.4 Q25.4 30.2 26.8 28.4" stroke={ink} strokeWidth="1.4" strokeLinecap="round" />
           {/* Whiskers */}
           <path d="M7.6 26.6 L12.4 27.4 M8 30.2 L12.6 29.8 M40.4 26.6 L35.6 27.4 M40 30.2 L35.4 29.8" stroke={ink} strokeWidth="1.25" strokeLinecap="round" />
+        </>
+      );
+      break;
+
+    case "Dog":
+      defs = (
+        <>
+          <radialGradient id={uid + "-a"} cx="38%" cy="32%" r="72%">
+            <stop offset="0%" stopColor="#fff9f0" />
+            <stop offset="60%" stopColor="#f3dec6" />
+            <stop offset="100%" stopColor="#d7b18e" />
+          </radialGradient>
+          <linearGradient id={uid + "-b"} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#c9936a" />
+            <stop offset="100%" stopColor="#8d5c3f" />
+          </linearGradient>
+        </>
+      );
+      glyph = (
+        <>
+          <ellipse cx="24" cy="41.6" rx="12" ry="2.4" fill="#582c39" opacity="0.11" />
+          {/* Soft floppy caramel ears */}
+          <path
+            d="M13.6 15.8 C8.8 16.4 6.6 22.8 8.2 29.4 C9.2 33 12.6 33.4 14.2 30.2 C15.2 28 15 21 15 17.6 Z"
+            fill={`url(#${uid}-b)`}
+            stroke={ink}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M34.4 15.8 C39.2 16.4 41.4 22.8 39.8 29.4 C38.8 33 35.4 33.4 33.8 30.2 C32.8 28 33 21 33 17.6 Z"
+            fill={`url(#${uid}-b)`}
+            stroke={ink}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          {/* Plump cream chibi puppy head */}
+          <path
+            d="M12.2 25.4 C12.2 17.2 17.2 12.6 24 12.6 C30.8 12.6 35.8 17.2 35.8 25.4 C35.8 33.6 30.8 38.6 24 38.6 C17.2 38.6 12.2 33.6 12.2 25.4 Z"
+            fill={`url(#${uid}-a)`}
+            stroke={ink}
+            strokeWidth="1.65"
+          />
+          {/* Cute caramel eye patch */}
+          <ellipse cx="18.6" cy="23.4" rx="4.4" ry="4.2" fill="#d9a882" opacity="0.48" />
+          {/* Soft cream muzzle */}
+          <ellipse cx="24" cy="29.6" rx="6.4" ry="4.6" fill="#fffaf3" />
+          {/* Shiny puppy eyes */}
+          <circle cx="18.6" cy="23.6" r="1.65" fill={ink} />
+          <circle cx="29.4" cy="23.6" r="1.65" fill={ink} />
+          <circle cx="18.1" cy="23.1" r="0.55" fill="#ffffff" />
+          <circle cx="28.9" cy="23.1" r="0.55" fill="#ffffff" />
+          {/* Rosy cheeks */}
+          <ellipse cx="15.4" cy="27.4" rx="2.1" ry="1.2" fill="#f39ea5" opacity="0.6" />
+          <ellipse cx="32.6" cy="27.4" rx="2.1" ry="1.2" fill="#f39ea5" opacity="0.6" />
+          {/* Glossy puppy nose & sweet smile */}
+          <ellipse cx="24" cy="27.2" rx="2.3" ry="1.65" fill="#5e323c" />
+          <circle cx="23.3" cy="26.7" r="0.5" fill="#ffffff" opacity="0.7" />
+          <path d="M24 28.8 V30.4 M21.4 30.4 Q22.7 32.1 24 30.4 Q25.3 32.1 26.6 30.4" stroke={ink} strokeWidth="1.35" strokeLinecap="round" />
+          <path d="M22.8 31.3 C22.8 33.2 25.2 33.2 25.2 31.3 Z" fill="#ee8d98" />
+        </>
+      );
+      break;
+
+    case "Bouquet":
+      defs = (
+        <>
+          <linearGradient id={uid + "-a"} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#f5e1c9" />
+            <stop offset="65%" stopColor="#dfb996" />
+            <stop offset="100%" stopColor="#be906b" />
+          </linearGradient>
+          <radialGradient id={uid + "-b"} cx="36%" cy="30%" r="70%">
+            <stop offset="0%" stopColor="#ffb8c4" />
+            <stop offset="60%" stopColor="#dc6178" />
+            <stop offset="100%" stopColor="#9f3047" />
+          </radialGradient>
+          <radialGradient id={uid + "-c"} cx="36%" cy="30%" r="70%">
+            <stop offset="0%" stopColor="#fff0a8" />
+            <stop offset="62%" stopColor="#f0bd52" />
+            <stop offset="100%" stopColor="#c78a2d" />
+          </radialGradient>
+        </>
+      );
+      glyph = (
+        <>
+          <ellipse cx="24" cy="42.2" rx="9.5" ry="2.1" fill="#582c39" opacity="0.11" />
+          {/* Soft sage foliage behind blooms */}
+          <path
+            d="M15.4 23.6 C10.4 20.6 9.6 15.2 12.6 12.4 C15.8 14.4 17.6 18.8 17.4 23.2 Z"
+            fill="#8ab68b"
+            stroke={ink}
+            strokeWidth="1.45"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M32.6 23.6 C37.6 20.6 38.4 15.2 35.4 12.4 C32.2 14.4 30.4 18.8 30.6 23.2 Z"
+            fill="#8ab68b"
+            stroke={ink}
+            strokeWidth="1.45"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M24 19.6 C21.2 14.2 21.8 9.2 24 7.2 C26.2 9.2 26.8 14.2 24 19.6 Z"
+            fill="#79a87c"
+            stroke={ink}
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          {/* Three plump chibi blooms */}
+          <circle cx="17.2" cy="18.6" r="5.3" fill={`url(#${uid}-c)`} stroke={ink} strokeWidth="1.5" />
+          <circle cx="17.2" cy="18.6" r="1.8" fill="#8b5538" />
+          <circle cx="30.8" cy="18.6" r="5.3" fill="#f3c6d6" stroke={ink} strokeWidth="1.5" />
+          <path d="M29 18.2 C29.8 16.4 32.2 16.4 32.6 18.4" stroke="#fff7fa" strokeWidth="1.3" strokeLinecap="round" />
+          <circle cx="24" cy="15.2" r="6" fill={`url(#${uid}-b)`} stroke={ink} strokeWidth="1.55" />
+          <path d="M21.6 14.8 C22.2 12.8 25.6 12.8 26.2 15 C26.6 16.6 24.4 17.8 22.8 17" stroke="#fff0f3" strokeWidth="1.35" strokeLinecap="round" opacity="0.85" />
+          {/* Wrapped warm parchment bouquet cone */}
+          <path
+            d="M12.6 22.4 L24 40.4 L35.4 22.4 L28.4 25.2 L24 22.4 L19.6 25.2 Z"
+            fill={`url(#${uid}-a)`}
+            stroke={ink}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <path d="M16.2 24.4 L24 37.8" stroke="#fff7ee" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
+          {/* Dainty rose ribbon bow */}
+          <path
+            d="M24 31.8 C20.8 29.6 18.6 30.8 19.4 33 C20 34.4 22.4 33.8 24 32.4 C25.6 33.8 28 34.4 28.6 33 C29.4 30.8 27.2 29.6 24 31.8 Z"
+            fill="#c95b73"
+            stroke={ink}
+            strokeWidth="1.25"
+            strokeLinejoin="round"
+          />
+          <circle cx="24" cy="32.2" r="1.4" fill="#a73c54" stroke={ink} strokeWidth="1" />
+        </>
+      );
+      break;
+
+    case "Chocolate":
+      defs = (
+        <>
+          <linearGradient id={uid + "-a"} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#945b47" />
+            <stop offset="52%" stopColor="#6c3c2e" />
+            <stop offset="100%" stopColor="#48241c" />
+          </linearGradient>
+          <linearGradient id={uid + "-b"} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#f9ebd7" />
+            <stop offset="55%" stopColor="#e5c7a7" />
+            <stop offset="100%" stopColor="#c99f7d" />
+          </linearGradient>
+        </>
+      );
+      glyph = (
+        <>
+          <ellipse cx="24" cy="41.8" rx="11.5" ry="2.4" fill="#582c39" opacity="0.12" />
+          {/* Glossy beveled chocolate bar */}
+          <rect
+            x="12.4"
+            y="8.4"
+            width="23.2"
+            height="28.8"
+            rx="3.4"
+            fill={`url(#${uid}-a)`}
+            stroke={ink}
+            strokeWidth="1.65"
+          />
+          {/* Beveled chocolate squares */}
+          {[0, 1].map((col) =>
+            [0, 1].map((row) => (
+              <rect
+                key={`${col}-${row}`}
+                x={15.2 + col * 9.6}
+                y={11.2 + row * 8.4}
+                width="7.8"
+                height="6.6"
+                rx="1.3"
+                fill="#7f4938"
+                stroke="#4b261d"
+                strokeWidth="1.15"
+              />
+            )),
+          )}
+          {/* Specular chocolate glints */}
+          <path d="M16.8 13 H20.8 M26.4 13 H30.4 M16.8 21.4 H20.4" stroke="#d5a992" strokeWidth="1.15" strokeLinecap="round" opacity="0.62" />
+          {/* Peeled champagne-gold & burgundy paper wrapper */}
+          <path
+            d="M11.6 25.4 L18 22.8 L24 25.8 L30 22.8 L36.4 25.4 V36.8 C36.4 38.4 35.1 39.6 33.6 39.6 H14.4 C12.9 39.6 11.6 38.4 11.6 36.8 Z"
+            fill={`url(#${uid}-b)`}
+            stroke={ink}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          {/* Ribbon band & tiny heart seal on wrapper */}
+          <rect x="12.4" y="30.6" width="23.2" height="4.8" fill="#b44f66" opacity="0.86" />
+          <path
+            d="M24 35 C24 35 21.2 33.4 21.2 31.8 C21.2 30.8 22.1 30.2 22.9 30.6 C23.5 30.8 23.8 31.2 24 31.6 C24.2 31.2 24.5 30.8 25.1 30.6 C25.9 30.2 26.8 30.8 26.8 31.8 C26.8 33.4 24 35 24 35 Z"
+            fill="#fff7ee"
+          />
+        </>
+      );
+      break;
+
+    case "Teddy Bear":
+      defs = (
+        <>
+          <radialGradient id={uid + "-a"} cx="38%" cy="32%" r="72%">
+            <stop offset="0%" stopColor="#e8bf96" />
+            <stop offset="58%" stopColor="#c58c61" />
+            <stop offset="100%" stopColor="#945e3d" />
+          </radialGradient>
+          <radialGradient id={uid + "-b"} cx="40%" cy="35%" r="70%">
+            <stop offset="0%" stopColor="#fff7ec" />
+            <stop offset="100%" stopColor="#e9cfb4" />
+          </radialGradient>
+        </>
+      );
+      glyph = (
+        <>
+          <ellipse cx="24" cy="41.8" rx="11.5" ry="2.4" fill="#582c39" opacity="0.11" />
+          {/* Round chibi teddy ears */}
+          <circle cx="13.4" cy="14.6" r="5.2" fill={`url(#${uid}-a)`} stroke={ink} strokeWidth="1.6" />
+          <circle cx="13.4" cy="14.6" r="2.6" fill="#f3dac2" />
+          <circle cx="34.6" cy="14.6" r="5.2" fill={`url(#${uid}-a)`} stroke={ink} strokeWidth="1.6" />
+          <circle cx="34.6" cy="14.6" r="2.6" fill="#f3dac2" />
+          {/* Plump shaded teddy head */}
+          <ellipse
+            cx="24"
+            cy="24.4"
+            rx="13.2"
+            ry="11.8"
+            fill={`url(#${uid}-a)`}
+            stroke={ink}
+            strokeWidth="1.65"
+          />
+          {/* Soft highlight on crown */}
+          <path d="M18.6 15.8 C20.6 14.6 23.4 14.4 25.8 14.9" stroke="#f9e3cc" strokeWidth="1.7" strokeLinecap="round" opacity="0.65" />
+          {/* Cream muzzle */}
+          <ellipse cx="24" cy="27.4" rx="5.8" ry="4.4" fill={`url(#${uid}-b)`} />
+          {/* Shiny button eyes */}
+          <circle cx="18.6" cy="22.8" r="1.6" fill={ink} />
+          <circle cx="29.4" cy="22.8" r="1.6" fill={ink} />
+          <circle cx="18.1" cy="22.3" r="0.55" fill="#ffffff" />
+          <circle cx="28.9" cy="22.3" r="0.55" fill="#ffffff" />
+          {/* Rosy cheeks */}
+          <ellipse cx="15" cy="26.2" rx="2.1" ry="1.2" fill="#f29ca4" opacity="0.58" />
+          <ellipse cx="33" cy="26.2" rx="2.1" ry="1.2" fill="#f29ca4" opacity="0.58" />
+          {/* Stitched nose & smile */}
+          <ellipse cx="24" cy="25.6" rx="2.1" ry="1.5" fill={ink} />
+          <path d="M24 27.1 V28.8 M21.6 28.8 Q22.8 30.2 24 28.8 Q25.2 30.2 26.4 28.8" stroke={ink} strokeWidth="1.35" strokeLinecap="round" />
+          {/* Dainty burgundy collar bow */}
+          <path
+            d="M24 36.2 C20.4 33.8 18 35.2 18.8 37.6 C19.5 39.2 22.2 38.4 24 37 C25.8 38.4 28.5 39.2 29.2 37.6 C30 35.2 27.6 33.8 24 36.2 Z"
+            fill="#b94c65"
+            stroke={ink}
+            strokeWidth="1.35"
+            strokeLinejoin="round"
+          />
+          <circle cx="24" cy="36.6" r="1.5" fill="#8f2d44" stroke={ink} strokeWidth="1.1" />
         </>
       );
       break;

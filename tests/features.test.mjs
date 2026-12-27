@@ -43,7 +43,21 @@ db.exec("DELETE FROM letters");
 assert.equal(db.prepare("SELECT count(*) AS n FROM attachments").get().n, 0);
 db.close();
 const initial = blankLetter("someone");
+assert.equal(collections.length, 8);
+assert.equal(
+  collections.reduce((sum, c) => sum + c.sets.length, 0),
+  40,
+);
+assert.equal(
+  hydrate('{"kind":"someone","occasion":"Just because","paper":"Sand","message":"Legacy."}').occasion,
+  "No occasion",
+);
+assert.equal(
+  hydrate('{"kind":"someone","occasion":"Just because","paper":"Sand","message":"Legacy."}').paper,
+  "Sand",
+);
 for (const c of collections) {
+  assert.equal(c.sets.length, 5);
   for (let i = 0; i < c.sets.length; i++)
     assert.equal(
       validateFields({ ...initial, ...selectOccasion(initial, c.name, i) }),
@@ -56,7 +70,7 @@ for (const c of collections) {
   }
 }
 console.log(
-  "Idempotent schema upgrade, cascade deletion, 48 presets and all pinned finishes passed.",
+  "Idempotent schema upgrade, cascade deletion, 40 curated sets across 8 occasions and all pinned finishes passed.",
 );
 const axe = readFileSync(
   new URL("../node_modules/axe-core/axe.min.js", import.meta.url),
@@ -168,23 +182,68 @@ await withTestSite(async (browser, base) => {
   await click(writer, "Paper");
   await click(writer, "Lilac");
   await click(writer, "Linen");
-  await click(writer, "Details");
+  await click(writer, "Accents");
   const group = (p, label) => p.getByRole("group", { name: label });
-  await group(writer, "Border").getByRole("button", { name: "Double" }).click();
+  async function checkNoneFirst(label) {
+    const first = group(writer, label).getByRole("button").first();
+    assert.equal(await first.innerText(), "None");
+    assert.equal(await first.locator(".sample-none").textContent(), "");
+  }
+  await checkNoneFirst("Border");
+  await checkNoneFirst("Corner flourishes");
+  await checkNoneFirst("Postage stamp");
+  const catalogSearch = writer.getByLabel("Search the catalog");
+  await catalogSearch.fill("Flower");
+  await checkNoneFirst("Postage stamp");
+  await catalogSearch.clear();
+  await group(writer, "Border")
+    .getByRole("button", { name: "Double", exact: true })
+    .click();
   await group(writer, "Stickers")
-    .getByRole("button", { name: "Butterfly" })
+    .getByRole("button", { name: "Butterfly", exact: true })
     .click();
   await click(writer, "Envelope");
+  await checkNoneFirst("Wax seal color");
   await click(writer, "Pine");
   await click(writer, "Copper");
-  await click(writer, "Lettering");
+  await saved(writer);
+  const envelope = writer.locator(".env-view .folds");
+  const liner = envelope.locator(".envelope-liner");
+  await liner.waitFor();
+  const pixels = async () =>
+    sharp(await envelope.screenshot({ animations: "disabled" })).raw().toBuffer();
+  const closed = await pixels();
+  // Toggle the SVG attribute directly. The site's CSP blocks injected styles.
+  await liner.evaluate((el) => el.setAttribute("visibility", "hidden"));
+  const withoutLiner = await pixels();
+  await liner.evaluate((el) => el.removeAttribute("visibility"));
+  // Allow minor rasterization differences in the paper grain between frames.
+  assert(
+    closed.length === withoutLiner.length &&
+      closed.every((value, i) => Math.abs(value - withoutLiner[i]) <= 5),
+    "Liner visible through the closed flap",
+  );
+  await click(writer, "Typography");
   await click(writer, "Script");
-  // Switch occasions right inside Stationery's Occasion tab while preserving handpicked finishes
-  await click(writer, "Occasion");
+  // Switch occasions right inside Stationery's Themes tab while preserving handpicked finishes
+  await click(writer, "Themes");
   await click(writer, "Anniversary");
   await writer.locator("article.Lilac.Script.tex-Linen.edge-Double").waitFor();
   assert.equal(await writer.locator("article p").textContent(), message);
   assert.equal(await writer.locator(".stickers span").count(), 1);
+  // Reset has one scoped action. Keyboard undo restores the entire custom set.
+  await button(writer, "Reset stationery").press("Enter");
+  const resetNotice = writer.locator(".toast-stationery");
+  const undo = resetNotice.getByRole("button", { name: "Undo", exact: true });
+  await undo.waitFor();
+  assert(await undo.evaluate((el) => el === document.activeElement));
+  assert.equal(await writer.locator(".studio-recovery-bar").count(), 0);
+  await writer.locator("article.Cream.Serif").waitFor();
+  await writer.keyboard.press("Enter");
+  await writer.getByText("Stationery restored", { exact: true }).waitFor();
+  await writer.locator("article.Lilac.Script.tex-Linen.edge-Double").waitFor();
+  assert.equal(await writer.locator(".stickers span").count(), 1);
+  assert.equal(await writer.locator("article p").textContent(), message);
   await click(writer, "Birthday");
   await click(writer, "Go to Gifts & media");
   await click(writer, "Bouquet");
@@ -301,6 +360,13 @@ await withTestSite(async (browser, base) => {
   await click(reader, "Unmute song");
   await click(reader, "Pause song");
   await animated.goto(url);
+  await button(animated, "Open letter").hover();
+  assert.equal(
+    await animated
+      .locator(".open .scene")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
   await click(animated, "Open letter");
   await click(animated, "Skip animation");
   await animated.locator("article").waitFor();
@@ -386,11 +452,13 @@ await withTestSite(async (browser, base) => {
   );
   for (const [occasion, style] of [
     ["Anniversary", "Album"],
+    ["Wedding", "Ribbon"],
+    ["Valentine’s Day", "Ribbon"],
     ["Christmas", "Ribbon"],
     ["New Year", "Stars"],
+    ["Graduation", "Party"],
     ["Debut", "Ribbon"],
     ["Birthday", "Party"],
-    ["Just because", "Instant"],
     ["No occasion", "Classic"],
   ]) {
     await other.goto(base);
@@ -400,17 +468,52 @@ await withTestSite(async (browser, base) => {
     await other.locator("textarea").fill("A quiet afternoon by the sea.");
     await click(other, "Continue");
     await other.locator(".sets").waitFor();
-    // Pick the occasion right inside Step 2 (Stationery -> Occasion tab)
-    await click(other, occasion);
+    if (!self) {
+      // Pick the occasion right inside Step 2's compact occasion switcher
+      await click(other, occasion);
+      assert.equal(await other.locator(".sets button.set-card").count(), 5);
+    }
     if (occasion === "Christmas") await check(other, "08-mobile-occasions");
     if (occasion === "Anniversary") {
       await other.getByLabel("Search the catalog").fill("Golden years");
       await other.locator(".sets button").click();
       await other.locator("article.Butter.Script").waitFor();
       await click(other, "Reset stationery");
+      await other.locator("article.Cream.Serif").waitFor();
+      const notice = other.locator(".toast-stationery");
+      await notice.getByRole("button", { name: "Dismiss notification" }).tap();
+      await button(other, "Undo reset").tap();
+      await other.locator("article.Butter.Script").waitFor();
+      await button(other, "Reset stationery").tap();
+      await other.locator("article.Cream.Serif").waitFor();
+      await click(other, "Anniversary");
       await other.locator("article.Rose.Serif").waitFor();
+      assert.equal(await notice.count(), 0);
+      assert.equal(await button(other, "Undo reset").count(), 0);
     }
     if (occasion === "Christmas") await check(other, "09-mobile-christmas");
+    if (occasion === "New Year") {
+      const search = other.getByLabel("Search the catalog");
+      await search.fill("Crescent");
+      const corners = group(other, "Corner flourishes");
+      assert.equal(await corners.getByRole("button").first().innerText(), "None");
+      await button(corners, "Crescent").tap();
+      await button(group(other, "Wax seal design"), "Crescent").tap();
+      await search.clear();
+      await click(other, "Envelope");
+      await button(group(other, "Wax seal color"), "Azure").tap();
+      await saved(other);
+      await other.reload();
+      await other.locator('article[data-corner="Crescent"]').waitFor();
+      await click(other, "Envelope");
+      for (const [label, choice] of [
+        ["Wax seal color", "Azure"],
+        ["Wax seal design", "Crescent"],
+      ]) {
+        const selected = button(group(other, label), choice);
+        assert.equal(await selected.getAttribute("aria-pressed"), "true");
+      }
+    }
     await click(other, "Gifts & media");
     if (occasion === "Debut") {
       await click(other, "Balloons");
@@ -434,6 +537,8 @@ await withTestSite(async (browser, base) => {
       await click(other, "Create link");
       const link = await other.getByLabel("Share link").inputValue();
       await animated.goto(link);
+      if (occasion === "New Year")
+        await animated.locator('.open [data-seal-design="Crescent"]').waitFor();
       if (occasion === "Christmas") {
         const rect = await button(animated, "Open letter").boundingBox();
         await animated.mouse.move(rect.x + 50, rect.y + 100);
@@ -447,6 +552,12 @@ await withTestSite(async (browser, base) => {
       });
       assert.equal(value.occasion, occasion);
       assert.equal(value.opening, style);
+      if (occasion === "New Year") {
+        assert.equal(value.seal, "Azure");
+        assert.equal(value.sealDesign, "Crescent");
+        assert.equal(value.corner, "Crescent");
+        assert.equal(await animated.locator(".corners svg").count(), 4);
+      }
     }
     console.log(occasion, "passed");
   }

@@ -1,17 +1,25 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   Check,
   Search,
   RotateCcw,
+  Undo2,
   ArrowRight,
   ArrowLeft,
-  Lock,
-  Sparkles,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Mail,
+  FileText,
 } from "lucide-react";
+import { useToast } from "../components/Toast";
 import {
+  DEFAULT_OCCASION,
+  applyStationerySet,
   collections,
   choices,
   customize,
+  defaults,
   selectOccasion,
   paperColors,
   inks,
@@ -20,47 +28,18 @@ import {
   motifs,
   styleKeys,
 } from "../../shared/catalog.mjs";
+import { limits, sanitizeSingleLine } from "../../shared/model.mjs";
 import {
   Art,
+  CornerArt,
   CursiveSignature,
   Envelope,
   HandwrittenSignature,
+  PostageStampArt,
   SignMark,
+  StickerArt,
+  WaxSealArt,
 } from "../components/Art";
-
-function Corner({ type }) {
-  const flower = {
-    Sprigs: "Leaf",
-    Stars: "Star",
-    Hearts: "Heart",
-    Bows: "Bow",
-    Blooms: "Flower",
-  }[type];
-  if (flower) return <Art type={flower} />;
-  return (
-    <svg
-      viewBox="0 0 60 60"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-    >
-      {type === "Fans" ? (
-        <>
-          {[0, 15, 30, 45, 60, 75, 90].map((n) => (
-            <path
-              key={n}
-              transform={"rotate(" + n + " 5 5)"}
-              d="M5 5Q30 5 47 9Q25 15 5 5"
-            />
-          ))}
-        </>
-      ) : (
-        <path d="M6 6H54L35 13L23 6L6 24L13 35L6 54ZM18 28L28 18L37 28L28 37Z" />
-      )}
-    </svg>
-  );
-}
 const SCRATCH_COLS = 18;
 const SCRATCH_ROWS = 6;
 const SCRATCH_TOTAL = SCRATCH_COLS * SCRATCH_ROWS;
@@ -72,7 +51,6 @@ function ScratchPSCard({ formatted, onReveal }) {
   const lastPtRef = useRef(null);
   const cellsRef = useRef(new Uint8Array(SCRATCH_TOTAL));
   const revealedRef = useRef(false);
-  const [pct, setPct] = useState(0);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
@@ -83,7 +61,7 @@ function ScratchPSCard({ formatted, onReveal }) {
     function paintFoil() {
       const rect = stage.getBoundingClientRect();
       const w = Math.max(220, Math.round(rect.width));
-      const h = Math.max(82, Math.round(rect.height));
+      const h = Math.max(76, Math.round(rect.height));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = w * dpr;
       canvas.height = h * dpr;
@@ -92,36 +70,35 @@ function ScratchPSCard({ formatted, onReveal }) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalCompositeOperation = "source-over";
 
-      // Warm matte antique-gold & blush stationery foil coating
+      // Muted champagne-parchment satin foil coating
       const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, "#e9d7c7");
-      grad.addColorStop(0.38, "#d9bca9");
-      grad.addColorStop(0.7, "#e5cdbc");
-      grad.addColorStop(1, "#cfaea0");
+      grad.addColorStop(0, "#ede0d4");
+      grad.addColorStop(0.45, "#e0cbbd");
+      grad.addColorStop(1, "#e9d8ca");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      // Subtle satin brushed diagonal shimmer lines
-      ctx.strokeStyle = "rgba(255, 251, 245, 0.28)";
+      // Whisper-fine matte silk-foil diagonal grain
+      ctx.strokeStyle = "rgba(255, 252, 248, 0.34)";
       ctx.lineWidth = 1;
-      for (let x = -h; x < w + h; x += 10) {
+      for (let x = -h; x < w + h; x += 12) {
         ctx.beginPath();
         ctx.moveTo(x, h);
-        ctx.lineTo(x + h * 0.72, 0);
+        ctx.lineTo(x + h * 0.65, 0);
         ctx.stroke();
       }
 
-      // Fine inner frame
-      ctx.strokeStyle = "rgba(112, 61, 75, 0.2)";
+      // Fine engraved inner rule
+      ctx.strokeStyle = "rgba(112, 61, 75, 0.16)";
       ctx.lineWidth = 1;
       ctx.strokeRect(5.5, 5.5, w - 11, h - 11);
 
-      // Engraved prompt text
-      ctx.fillStyle = "#5c2e3b";
+      // Understated editorial prompt
+      ctx.fillStyle = "#5b323e";
       ctx.font = 'italic 600 17px "Cormorant Garamond", Georgia, serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("Scratch here to reveal hidden P.S.", w / 2, h / 2);
+      ctx.fillText("P.S.   Scratch gently to reveal", w / 2, h / 2);
     }
 
     paintFoil();
@@ -156,7 +133,6 @@ function ScratchPSCard({ formatted, onReveal }) {
     ctx.fill();
     lastPtRef.current = { x, y };
 
-    // Track scratched coverage via coarse grid
     const cells = cellsRef.current;
     const brushR = 16;
     const colStart = Math.max(0, Math.floor(((x - brushR) / rect.width) * SCRATCH_COLS));
@@ -170,9 +146,7 @@ function ScratchPSCard({ formatted, onReveal }) {
     }
     let hit = 0;
     for (let i = 0; i < SCRATCH_TOTAL; i++) hit += cells[i];
-    const ratio = hit / SCRATCH_TOTAL;
-    setPct(Math.round(ratio * 100));
-    if (ratio >= 0.42) {
+    if (hit / SCRATCH_TOTAL >= 0.42) {
       revealedRef.current = true;
       setFading(true);
       setTimeout(() => onReveal(), 280);
@@ -180,16 +154,7 @@ function ScratchPSCard({ formatted, onReveal }) {
   }
 
   return (
-    <div className="ps-scratch-box">
-      <div className="ps-card-head">
-        <span className="ps-card-kicker">
-          <Sparkles aria-hidden="true" />
-          Hidden P.S.
-        </span>
-        <span className="ps-card-meta">
-          {pct > 0 ? `${Math.min(99, Math.round((pct / 42) * 100))}% scratched` : "Scratch to reveal"}
-        </span>
-      </div>
+    <div className="ps-scratch-wrap">
       <div ref={stageRef} className={`ps-scratch-stage${fading ? " is-fading" : ""}`}>
         <div className="ps-scratch-under" aria-hidden="true">
           {formatted}
@@ -197,7 +162,7 @@ function ScratchPSCard({ formatted, onReveal }) {
         <canvas
           ref={canvasRef}
           className="ps-scratch-canvas"
-          aria-label="Scratch-off hidden postscript foil"
+          aria-label="Scratch-off hidden postscript"
           onPointerDown={(e) => {
             if (e.button > 0) return;
             e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -225,7 +190,7 @@ function ScratchPSCard({ formatted, onReveal }) {
           className="ps-alt-reveal"
           onClick={onReveal}
         >
-          Reveal without scratching
+          Reveal
         </button>
       </div>
     </div>
@@ -241,7 +206,7 @@ function PinPSCard({ expectedPin, onReveal }) {
   function verify(nextDigits) {
     const code = nextDigits.join("");
     if (code.length < 4) {
-      setError("Enter all 4 digits to unlock.");
+      setError("Enter all 4 digits.");
       const firstEmpty = nextDigits.findIndex((d) => !d);
       refs[firstEmpty === -1 ? 0 : firstEmpty].current?.focus();
       return;
@@ -311,14 +276,10 @@ function PinPSCard({ expectedPin, onReveal }) {
 
   return (
     <div className="ps-pin-box">
-      <div className="ps-card-head">
-        <span className="ps-card-kicker">
-          <Lock aria-hidden="true" />
-          Hidden P.S.
-        </span>
-        <span className="ps-card-meta">4-digit PIN</span>
+      <div className="ps-pin-head">
+        <span className="ps-serif-mark">P.S.</span>
+        <span className="ps-pin-caption">Enter 4-digit PIN</span>
       </div>
-      <div className="ps-pin-prompt">Enter the 4-digit PIN to read this private note.</div>
       <div
         className={`ps-pin-row${shaking ? " is-shaking" : ""}${error ? " is-invalid" : ""}`}
         onPaste={handlePaste}
@@ -383,7 +344,7 @@ function PaperPS({ text, mode = "scratch", pin = "" }) {
             aria-expanded="true"
             onClick={() => setRevealed(false)}
           >
-            {usePin ? "Lock again" : "Cover again"}
+            {usePin ? "Lock" : "Cover"}
           </button>
         </div>
       ) : usePin ? (
@@ -395,44 +356,91 @@ function PaperPS({ text, mode = "scratch", pin = "" }) {
   );
 }
 
-export function Paper({ letter: d }) {
+export function Paper({ letter: d, preview = false }) {
   const hasHand = Array.isArray(d.handSign) && d.handSign.length > 0;
   const hasMark = Boolean(d.signMark && d.signMark !== "None");
   const hasCursiveStyle = Boolean(d.signStyle && d.signStyle !== "None");
-  const senderTrim = (d.sender || "").trim();
-  const cursiveText = hasCursiveStyle
-    ? (d.signText || "").trim() || senderTrim
-    : "";
-  const closingText =
-    (d.signature || "").trim() || (senderTrim ? "With love," : "");
-  const hasSignoffBlock = Boolean(
-    closingText || cursiveText || hasHand || senderTrim || hasMark,
-  );
-  return (
-    <article
-      className={[
-        "paper",
-        d.paper,
-        d.ink,
-        d.font,
-        "tex-" + d.texture,
-        "edge-" + d.border.replace(" ", ""),
-      ].join(" ")}
-      aria-label="Letter"
-      style={{ "--tint": paperColors[d.paper], "--pen": inks[d.ink] }}
-    >
-      {d.corner !== "None" && (
-        <div aria-hidden="true" className="corners">
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i}>
-              <Corner type={d.corner} />
-            </span>
-          ))}
-        </div>
-      )}
+  const signTextTrim = (d.signText || "").trim();
+  const closingText = (d.signature || "").trim();
+  const hasTextOrHand = Boolean(signTextTrim || hasHand);
+  const emblemAsSignature = !hasTextOrHand && hasMark;
+  const hasSignoffBlock = Boolean(closingText || hasTextOrHand || hasMark);
+  const hasCorners = d.corner !== "None";
+
+  const scrollRef = useRef(null);
+  const prevStampRef = useRef(d.stamp);
+  const [scrollState, setScrollState] = useState({
+    overflow: false,
+    top: false,
+    bottom: false,
+  });
+
+  const syncScrollFades = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const overflow = el.scrollHeight > el.clientHeight + 4;
+    const top = overflow && el.scrollTop > 6;
+    const bottom =
+      overflow && el.scrollTop + el.clientHeight < el.scrollHeight - 6;
+    setScrollState((prev) =>
+      prev.overflow === overflow && prev.top === top && prev.bottom === bottom
+        ? prev
+        : { overflow, top, bottom },
+    );
+  };
+
+  useEffect(() => {
+    if (!preview) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    syncScrollFades();
+    const raf = requestAnimationFrame(syncScrollFades);
+    let ro;
+    if (typeof ResizeObserver === "function") {
+      ro = new ResizeObserver(syncScrollFades);
+      ro.observe(el);
+    }
+    window.addEventListener("resize", syncScrollFades);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      window.removeEventListener("resize", syncScrollFades);
+    };
+  }, [
+    preview,
+    d.message,
+    d.greeting,
+    d.signature,
+    d.signText,
+    d.signStyle,
+    d.signMark,
+    d.ps,
+    d.font,
+    d.paper,
+    d.border,
+    d.corner,
+    d.stamp,
+    d.stickers.length,
+  ]);
+
+  // If the user switches Postage Stamp while scrolled partway down a long letter,
+  // smoothly bring the top of the letter back into view so the new stamp is visible.
+  useEffect(() => {
+    if (!preview) return;
+    if (prevStampRef.current !== d.stamp) {
+      prevStampRef.current = d.stamp;
+      const el = scrollRef.current;
+      if (el && el.scrollTop > 0) {
+        el.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+  }, [preview, d.stamp]);
+
+  const innerContent = (
+    <>
       {d.stamp !== "None" && (
         <div className="stamp" aria-label={d.stamp + " stamp"} role="img">
-          <Art type={d.stamp} />
+          <PostageStampArt type={d.stamp} />
         </div>
       )}
       <div className="salutation" dir="auto">
@@ -447,20 +455,34 @@ export function Paper({ letter: d }) {
                 {closingText}
               </div>
             )}
-            {cursiveText ? (
-              <div className="paper-cursive-row">
-                <CursiveSignature text={cursiveText} styleName={d.signStyle} />
-              </div>
+            {signTextTrim ? (
+              hasCursiveStyle ? (
+                <div className="paper-cursive-row">
+                  <CursiveSignature
+                    text={signTextTrim}
+                    styleName={d.signStyle}
+                  />
+                </div>
+              ) : (
+                <div className="paper-plain-sign" dir="auto">
+                  {signTextTrim}
+                </div>
+              )
+            ) : hasHand ? (
+              <HandwrittenSignature strokes={d.handSign} />
             ) : (
-              hasHand && <HandwrittenSignature strokes={d.handSign} />
-            )}
-            {senderTrim && (
-              <div className="paper-signoff-owner" dir="auto">
-                {senderTrim}
-              </div>
+              emblemAsSignature && (
+                <div className="paper-emblem-signature">
+                  <SignMark
+                    type={d.signMark}
+                    className="paper-sign-mark is-fallback"
+                    labelled
+                  />
+                </div>
+              )
             )}
           </div>
-          {hasMark && (
+          {hasMark && !emblemAsSignature && (
             <div className="paper-emblem-slot">
               <SignMark
                 type={d.signMark}
@@ -476,10 +498,90 @@ export function Paper({ letter: d }) {
         <div className="stickers">
           {d.stickers.map((s) => (
             <span key={s} role="img" aria-label={s + " sticker"}>
-              <Art type={s} />
+              <StickerArt type={s} />
             </span>
           ))}
         </div>
+      )}
+    </>
+  );
+
+  return (
+    <article
+      className={[
+        "paper",
+        preview ? "is-preview" : "",
+        hasCorners ? "has-corners" : "",
+        d.paper.replace(/\s+/g, "-"),
+        d.ink.replace(/\s+/g, "-"),
+        d.font.replace(/\s+/g, "-"),
+        "tex-" + d.texture.replace(/\s+/g, ""),
+        "edge-" + d.border.replace(/\s+/g, ""),
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      data-paper={d.paper}
+      data-texture={d.texture}
+      data-border={d.border}
+      data-corner={d.corner}
+      data-font={d.font}
+      data-ink={d.ink}
+      aria-label="Letter"
+      style={{ "--tint": paperColors[d.paper], "--pen": inks[d.ink] }}
+    >
+      {hasCorners && (
+        <div aria-hidden="true" className="corners">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i}>
+              <CornerArt type={d.corner} />
+            </span>
+          ))}
+        </div>
+      )}
+      {preview ? (
+        <div
+          className={[
+            "paper-preview-viewport",
+            scrollState.top ? "has-fade-top" : "",
+            scrollState.bottom ? "has-fade-bottom" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          <div
+            ref={scrollRef}
+            className="paper-preview-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Letter preview"
+            onScroll={syncScrollFades}
+          >
+            {innerContent}
+          </div>
+          {scrollState.bottom && (
+            <button
+              type="button"
+              className="preview-scroll-cue"
+              aria-label="Scroll letter preview down"
+              onClick={() => {
+                const el = scrollRef.current;
+                if (!el) return;
+                const quiet = window.matchMedia?.(
+                  "(prefers-reduced-motion: reduce)",
+                ).matches;
+                el.scrollBy({
+                  top: 160,
+                  behavior: quiet ? "auto" : "smooth",
+                });
+              }}
+            >
+              <ChevronDown aria-hidden="true" />
+              <span>Scroll to read</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        innerContent
       )}
     </article>
   );
@@ -503,11 +605,11 @@ export function StepBar({ back, backLabel, next, nextLabel, children }) {
   );
 }
 const groups = {
-  Occasion: [],
+  Themes: [],
   Paper: ["paper", "texture"],
-  Details: ["border", "corner", "stamp", "stickers"],
-  Envelope: ["envelope", "seal"],
-  Lettering: ["font", "ink"],
+  Accents: ["border", "corner", "stamp", "stickers"],
+  Envelope: ["envelope", "seal", "sealDesign"],
+  Typography: ["font", "ink"],
 };
 const labels = {
   paper: "Paper color",
@@ -517,117 +619,491 @@ const labels = {
   stamp: "Postage stamp",
   stickers: "Stickers",
   envelope: "Envelope paper",
-  seal: "Wax seal",
+  seal: "Wax seal color",
+  sealDesign: "Wax seal design",
   font: "Font style",
   ink: "Ink color",
 };
 const palettes = { paper: paperColors, ink: inks, envelope: wraps, seal: wax };
-function Sample({ field, v }) {
+function Sample({ field, v, paperColor, sealColor }) {
   const color = palettes[field]?.[v];
   if (color)
     return (
       <span
         className={"chip " + field + "-chip"}
         style={{ backgroundColor: color }}
+        aria-hidden="true"
       />
     );
-  if (v === "None") return null;
+  if (v === "None") return <span className="sample-none" aria-hidden="true" />;
+  if (field === "sealDesign")
+    return <WaxSealArt color={sealColor} design={v} />;
   if (field === "font")
     return (
-      <span className={"type-sample " + v} aria-hidden="true">
+      <span className={"type-sample " + v.replace(/\s+/g, "-")} aria-hidden="true">
         Aa
       </span>
     );
-  if (field === "texture") return <span className={"tile tex-" + v} />;
+  if (field === "texture")
+    return (
+      <span
+        className={"tile tex-" + v.replace(/\s+/g, "")}
+        style={{ backgroundColor: paperColor || "#fffbf5" }}
+        aria-hidden="true"
+      />
+    );
   if (field === "border")
-    return <span className={"tile edge-" + v.replace(" ", "")} />;
-  if (field === "corner") return <Corner type={v} />;
+    return (
+      <span
+        className={"tile edge-" + v.replace(/\s+/g, "")}
+        style={{ backgroundColor: paperColor || "#fffbf5" }}
+        aria-hidden="true"
+      />
+    );
+  if (field === "corner")
+    return <CornerArt type={v} className="corner-swatch-svg" />;
+  if (field === "stamp")
+    return <PostageStampArt type={v} className="postage-stamp-swatch" />;
+  if (field === "stickers")
+    return <StickerArt type={v} className="sticker-swatch-svg" />;
   return <Art type={v} />;
 }
+function normalizeQuery(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/['’]/g, "");
+}
+
+function SetSwatch({ style }) {
+  const paperBg = paperColors[style.paper] || "#fffbf5";
+  const inkColor = inks[style.ink] || "#3c1925";
+  const envColor = wraps[style.envelope] || "#efd7b6";
+  const sealColor = wax[style.seal];
+  const edgeClass = "edge-" + style.border.replace(/\s+/g, "");
+  const texClass = "tex-" + style.texture.replace(/\s+/g, "");
+
+  return (
+    <span className="set-swatch" aria-hidden="true">
+      <svg className="set-swatch-env" viewBox="0 0 60 42" fill="none">
+        <rect
+          x="0.5"
+          y="0.5"
+          width="59"
+          height="41"
+          rx="2.5"
+          fill={envColor}
+          stroke="#4b2620"
+          strokeOpacity="0.16"
+        />
+        <path d="M3 1.5L30 22L57 1.5Z" fill={paperBg} />
+        <path
+          d="M1 40.5L28 19.5Q30 18 32 19.5L59 40.5"
+          stroke="#4b2620"
+          strokeOpacity="0.16"
+          strokeWidth="0.9"
+        />
+        <path
+          d="M1 3L28.5 23.5Q30 24.6 31.5 23.5L59 3Z"
+          fill={envColor}
+          stroke="#4b2620"
+          strokeOpacity="0.18"
+          strokeWidth="0.85"
+        />
+        {sealColor && (
+          <g>
+            <circle cx="30" cy="23.5" r="4.8" fill={sealColor} />
+            <circle
+              cx="30"
+              cy="23.5"
+              r="3.2"
+              stroke="#fff4e4"
+              strokeOpacity="0.45"
+              strokeWidth="0.7"
+            />
+          </g>
+        )}
+      </svg>
+      <span
+        className={`set-swatch-paper ${texClass} ${edgeClass}`}
+        style={{ backgroundColor: paperBg, color: inkColor }}
+      >
+        <span className={"set-swatch-aa " + style.font.replace(/\s+/g, "-")}>
+          Aa
+        </span>
+        <span className="set-swatch-lines">
+          <i />
+          <i />
+        </span>
+      </span>
+    </span>
+  );
+}
+
 export function Stationery({ d, change, back, next }) {
-  const [tab, setTab] = useState("Occasion");
+  const toast = useToast();
+  const [tab, setTab] = useState("Themes");
   const [query, setQuery] = useState("");
   const [showWrap, wrap] = useState(false);
-  const collection =
-    collections.find((c) => c.name === d.occasion) || collections[0];
-  const search = query.trim().toLowerCase();
-  const available = (key) =>
-    (key === "stickers" ? motifs : choices[key]).filter(
-      (v) => !search || (labels[key] + " " + v).toLowerCase().includes(search),
+  const [styleRecovery, setStyleRecovery] = useState(null);
+  const resetButton = useRef(null);
+  const noticeId = styleRecovery?.resetId;
+  const resetVisible = noticeId && toast.isVisible(noticeId);
+  const canUndoReset = noticeId && !resetVisible;
+  const { dismiss } = toast;
+
+  // Don't let an old notification overwrite a newer design or a different step.
+  useEffect(() => {
+    if (noticeId) return () => dismiss(noticeId);
+  }, [noticeId, dismiss]);
+
+  const [browsedOccasion, setBrowsedOccasion] = useState(() =>
+    collections.some((c) => c.name === d.occasion)
+      ? d.occasion
+      : collections[0].name,
+  );
+  const railRef = useRef(null);
+  const [railScroll, setRailScroll] = useState({ left: false, right: false });
+
+  function captureStyleSnapshot(letter) {
+    return {
+      occasion: letter.occasion,
+      ...Object.fromEntries(styleKeys.map((k) => [k, letter[k]])),
+      opening: letter.opening,
+      stickers: [...(letter.stickers || [])],
+      pinned: [...(letter.pinned || [])],
+    };
+  }
+
+  function restoreStyleSnapshot(snapshot) {
+    if (!snapshot) return;
+    change(snapshot);
+    if (collections.some((c) => c.name === snapshot.occasion)) {
+      setBrowsedOccasion(snapshot.occasion);
+    }
+    setStyleRecovery(null);
+  }
+
+  useEffect(() => {
+    if (collections.some((c) => c.name === d.occasion)) {
+      setBrowsedOccasion(d.occasion);
+    }
+  }, [d.occasion]);
+
+  const activeCollection =
+    collections.find((c) => c.name === browsedOccasion) || collections[0];
+  const isCustomOccasion = collections.some((c) => c.name === d.occasion);
+
+  const syncRailScroll = useCallback(() => {
+    const el = railRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setRailScroll((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right },
     );
+  }, []);
+
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el || tab !== "Themes" || query.trim()) return;
+    syncRailScroll();
+    const raf = requestAnimationFrame(syncRailScroll);
+    let ro;
+    if (typeof ResizeObserver === "function") {
+      ro = new ResizeObserver(syncRailScroll);
+      ro.observe(el);
+    }
+    window.addEventListener("resize", syncRailScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      window.removeEventListener("resize", syncRailScroll);
+    };
+  }, [tab, query, syncRailScroll]);
+
+  function nudgeRail(direction) {
+    const el = railRef.current;
+    if (!el) return;
+    const step = Math.max(150, Math.round(el.clientWidth * 0.6));
+    const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)")
+      .matches;
+    el.scrollBy({
+      left: direction * step,
+      behavior: quiet ? "auto" : "smooth",
+    });
+  }
+
+  function revealButtonInRail(btn) {
+    const el = railRef.current;
+    if (!el || !btn) return;
+    const pad = 16;
+    const railRect = el.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    const relLeft = btnRect.left - railRect.left + el.scrollLeft;
+    const relRight = relLeft + btnRect.width;
+    const targetLeft = relLeft - pad;
+    const targetRight = relRight + pad;
+    const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)")
+      .matches;
+    if (targetLeft < el.scrollLeft) {
+      el.scrollTo({
+        left: Math.max(0, targetLeft),
+        behavior: quiet ? "auto" : "smooth",
+      });
+    } else if (targetRight > el.scrollLeft + el.clientWidth) {
+      el.scrollTo({
+        left: targetRight - el.clientWidth,
+        behavior: quiet ? "auto" : "smooth",
+      });
+    }
+  }
+
+  const search = normalizeQuery(query.trim());
+  const available = (key) => {
+    const options = key === "stickers" ? motifs : choices[key];
+    if (!search) return options;
+    const matches = options.filter((v) =>
+      normalizeQuery(labels[key] + " " + v).includes(search),
+    );
+    // Keep the clear option first without showing unrelated groups.
+    if (matches.length && options[0] === "None" && matches[0] !== "None")
+      matches.unshift("None");
+    return matches;
+  };
   const fields = (search ? Object.keys(labels) : groups[tab]).filter(
     (key) => available(key).length,
   );
   const matchingOccasions = search
-    ? collections.filter((c) => c.name.toLowerCase().includes(search))
-    : tab === "Occasion"
-      ? collections
-      : [];
+    ? collections.filter((c) => normalizeQuery(c.name).includes(search))
+    : [];
   const sets = search
     ? collections
         .flatMap((c) => c.sets.map((s, i) => ({ ...s, c, i })))
-        .filter((s) =>
-          (s.title + " " + s.c.name).toLowerCase().includes(search),
+        .filter(({ title, style, c }) =>
+          normalizeQuery(
+            `${title} ${c.name} ${style.paper} ${style.texture} ${style.envelope} ${style.border} ${style.font}`,
+          ).includes(search),
         )
-    : tab === "Occasion"
-      ? collection.sets.map((s, i) => ({ ...s, c: collection, i }))
+    : tab === "Themes"
+      ? activeCollection.sets.map((s, i) => ({
+          ...s,
+          c: activeCollection,
+          i,
+        }))
       : [];
+
   function select(field, value) {
-    wrap(["seal", "envelope"].includes(field));
+    if (noticeId) dismiss(noticeId);
+    setStyleRecovery(null);
+    wrap(["seal", "sealDesign", "envelope"].includes(field));
     if (field === "stickers") {
       change({
         stickers: d.stickers.includes(value)
           ? d.stickers.filter((s) => s !== value)
           : [...d.stickers, value],
       });
+    } else if (field === "sealDesign" && d.seal === "None") {
+      change(customize(d, { seal: "Bordeaux", sealDesign: value }));
     } else change(customize(d, { [field]: value }));
   }
-  function reset() {
+
+  function chooseOccasion(name, buttonEl) {
+    if (noticeId) dismiss(noticeId);
+    const snapshot = captureStyleSnapshot(d);
+    const hadCustom = (d.pinned || []).some((k) => styleKeys.includes(k));
+    const alreadySame = d.occasion === name;
+    setBrowsedOccasion(name);
+    change(selectOccasion(d, name, 0));
+    if (buttonEl) revealButtonInRail(buttonEl);
+    if (!alreadySame) {
+      setStyleRecovery({
+        message: hadCustom
+          ? `Applied ${name} theme (kept custom finishes).`
+          : `Applied ${name} theme.`,
+        actionLabel: hadCustom ? "Restore previous styling" : "Undo",
+        snapshot,
+      });
+    } else {
+      setStyleRecovery(null);
+    }
+  }
+
+  function applyThemeCard(c, i, title) {
+    if (noticeId) dismiss(noticeId);
+    const snapshot = captureStyleSnapshot(d);
+    const hadCustom =
+      (d.pinned || []).some((k) => styleKeys.includes(k)) ||
+      (d.occasion !== DEFAULT_OCCASION &&
+        (d.occasion !== c.name ||
+          !styleKeys.every((k) => c.sets[i].style[k] === d[k])));
+    setBrowsedOccasion(c.name);
+    change(applyStationerySet(d, c.name, i));
+    if (hadCustom) {
+      setStyleRecovery({
+        message: `Applied ${title} theme.`,
+        actionLabel: "Restore previous styling",
+        snapshot,
+      });
+    } else {
+      setStyleRecovery(null);
+    }
+  }
+
+  function undoReset(snapshot) {
+    restoreStyleSnapshot(snapshot);
+    toast.success("Stationery restored", { stationery: true });
+  }
+
+  function reset(event) {
+    if (resetVisible) return;
+    if (canUndoReset) return undoReset(styleRecovery.snapshot);
+    const snapshot = captureStyleSnapshot(d);
+    const wasCustomized =
+      d.occasion !== defaults.occasion ||
+      d.stickers.length > 0 ||
+      d.pinned.length > 0 ||
+      d.opening !== defaults.opening ||
+      styleKeys.some((k) => d[k] !== defaults[k]);
+    setQuery("");
     change({
-      ...collection.sets[0].style,
+      occasion: defaults.occasion,
+      ...Object.fromEntries(styleKeys.map((k) => [k, defaults[k]])),
+      opening: defaults.opening,
       stickers: [],
-      pinned: d.pinned.filter((k) => !styleKeys.includes(k)),
+      pinned: [],
     });
     wrap(false);
+    if (wasCustomized) {
+      const resetId = toast.success("Stationery reset", {
+        stationery: true,
+        detail: "Your text is unchanged.",
+        returnFocus: resetButton,
+        duration: 8000,
+        action: {
+          label: "Undo",
+          icon: Undo2,
+          description: "Restore your previous stationery.",
+          autoFocus: event.detail === 0,
+          onClick: () => undoReset(snapshot),
+        },
+      });
+      setStyleRecovery({ resetId, snapshot });
+    } else {
+      setStyleRecovery(null);
+    }
   }
+
   return (
     <>
       <h1>Personalize your letter</h1>
       <div className="studio">
         <div className="live">
-          {showWrap ? (
-            <div className="env-view">
-              <Envelope d={d} />
+          <div
+            key={showWrap ? "envelope" : "letter"}
+            className="preview-stage-view"
+          >
+            {showWrap ? (
+              <div className="env-view">
+                <Envelope d={d} />
+              </div>
+            ) : (
+              <Paper letter={d} preview />
+            )}
+          </div>
+          <div className="preview-toggle-bar">
+            <div className="preview-switcher">
+              <span
+                className={`preview-switcher-thumb${showWrap ? " is-right" : ""}`}
+                aria-hidden="true"
+              />
+              <div
+                className="preview-switcher-tabs"
+                role="tablist"
+                aria-label="Preview view"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  className="preview-switch-btn"
+                  aria-selected={!showWrap}
+                  onClick={() => wrap(false)}
+                >
+                  <FileText aria-hidden="true" />
+                  <span>Letter</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  className="preview-switch-btn"
+                  aria-selected={showWrap}
+                  onClick={() => wrap(true)}
+                >
+                  <Mail aria-hidden="true" />
+                  <span>Envelope</span>
+                </button>
+              </div>
             </div>
-          ) : (
-            <Paper letter={d} />
-          )}
-          <button className="text-link" onClick={() => wrap(!showWrap)}>
-            {showWrap ? "Show letter" : "Show envelope"}
-          </button>
+          </div>
         </div>
         <div className="catalog">
           <div className="catalog-head">
-            <strong>{d.occasion}</strong>
-            <button className="text-link" onClick={reset}>
-              <RotateCcw />
-              Reset stationery
+            <strong className="catalog-studio-title">Stationery Studio</strong>
+            <button
+              ref={resetButton}
+              type="button"
+              className={canUndoReset ? "tray-action" : "text-link catalog-reset"}
+              aria-disabled={resetVisible || undefined}
+              title={
+                canUndoReset
+                  ? "Restore your previous stationery"
+                  : "Reset stationery to classic default"
+              }
+              onClick={reset}
+            >
+              {canUndoReset ? (
+                <Undo2 aria-hidden="true" />
+              ) : (
+                <RotateCcw aria-hidden="true" />
+              )}
+              {canUndoReset ? "Undo reset" : "Reset stationery"}
             </button>
           </div>
+          {styleRecovery && !noticeId && (
+            <div className="studio-recovery-bar" role="status" aria-live="polite">
+              <span className="studio-recovery-msg">
+                {styleRecovery.message}
+              </span>
+              <button
+                type="button"
+                className="studio-recovery-btn"
+                onClick={() => restoreStyleSnapshot(styleRecovery.snapshot)}
+              >
+                <RotateCcw aria-hidden="true" />
+                <span>{styleRecovery.actionLabel}</span>
+              </button>
+            </div>
+          )}
           <label className="search">
             <Search />
             <input
               type="search"
-              placeholder="Search the catalog"
+              maxLength={limits.search}
+              placeholder="Search occasions or themes"
               aria-label="Search the catalog"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault();
+              }}
+              onChange={(e) =>
+                setQuery(sanitizeSingleLine(e.target.value, limits.search))
+              }
             />
           </label>
           <div className="tabs" role="group" aria-label="Stationery categories">
             {Object.keys(groups).map((k) => (
               <button
                 key={k}
+                type="button"
                 aria-pressed={!search && tab === k}
                 onClick={() => {
                   setTab(k);
@@ -640,113 +1116,204 @@ export function Stationery({ d, change, back, next }) {
             ))}
           </div>
           <div className="catalog-body">
-            {matchingOccasions.length > 0 && (
-              <fieldset className="picks occasion-picks">
-                <legend>Occasion (optional)</legend>
-                <div className="oc-compact-grid">
-                  {matchingOccasions.map(({ name, sets: ocSets, stamp }) => {
+            {!search && tab === "Themes" && (
+              <div
+                className={[
+                  "occasion-bar-wrap",
+                  railScroll.left ? "can-scroll-left" : "",
+                  railScroll.right ? "can-scroll-right" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {(railScroll.left || railScroll.right) && (
+                  <button
+                    type="button"
+                    className="occasion-rail-arrow"
+                    disabled={!railScroll.left}
+                    aria-label="Scroll occasions left"
+                    title="Scroll occasions left"
+                    onClick={() => nudgeRail(-1)}
+                  >
+                    <ChevronLeft aria-hidden="true" />
+                  </button>
+                )}
+                <div
+                  ref={railRef}
+                  className="occasion-rail"
+                  role="group"
+                  aria-label="Occasion"
+                  onScroll={syncRailScroll}
+                >
+                  {collections.map(({ name }) => {
                     const selected = d.occasion === name;
+                    const viewing =
+                      !isCustomOccasion && activeCollection.name === name;
                     return (
                       <button
                         key={name}
                         type="button"
                         aria-pressed={selected}
-                        className="oc-compact-btn"
-                        onClick={() => {
-                          change(selectOccasion(d, name));
-                          wrap(false);
-                        }}
+                        className={[
+                          "occasion-tab",
+                          selected ? "is-selected" : "",
+                          viewing ? "is-viewing" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        onClick={(e) => chooseOccasion(name, e.currentTarget)}
+                        onFocus={(e) => revealButtonInRail(e.currentTarget)}
                       >
-                        <span
-                          className="oc-compact-motif"
-                          style={{
-                            backgroundColor:
-                              paperColors[ocSets[0].style.paper],
-                          }}
-                        >
-                          <Art type={stamp} />
-                        </span>
-                        <span className="oc-compact-name">{name}</span>
-                        {selected && <Check aria-hidden="true" />}
+                        {name}
                       </button>
                     );
                   })}
                 </div>
-              </fieldset>
-            )}
-            {sets.length > 0 && (
-              <div className="sets">
-                <p className="sets-heading">
-                  {search ? "Matching sets" : `${d.occasion} stationery sets`}
-                </p>
-                <p>
-                  Coordinated sets keep any handpicked details. Reset stationery
-                  to use the full set.
-                </p>
-                {sets.map(({ title, style, c, i }) => (
+                {(railScroll.left || railScroll.right) && (
                   <button
-                    key={title}
-                    aria-pressed={
-                      c.name === d.occasion &&
-                      styleKeys.every((k) => style[k] === d[k])
-                    }
+                    type="button"
+                    className="occasion-rail-arrow"
+                    disabled={!railScroll.right}
+                    aria-label="Scroll occasions right"
+                    title="Scroll occasions right"
+                    onClick={() => nudgeRail(1)}
+                  >
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
+            {search && matchingOccasions.length > 0 && (
+              <div
+                className="occasion-search-row"
+                role="group"
+                aria-label="Matching occasions"
+              >
+                {matchingOccasions.map(({ name }) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className="occasion-tab"
+                    aria-pressed={d.occasion === name}
                     onClick={() => {
-                      const values = selectOccasion(d, c.name, i);
-                      if (d.occasion === c.name) delete values.opening;
-                      change(values);
-                      wrap(false);
+                      chooseOccasion(name);
+                      setTab("Themes");
+                      setQuery("");
                     }}
                   >
-                    <span className="swatch-set">
-                      <Envelope d={style} />
-                      <Art type={style.stamp} />
-                    </span>
-                    <span>
-                      {title}
-                      <small>
-                        {search ? c.name + " · " : ""}
-                        {style.paper} · {style.texture} · {style.font}
-                      </small>
-                    </span>
+                    {name}
                   </button>
                 ))}
               </div>
             )}
-            {fields.map((k) => (
-              <fieldset key={k} className="picks">
-                <legend>
-                  {labels[k]}{" "}
-                  {k === "stickers" && "(" + d.stickers.length + "/3)"}
-                </legend>
-                <div className="pick-grid">
-                  {available(k).map((v) => {
-                    const multi = k === "stickers",
-                      selected = multi ? d.stickers.includes(v) : d[k] === v;
-                    return (
-                      <button
-                        key={v}
-                        aria-pressed={selected}
-                        disabled={multi && !selected && d.stickers.length >= 3}
-                        onClick={() => select(k, v)}
+            {sets.length > 0 && (
+              <div
+                key={search ? "search-sets" : activeCollection.name}
+                className="sets"
+              >
+                {search && <p className="sets-heading">Matching sets</p>}
+                {sets.map(({ title, style, c, i }) => {
+                  const selected =
+                    c.name === d.occasion &&
+                    styleKeys.every((k) => style[k] === d[k]);
+                  const summary = search
+                    ? `${c.name} · ${style.paper} ${style.texture.toLowerCase()} · ${style.envelope} envelope`
+                    : `${style.paper} ${style.texture.toLowerCase()} · ${style.envelope} envelope · ${style.font}`;
+                  return (
+                    <button
+                      key={`${c.name}-${title}`}
+                      type="button"
+                      className="set-card"
+                      aria-pressed={selected}
+                      onClick={() => applyThemeCard(c, i, title)}
+                    >
+                      <SetSwatch style={style} />
+                      <span className="set-card-copy">
+                        <span className="set-card-title">{title}</span>
+                        <span className="set-card-desc">{summary}</span>
+                      </span>
+                      <span className="set-card-check" aria-hidden="true">
+                        {selected && <Check />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {fields.map((k) => {
+              const isStickers = k === "stickers";
+              const stickerCapReached = isStickers && d.stickers.length >= 3;
+              return (
+                <fieldset key={k} className="picks">
+                  <legend className={isStickers ? "picks-legend-flex" : undefined}>
+                    <span>{labels[k]}</span>
+                    {isStickers && (
+                      <span
+                        className={`sticker-cap-badge${stickerCapReached ? " is-full" : ""}`}
                       >
-                        <Sample field={k} v={v} />
-                        {v}
-                      </button>
-                    );
-                  })}
-                </div>
-                {k === "stickers" && !!d.stickers.length && (
-                  <button
-                    className="text-link"
-                    onClick={() => change({ stickers: [] })}
-                  >
-                    Clear stickers
-                  </button>
-                )}
-              </fieldset>
-            ))}
+                        {d.stickers.length} / 3 selected
+                      </span>
+                    )}
+                  </legend>
+                  {isStickers && (
+                    <p
+                      className={`sticker-cap-note${stickerCapReached ? " is-full" : ""}`}
+                      role={stickerCapReached ? "status" : undefined}
+                    >
+                      {stickerCapReached
+                        ? "Maximum of 3 stickers selected — deselect one to choose another."
+                        : "Choose up to 3 stickers for the bottom of your letter."}
+                    </p>
+                  )}
+                  <div className="pick-grid">
+                    {available(k).map((v) => {
+                      const multi = isStickers;
+                      const selected = multi ? d.stickers.includes(v) : d[k] === v;
+                      const cappedOut = multi && !selected && stickerCapReached;
+                      return (
+                        <button
+                          key={v}
+                          type="button"
+                          className={`pick-btn${selected ? " is-selected" : ""}`}
+                          aria-pressed={selected}
+                          disabled={cappedOut}
+                          title={
+                            cappedOut
+                              ? "Maximum 3 stickers selected — deselect one to add another"
+                              : undefined
+                          }
+                          onClick={() => select(k, v)}
+                        >
+                          {selected && (
+                            <span className="pick-check" aria-hidden="true">
+                              <Check />
+                            </span>
+                          )}
+                          <Sample
+                            field={k}
+                            v={v}
+                            paperColor={paperColors[d.paper]}
+                            sealColor={wax[d.seal] || wax.Bordeaux}
+                          />
+                          <span className="pick-label">{v}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {isStickers && !!d.stickers.length && (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => change({ stickers: [] })}
+                    >
+                      Clear stickers
+                    </button>
+                  )}
+                </fieldset>
+              );
+            })}
             {!fields.length && !sets.length && !matchingOccasions.length && (
-              <p role="status">No match. Try a color, motif or occasion.</p>
+              <p role="status">No match. Try an occasion, theme, or finish.</p>
             )}
           </div>
         </div>

@@ -76,11 +76,27 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       }),
     );
     app.use(
+      ["/api/new", "/api/finish"],
+      rateLimit({
+        limit: 60,
+        windowMs: 60000,
+        message: { error: "Too many letter requests. Please pause a moment." },
+      }),
+    );
+    app.use(
+      "/api/save",
+      rateLimit({
+        limit: 240,
+        windowMs: 60000,
+        message: { error: "Too many rapid save requests. Please pause a moment." },
+      }),
+    );
+    app.use(
       "/api/upload",
       express.raw({ type: () => true, inflate: false, limit: "16mb" }),
     );
   }
-  app.use(express.json({ limit: "160kb", inflate: false }));
+  app.use(express.json({ limit: "64kb", inflate: false }));
   app.post("/api/:action", async (req, res) => {
     const { action } = req.params,
       body = req.body;
@@ -106,12 +122,23 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     };
     if (
       store.cloud &&
-      (auth || action === "delete-account" || action === "prepare")
+      (auth ||
+        action === "delete-account" ||
+        action === "prepare" ||
+        action === "new" ||
+        action === "finish")
     ) {
       const ip = secure
         ? req.get("x-vercel-forwarded-for")?.split(",")[0] || req.ip
         : req.ip;
-      await throttle(store, ip, action === "prepare" ? "media" : "auth", 30);
+      const bucket =
+        action === "prepare"
+          ? "media"
+          : action === "new" || action === "finish"
+            ? "write"
+            : "auth";
+      const cap = bucket === "write" ? 60 : 30;
+      await throttle(store, ip, bucket, cap);
     }
     const result = await store.tx(ctx, async (db) => {
       if (auth)
@@ -137,9 +164,9 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
             "This link is invalid, revoked or the letter was deleted.",
           );
         const data = hydrate(row.body);
-        const { opening, envelope, seal } = data;
+        const { opening, envelope, seal, sealDesign } = data;
         return action === "seal"
-          ? { sealed: true, opening, envelope, seal }
+          ? { sealed: true, opening, envelope, seal, sealDesign }
           : { ...data, assets: await db.assets(row.id) };
       }
       if (!db.owner || (body.account && body.account !== db.owner))

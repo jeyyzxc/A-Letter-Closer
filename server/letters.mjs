@@ -1,8 +1,13 @@
 import {
   blankLetter,
+  MAX_LETTERS_PER_ACCOUNT,
+  sanitizeMultiLine,
+  sanitizeSingleLine,
+  SINGLE_LINE_FIELDS,
   unfinished,
   validateFields,
   hydrate,
+  limits,
 } from "../shared/model.mjs";
 import { problem, conflict, token, validId } from "./common.mjs";
 async function unpack(db, { id, body, status, token, created, updated }) {
@@ -17,6 +22,7 @@ async function unpack(db, { id, body, status, token, created, updated }) {
       sealed: true,
       envelope: data.envelope,
       seal: data.seal,
+      sealDesign: data.sealDesign,
       opening: data.opening,
       opensAt: data.opensAt,
     };
@@ -39,6 +45,15 @@ export async function letters(store, db, req, action) {
     const { kind } = req.body;
     if (!["someone", "self"].includes(kind))
       throw problem(400, "Choose a recipient type.");
+    const existing = await db.get(
+      "SELECT COUNT(*) AS n FROM letters WHERE owner=?",
+      owner,
+    );
+    if (Number(existing?.n || 0) >= MAX_LETTERS_PER_ACCOUNT)
+      throw problem(
+        429,
+        `You can keep up to ${MAX_LETTERS_PER_ACCOUNT} letters per account. Delete an older letter to write a new one.`,
+      );
     const id = token(),
       now = Date.now();
     await db.run(
@@ -98,6 +113,25 @@ export async function letters(store, db, req, action) {
     }
     if (letter.kind === "self") letter.to = "Myself";
   } else if (status === "draft" && action === "finish") {
+    // Trim edge whitespace on single-line fields and normalize multi-line endings before sealing
+    for (const key of SINGLE_LINE_FIELDS) {
+      if (typeof letter[key] === "string") {
+        letter[key] = sanitizeSingleLine(letter[key], limits[key]).trim();
+      }
+    }
+    if (letter.kind === "self") letter.to = "Myself";
+    if (typeof letter.message === "string") {
+      letter.message = sanitizeMultiLine(letter.message, limits.message);
+    }
+    if (typeof letter.ps === "string") {
+      letter.ps = sanitizeMultiLine(letter.ps, limits.ps);
+    }
+    if (Array.isArray(letter.gifts)) {
+      letter.gifts = letter.gifts.map((g) => ({
+        ...g,
+        note: sanitizeSingleLine(g.note || "", limits.giftNote).trim(),
+      }));
+    }
     const error = unfinished(letter);
     if (error) throw problem(400, error);
     if (letter.kind === "self") {

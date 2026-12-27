@@ -115,7 +115,7 @@ await withTestSite(async (browser, base) => {
   });
   await click(p, "Write to someone");
   await p.locator("form").waitFor();
-  await stage("Create an account or sign in");
+  await stage("Sign in or create an account");
   await account(p, "theo@example.com");
   await p.getByPlaceholder("Recipient name").fill("Amelia");
   await p.getByPlaceholder("Your name").fill("Theo");
@@ -129,7 +129,7 @@ await withTestSite(async (browser, base) => {
   await stage("Write a letter");
   await click(p, "Continue");
   await click(p, "Anniversary");
-  await click(p, "Lettering");
+  await click(p, "Typography");
   await click(p, "Script");
   await p.getByText("Saved", { exact: true }).waitFor();
   await stage("Personalize the stationery");

@@ -2,6 +2,11 @@ import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/cormorant-garamond/latin-600.css";
 import "@fontsource/cormorant-garamond/latin-600-italic.css";
+import "@fontsource/eb-garamond/latin-400.css";
+import "@fontsource/eb-garamond/latin-600.css";
+import "@fontsource/libre-baskerville/latin-400.css";
+import "@fontsource/source-sans-3/latin-400.css";
+import "@fontsource/source-sans-3/latin-600.css";
 import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-600.css";
 import "@fontsource/caveat/latin-500.css";
@@ -15,6 +20,12 @@ import "./styles/landing.css";
 import "./styles/workspace.css";
 import "./styles/studio.css";
 import { selectOccasion } from "../shared/catalog.mjs";
+import {
+  limits,
+  sanitizeMultiLine,
+  sanitizeSingleLine,
+  unfinished,
+} from "../shared/model.mjs";
 import { Home } from "./features/Home";
 import { Compose, CreateLetter } from "./features/Compose";
 import { Collection, Receiver, Unavailable } from "./features/Letters";
@@ -65,14 +76,14 @@ async function saveNewLetter(draft, account, step = "style") {
       : fresh;
   await api("save", {
     ...withStyle,
-    to: draft.to,
-    sender: draft.sender,
-    greeting: draft.greeting,
-    message: draft.message,
-    signature: draft.signature,
-    signText: draft.signText || "",
+    to: sanitizeSingleLine(draft.to, limits.to),
+    sender: sanitizeSingleLine(draft.sender, limits.sender),
+    greeting: sanitizeSingleLine(draft.greeting, limits.greeting),
+    message: sanitizeMultiLine(draft.message, limits.message),
+    signature: sanitizeSingleLine(draft.signature, limits.signature),
+    signText: sanitizeSingleLine(draft.signText || "", limits.signText),
     signStyle: draft.signStyle || "None",
-    ps: draft.ps || "",
+    ps: sanitizeMultiLine(draft.ps || "", limits.ps),
     psMode: draft.psMode || "scratch",
     psPin: draft.psPin || "",
     signMark: draft.signMark || "None",
@@ -149,7 +160,7 @@ function App() {
           if (
             page !== "write" &&
             data.status === "draft" &&
-            (!data.message.trim() || !data.to.trim())
+            Boolean(unfinished(data))
           )
             return go("write/" + id);
         } else return go("");
@@ -214,10 +225,19 @@ function App() {
       else navigate();
     });
   }
-  const start = (kind, occasion = null) => {
+  async function start(kind, occasion = null) {
+    if (owner) {
+      try {
+        return await createLetter(kind, owner, occasion);
+      } catch (error) {
+        // The session may have ended while the landing page was open.
+        if (error.status !== 401) throw error;
+        setOwner(null);
+      }
+    }
     pendingOccasion.current = occasion;
-    return owner ? createLetter(kind, owner, occasion) : go("register/" + kind);
-  };
+    go("login/" + kind);
+  }
   function content() {
     if (view.error)
       return (

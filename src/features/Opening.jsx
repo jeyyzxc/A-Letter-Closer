@@ -179,7 +179,7 @@ export function Reveal({
             aria-label="Open letter"
             aria-describedby="open-hint"
           >
-            <Scene d={design} letter={letter} token={token} />
+            <Scene d={letter ?? design} letter={letter} token={token} />
             <span className="button primary" id="open-hint">
               <MailOpen />
               {busy ? "Opening…" : action}

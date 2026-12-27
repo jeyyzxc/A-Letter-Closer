@@ -10,6 +10,12 @@ import {
   Plus,
 } from "lucide-react";
 import { gifts, tones, limitsMB } from "../../shared/catalog.mjs";
+import {
+  counterTone,
+  limits,
+  sanitizeSingleLine,
+  truncateCodeUnits,
+} from "../../shared/model.mjs";
 import { Art } from "../components/Art";
 import { StepBar } from "./Stationery";
 import { Alert } from "../components/ui";
@@ -298,6 +304,7 @@ export function Extras({ d, change, next, back, transfer, busy }) {
   const [type, choose] = useState(gifts[0]),
     [tone, tint] = useState("Berry"),
     [note, setNote] = useState("");
+  const [noteFocused, setNoteFocused] = useState(false);
   const [editing, setEditing] = useState(-1);
   function clear() {
     setEditing(-1);
@@ -305,7 +312,9 @@ export function Extras({ d, change, next, back, transfer, busy }) {
     choose(gifts[0]);
     tint("Berry");
   }
-  const candidate = { type, tone, note };
+  const cleanNote = sanitizeSingleLine(note, limits.giftNote).trim();
+  const candidate = { type, tone, note: cleanNote };
+  const noteTone = noteFocused ? counterTone(note.length, limits.giftNote) : null;
   return (
     <>
       <h1>Gifts & media</h1>
@@ -344,13 +353,50 @@ export function Extras({ d, change, next, back, transfer, busy }) {
                   </button>
                 ))}
               </fieldset>
-              <label>
-                Gift note (optional)
+              <label className="gift-note-field">
+                <span className="gift-note-head">
+                  <span>Gift note (optional)</span>
+                  {noteTone && (
+                    <span className={`field-meter is-${noteTone}`}>
+                      {note.length} / {limits.giftNote}
+                    </span>
+                  )}
+                </span>
                 <input
-                  maxLength="100"
+                  maxLength={limits.giftNote}
                   placeholder="A little note…"
                   value={note}
-                  onChange={(e) => setNote(e.target.value)}
+                  onFocus={() => setNoteFocused(true)}
+                  onBlur={() => setNoteFocused(false)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.preventDefault();
+                  }}
+                  onPaste={(e) => {
+                    const raw = e.clipboardData?.getData("text/plain");
+                    if (typeof raw !== "string") return;
+                    e.preventDefault();
+                    const el = e.currentTarget;
+                    const start = el.selectionStart ?? note.length;
+                    const end = el.selectionEnd ?? note.length;
+                    const before = note.slice(0, start);
+                    const after = note.slice(end);
+                    const cleaned = sanitizeSingleLine(raw, limits.giftNote);
+                    const inserted = truncateCodeUnits(
+                      cleaned,
+                      Math.max(0, limits.giftNote - before.length - after.length),
+                    );
+                    const nextVal = before + inserted + after;
+                    setNote(nextVal);
+                    requestAnimationFrame(() => {
+                      if (document.activeElement === el) {
+                        const pos = before.length + inserted.length;
+                        el.setSelectionRange?.(pos, pos);
+                      }
+                    });
+                  }}
+                  onChange={(e) =>
+                    setNote(sanitizeSingleLine(e.target.value, limits.giftNote))
+                  }
                 />
               </label>
               <button

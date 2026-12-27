@@ -145,6 +145,8 @@ const tests = async (browser, base) => {
   await desktop.locator(".brand").click();
   await desktop.waitForURL(base + "#");
   await click(desktop, "Write to someone");
+  await desktop.waitForURL(base + "#login/someone");
+  await button(desktop.locator("form"), "Sign in").waitFor();
   await account(desktop, "first.user@example.com");
   await desktop.locator("textarea").waitFor();
   await check(desktop);
@@ -161,6 +163,16 @@ const tests = async (browser, base) => {
   );
   await click(desktop, "Continue");
   assert(await desktop.locator("textarea").isVisible());
+  // Stepper gating: validation failure must keep Letter active and draw 0 connecting lines
+  assert.equal(
+    await desktop.locator('nav[aria-label="Letter progress"] > ol.stepper-list > li.stepper-item').count(),
+    5,
+  );
+  assert.equal(
+    await desktop.locator('li.stepper-item[aria-current="step"] .stepper-label').innerText(),
+    "Letter",
+  );
+  assert.equal(await desktop.locator(".stepper-rail-fill.is-drawn").count(), 0);
   // Editor inline field validation: highlights invalid fields, sets aria attributes, focuses first invalid, never toasts
   await desktop.locator("#letter-to-error").waitFor();
   await desktop.locator("#letter-message-error").waitFor();
@@ -182,21 +194,57 @@ const tests = async (browser, base) => {
   // Reactive data binding: Recipient name immediately syncs salutation
   assert.equal(await desktop.locator("[name=greeting]").inputValue(), "Dear Alex,");
   await desktop.getByPlaceholder("Your name").fill("Jules");
-  assert.equal(await desktop.locator("[name=signature]").inputValue(), "With love,");
+  // Signature pulls exclusively from the Signature input (not From) and allows direct inline click-to-type
+  assert.equal(await desktop.locator("#letter-inline-sign").inputValue(), "");
+  assert.equal(
+    await desktop.locator("#letter-sign-text").getAttribute("placeholder"),
+    "e.g., Juan, Juan Dela Cruz, or J.D.C.",
+  );
+  assert.equal(
+    await desktop.locator("#letter-inline-sign").getAttribute("placeholder"),
+    "Your signature",
+  );
+  assert.equal(await desktop.locator(".editor-cursive-preview").count(), 0);
   // Date sits cleanly above To, and "Samples" is removed in favor of Quick Phrases
   assert.equal(await desktop.locator(".occasion-bar").count(), 0);
   assert(!/\bsamples\b/i.test(await desktop.locator("main").innerText()));
   const dateRect = await desktop.locator(".letter-date-line").boundingBox();
   const toRect = await desktop.locator("#letter-to").boundingBox();
   assert(dateRect.y + dateRect.height < toRect.y);
-  await desktop.getByRole("group", { name: "Greeting presets" }).getByRole("button", { name: "Dearest Alex,", exact: true }).click();
+  // Context-aware Quick Phrases auto-switching (Salutation -> Letter Body -> Closing)
+  await desktop.locator("#letter-greeting").focus();
+  assert.equal(
+    await desktop.getByRole("tab", { name: "Salutation" }).getAttribute("aria-selected"),
+    "true",
+  );
+  assert.equal(await desktop.getByText("Jump to:", { exact: true }).count(), 0);
+  const salutation = desktop.getByRole("group", { name: "Salutation presets" })
+    .getByRole("button", { name: "Dearest Alex,", exact: true });
+  await salutation.click();
   assert.equal(await desktop.locator("[name=greeting]").inputValue(), "Dearest Alex,");
+  const undo = button(desktop, "Undo");
+  assert(await undo.locator("svg").isVisible());
+  await undo.press("Enter");
+  await text(desktop, "Undone");
+  assert.equal(await desktop.locator("[name=greeting]").inputValue(), "Dear Alex,");
+  assert.equal(await undo.count(), 0);
+  await salutation.click();
   const penBefore = await desktop.locator(".writing-pen-layer").evaluate((el) => ({
     x: parseFloat(el.dataset.penTargetX || el.dataset.penX || "0"),
     y: parseFloat(el.dataset.penTargetY || el.dataset.penY || "0"),
   }));
   await desktop.locator("textarea").click();
+  assert.equal(
+    await desktop.getByRole("tab", { name: "Letter Body" }).getAttribute("aria-selected"),
+    "true",
+  );
+  // Hovering a Letter Body Quick Phrase shows non-mutating ghost text preview
+  const bodyPresetBtn = desktop.getByRole("group", { name: "Letter body presets" }).getByRole("button").first();
+  await bodyPresetBtn.hover();
+  await desktop.locator(".letter-ghost-overlay .letter-ghost-text").waitFor();
+  assert.equal(await desktop.locator("textarea").inputValue(), "");
   await desktop.locator("textarea").fill(msg);
+  assert.equal(await desktop.locator(".letter-ghost-overlay").count(), 0);
   const penAfter = await desktop.locator(".writing-pen-layer").evaluate((el) => ({
     x: parseFloat(el.dataset.penTargetX || el.dataset.penX || "0"),
     y: parseFloat(el.dataset.penTargetY || el.dataset.penY || "0"),
@@ -205,24 +253,54 @@ const tests = async (browser, base) => {
     penAfter.x !== penBefore.x || penAfter.y !== penBefore.y,
     "Expected writing pen to track caret while typing",
   );
-  await desktop.getByRole("tab", { name: "Closings" }).click();
+  await desktop.locator("#letter-signature").click();
+  assert.equal(
+    await desktop.getByRole("tab", { name: "Closing" }).getAttribute("aria-selected"),
+    "true",
+  );
   await desktop.getByRole("group", { name: "Closing presets" }).getByRole("button", { name: "Always yours,", exact: true }).click();
   assert.equal(await desktop.locator("[name=signature]").inputValue(), "Always yours,");
   await desktop.locator("[name=signature]").fill("Always,");
-  await desktop.locator("#letter-sign-text").fill("Jules M.");
+  // Selecting an emblem in Edit Mode keeps the inline signature directly clickable & unobstructed!
+  await desktop.getByRole("group", { name: "Personal mark" }).getByRole("button", { name: "Teddy Bear" }).click();
+  await desktop.locator(".letter-emblem-slot").waitFor();
+  await desktop.locator("#letter-inline-sign").click();
+  assert.equal(await desktop.evaluate(() => document.activeElement?.id), "letter-inline-sign");
+  await desktop.locator("#letter-inline-sign").fill("Jules M.");
+  assert.equal(await desktop.locator("#letter-sign-text").inputValue(), "Jules M.");
   await desktop.getByRole("group", { name: "Signature style" }).getByRole("button", { name: /Fountain/ }).click();
   await desktop.locator(".editor-cursive-preview.sig-fountain").waitFor();
-  await desktop.getByRole("group", { name: "Personal mark" }).getByRole("button", { name: "Moon" }).click();
-  await desktop.getByRole("button", { name: "Add hidden P.S." }).click();
+  assert.equal(await desktop.locator(".letter-signoff-name").count(), 0);
+  assert.equal(await desktop.locator(".letter-emblem-slot").count(), 1);
+  // These secondary actions affect only their own part of the letter.
+  const plainText = button(desktop, "Plain text");
+  const removeMark = button(desktop, "Remove");
+  assert(await plainText.locator("svg").isVisible());
+  assert(await removeMark.locator("svg").isVisible());
+  await plainText.press("Enter");
+  await text(desktop, "Style cleared");
+  assert.equal(await desktop.locator("#letter-sign-text").inputValue(), "Jules M.");
+  assert.equal(await desktop.locator(".letter-emblem-slot").count(), 1);
+  assert.equal(await plainText.count(), 0);
+  await desktop.getByRole("group", { name: "Signature style" }).getByRole("button", { name: /Fountain/ }).click();
+  await removeMark.click();
+  await text(desktop, "Removed");
+  assert.equal(await desktop.locator(".letter-emblem-slot").count(), 0);
+  assert.equal(await removeMark.count(), 0);
+  await desktop.locator(".editor-cursive-preview.sig-fountain").waitFor();
+  await desktop.getByRole("group", { name: "Personal mark" }).getByRole("button", { name: "Teddy Bear" }).click();
+  // Direct click-to-type on Hidden P.S. placeholder + icon-only Done action
+  await desktop.locator(".letter-ps-inline-trigger").click();
+  assert.equal(await desktop.evaluate(() => document.activeElement?.id), "letter-ps");
   await desktop.locator("#letter-ps").fill("Check the pocket of your blue coat.");
   await desktop.getByRole("button", { name: "4-digit PIN" }).click();
   await desktop.getByLabel("Set PIN digit 1").fill("2");
   await desktop.getByLabel("Set PIN digit 2").fill("4");
   await desktop.getByLabel("Set PIN digit 3").fill("6");
   await desktop.getByLabel("Set PIN digit 4").fill("8");
-  await desktop.getByRole("button", { name: "Done" }).click();
+  await desktop.getByRole("button", { name: "Done editing hidden P.S." }).click();
   await saved(desktop);
-  await text(desktop, "7 words");
+  await text(desktop, `${msg.length} / 4,000 characters`);
   await desktop.reload();
   assert.equal(await desktop.locator("textarea").inputValue(), msg);
   assert.equal(
@@ -241,9 +319,10 @@ const tests = async (browser, base) => {
   await click(desktop, "Retry");
   await saved(desktop);
   await click(desktop, "Continue");
-  // Cursive signature, chibi emblem, and PIN-locked hidden P.S. render on the live letter preview
+  // Cursive signature (without redundant printed text), Teddy Bear emblem, and PIN-locked hidden P.S.
   await desktop.locator("article .paper-cursive-sign.sig-fountain").waitFor();
-  await desktop.locator("article [aria-label='Moon personal mark']").waitFor();
+  assert.equal(await desktop.locator("article .paper-signoff-owner").count(), 0);
+  await desktop.locator("article [aria-label='Teddy Bear personal mark']").waitFor();
   await desktop.locator("article").getByLabel("PIN digit 1").fill("1");
   await desktop.locator("article").getByLabel("PIN digit 2").fill("1");
   await desktop.locator("article").getByLabel("PIN digit 3").fill("1");
@@ -262,7 +341,7 @@ const tests = async (browser, base) => {
       .evaluate((el) => getComputedStyle(el).backgroundColor),
     "rgb(248, 223, 220)",
   );
-  await click(desktop, "Details");
+  await click(desktop, "Accents");
   const stamp = desktop.getByRole("group", { name: "Postage stamp" });
   await stamp.getByRole("button", { name: "None" }).click();
   assert.equal(await desktop.locator("article .stamp").count(), 0);
@@ -274,7 +353,7 @@ const tests = async (browser, base) => {
     ).width > 70,
   );
   await stamp.getByRole("button", { name: "Flower", exact: true }).click();
-  for (const choice of ["Lettering", "Script", "Black"])
+  for (const choice of ["Typography", "Script", "Black"])
     await click(desktop, choice);
   await desktop.locator("article.Rose.Script.Black .stamp svg").waitFor();
 
@@ -293,7 +372,13 @@ const tests = async (browser, base) => {
   assert.equal(draft.token, null);
   await request(desktop, "finish", { id, updated: draft.updated }, 400);
   await request(desktop, "save", { ...draft, paper: "forged" }, 400);
-  await request(desktop, "save", { ...draft, message: "x".repeat(12001) }, 400);
+  await request(desktop, "save", { ...draft, message: "x".repeat(4001) }, 400);
+  await request(desktop, "save", { ...draft, ps: "x".repeat(301) }, 400);
+  await request(desktop, "save", { ...draft, greeting: "x".repeat(81) }, 400);
+  await request(desktop, "save", { ...draft, signature: "x".repeat(101) }, 400);
+  await request(desktop, "save", { ...draft, signText: "x".repeat(101) }, 400);
+  await request(desktop, "save", { ...draft, to: "Line1\nLine2" }, 400);
+  await request(desktop, "save", { ...draft, sender: "Bad\u202ESpoof" }, 400);
   await request(desktop, "save", { ...draft, to: 123 }, 400);
   await request(desktop, "save", { ...draft, updated: 1 }, 409);
   await click(desktop, "Create shareable link");
@@ -309,6 +394,7 @@ const tests = async (browser, base) => {
     opening: "Classic",
     envelope: "Ivory",
     seal: "Bordeaux",
+    sealDesign: "Heart",
   });
   assert.equal(
     (await request(reader, "read", { token: key })).owner,
@@ -363,7 +449,11 @@ const tests = async (browser, base) => {
 
   await mobile.goto(base);
   await button(mobile, "Write to myself").tap();
-  await mobile.locator("form.auth-letter-card").waitFor();
+  await mobile.waitForURL(base + "#login/self");
+  await button(mobile.locator("form"), "Sign in").waitFor();
+  await mobile.getByRole("link", { name: "Create account" }).tap();
+  await mobile.waitForURL(base + "#register/self");
+  await mobile.locator("#confirm-password").waitFor();
   assert.equal(await mobile.locator(".auth-art").count(), 0);
   assert.equal(await mobile.locator(".privacy-note").count(), 0);
   assert.equal(
@@ -591,7 +681,7 @@ const tests = async (browser, base) => {
   await click(mobile, "Continue");
   await click(mobile, "Paper");
   await click(mobile, "Sage");
-  await click(mobile, "Lettering");
+  await click(mobile, "Typography");
   await click(mobile, "Sans");
   await check(mobile);
   await click(mobile, "Go to Preview");
@@ -857,7 +947,7 @@ const tests = async (browser, base) => {
   await click(mobile, "Continue");
   await click(mobile, "Paper");
   await click(mobile, "Sky");
-  await click(mobile, "Details");
+  await click(mobile, "Accents");
   await mobile
     .getByRole("group", { name: "Postage stamp" })
     .getByRole("button", { name: "Moon" })
@@ -904,6 +994,29 @@ const tests = async (browser, base) => {
   console.log(
     "Future self scheduling, early access denial and due reminders passed.",
   );
+  for (const [width, label, kind] of [
+    [1360, "Write to someone", "someone"],
+    [375, "Write to myself", "self"],
+  ]) {
+    const returning = await page(width);
+    await returning.goto(base);
+    await click(returning, label);
+    await returning.waitForURL(base + "#login/" + kind);
+    await account(returning, "first.user@example.com", "Sign in");
+    await returning.locator("textarea").waitFor();
+    const draft = await request(returning, "get", {
+      id: returning.url().split("/").pop(),
+    });
+    assert.equal(draft.kind, kind);
+    await returning.goto(base);
+    await button(returning, label).click({ trial: true });
+    await request(returning, "logout");
+    await click(returning, label);
+    await returning.waitForURL(base + "#login/" + kind);
+    await button(returning.locator("form"), "Sign in").waitFor();
+    await returning.close();
+  }
+  console.log("Both writing choices open sign-in and resume the selected letter type.");
   const db = join(tmpdir(), "alc-" + randomUUID() + ".sqlite");
   try {
     const persistent = await page(1024);

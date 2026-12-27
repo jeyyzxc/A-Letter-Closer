@@ -26,7 +26,7 @@ Run `npm run test:production` after the build for a disposable PostgreSQL cluste
 
 ## Write and share
 
-- Choose **Write to someone** or **Write to myself**. Create a local account with your email and password, or sign in. Keep the password safe. There is no automated email delivery or password recovery.
+- Choose **Write to someone** or **Write to myself**. If you're signed out, sign in or follow **Create account**. The editor opens with your choice preserved. Keep your password safe. There is no automated email delivery or password recovery.
 - Drafts save as you write. Wait for **Saved** before closing the tab. A stale tab cannot overwrite a newer revision. Copy unsaved text before reloading a conflicting draft.
 - Personalize the paper, ink, font and stamp. Preview the result, then explicitly confirm sharing or save privately. For future letters choose a local date and time. My Letters shows an in-app reminder when the letter is ready. No email or background notification is sent.
 - Anyone with an active shared link can read the letter without registering. Open the link in an independent browser on the same computer to try it locally. In My Letters, **Revoke link** returns a shared letter to drafts for editing and disables that link. Deleting a letter also disables access. Neither action can retrieve an existing copy.
@@ -34,8 +34,8 @@ Run `npm run test:production` after the build for a disposable PostgreSQL cluste
 
 ## Occasions and gifts
 
-1. Start with **No occasion** or one of 15 occasions. Each has three coordinated sets. Write your letter, then try the suggested finishes or search the catalog. Selecting another occasion keeps your words, handpicked finishes, stickers, gifts and attachments.
-2. Choose from 10 paper colors, 6 textures, 6 decorative borders, 7 corner flourishes, 10 envelope colors, 7 wax colors, 5 fonts and 6 inks. The 24 illustrated motifs work as stamps or stickers. **Reset stationery** restores the occasion’s signature design and clears its stickers. Use **None** to remove a border, corner, seal or stamp.
+1. Start with **No occasion** or one of eight occasions. Each occasion has five coordinated sets. Write your letter, then try the suggested finishes or search the catalog. Selecting another occasion keeps your words, handpicked finishes, stickers, gifts and attachments.
+2. In **Stationery → Envelope**, combine 16 envelope colors, 15 wax colors and 16 seal designs. Under **Accents**, choose from 19 corner flourishes, 11 borders and 24 illustrated motifs for stamps or stickers. Search for Crescent, Butterfly or Lotus to match a seal with its corners. Use **None** to remove a border, corner, seal or stamp. **Paper** and **Typography** offer 16 paper colors, 10 textures, 8 fonts and 10 inks. **Reset stationery** restores the occasion’s signature design and clears its stickers.
 3. Add up to three gifts from 16 illustrations, each with six accent choices and an optional note. Select **Add gift** or **Update gift** to include it. The illustrations are free and purely digital.
 4. Select Classic Wax Seal, Ribbon Gift, Memory Scrapbook, Starlit Unfold, Celebration or Instant open. **Test opening** previews the recipient experience without creating a link. Use a tap, click or keyboard activation. Ribbon and Scrapbook also support a horizontal swipe. Reduced motion skips the animation.
 
