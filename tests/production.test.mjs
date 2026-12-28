@@ -65,6 +65,19 @@ const splitPool = poolFor(login, splitEnv);
 assert.equal(splitPool.options.connectionString, dbUrl);
 assert.equal(splitPool.options.ssl.rejectUnauthorized, true);
 await splitPool.end();
+for (const typed of ["dummy@123", "dummy%40123", "dummy#x?%@123", "A%2FB"]) {
+  const testPool = poolFor(login.replace("dummy", typed), splitEnv);
+  const parsed = new URL(testPool.options.connectionString);
+  assert.equal(parsed.hostname, splitEnv.SUPABASE_DB_POOLER_HOST);
+  assert.equal(parsed.port, "6543");
+  assert.equal(parsed.pathname, "/postgres");
+  assert.equal(
+    decodeURIComponent(parsed.password),
+    typed.replace("%40", "@").replace("%2F", "/"),
+  );
+  await testPool.end();
+}
+assert.throws(() => poolFor(dbUrl + "?sslmode=disable", splitEnv));
 assert.throws(() => poolFor(login.replace(".demo:", ".other:"), splitEnv));
 assert.throws(() =>
   poolFor(login, { ...splitEnv, SUPABASE_DB_POOLER_HOST: "example.org" }),

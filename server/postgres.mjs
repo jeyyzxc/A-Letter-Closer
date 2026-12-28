@@ -14,15 +14,20 @@ export function poolFor(url, env = process.env, role = "alc_app") {
     url = url.slice(1, -1).trim();
   // A deployment can keep the app login and its public pooler host separate.
   // Only complete a credential-only URI. Never redirect a full URL.
-  const host = env.SUPABASE_DB_POOLER_HOST;
-  if (
-    role === "alc_app" &&
-    host &&
-    /^postgres(?:ql)?:\/\/alc_app\.[a-z0-9]+:[^@/?#\s]+$/.test(url)
-  ) {
+  const host = env.SUPABASE_DB_POOLER_HOST?.trim();
+  const login = /^(postgres(?:ql)?:\/\/alc_app\.[a-z0-9]+:)([^/\r\n]+)$/.exec(
+    url,
+  );
+  if (role === "alc_app" && host && login) {
     if (!/^aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com$/.test(host))
-      throw new PoolConfigError("DB_POOLER_HOST");
-    url += "@" + host + ":6543/postgres";
+      throw new PoolConfigError("DB_HOST_CONFIG");
+    // Escape delimiters before attaching the host. Retain existing %XX
+    // escapes, including encoded slashes in a password.
+    const encoded = encodeURIComponent(login[2]).replace(
+      /%25([0-9a-f]{2})/gi,
+      "%$1",
+    );
+    url = login[1] + encoded + "@" + host + ":6543/postgres";
   }
   let u;
   try {
