@@ -744,17 +744,9 @@ export function Stationery({ d, change, back, next }) {
   const [tab, setTab] = useState("Themes");
   const [query, setQuery] = useState("");
   const [showWrap, wrap] = useState(false);
-  const [styleRecovery, setStyleRecovery] = useState(null);
+  const [resetUndoSnapshot, setResetUndoSnapshot] = useState(null);
+  const [setBackup, setSetBackup] = useState(null);
   const resetButton = useRef(null);
-  const noticeId = styleRecovery?.resetId;
-  const resetVisible = noticeId && toast.isVisible(noticeId);
-  const canUndoReset = noticeId && !resetVisible;
-  const { dismiss } = toast;
-
-  // Don't let an old notification overwrite a newer design or a different step.
-  useEffect(() => {
-    if (noticeId) return () => dismiss(noticeId);
-  }, [noticeId, dismiss]);
 
   const [browsedOccasion, setBrowsedOccasion] = useState(() =>
     collections.some((c) => c.name === d.occasion)
@@ -773,21 +765,6 @@ export function Stationery({ d, change, back, next }) {
       pinned: [...(letter.pinned || [])],
     };
   }
-
-  function restoreStyleSnapshot(snapshot) {
-    if (!snapshot) return;
-    change(snapshot);
-    if (collections.some((c) => c.name === snapshot.occasion)) {
-      setBrowsedOccasion(snapshot.occasion);
-    }
-    setStyleRecovery(null);
-  }
-
-  useEffect(() => {
-    if (collections.some((c) => c.name === d.occasion)) {
-      setBrowsedOccasion(d.occasion);
-    }
-  }, [d.occasion]);
 
   const activeCollection =
     collections.find((c) => c.name === browsedOccasion) || collections[0];
@@ -893,8 +870,8 @@ export function Stationery({ d, change, back, next }) {
       : [];
 
   function select(field, value) {
-    if (noticeId) dismiss(noticeId);
-    setStyleRecovery(null);
+    setResetUndoSnapshot(null);
+    setSetBackup(null);
     wrap(["seal", "sealDesign", "envelope"].includes(field));
     if (field === "stickers") {
       change({
@@ -908,55 +885,50 @@ export function Stationery({ d, change, back, next }) {
   }
 
   function chooseOccasion(name, buttonEl) {
-    if (noticeId) dismiss(noticeId);
-    const snapshot = captureStyleSnapshot(d);
-    const hadCustom = (d.pinned || []).some((k) => styleKeys.includes(k));
-    const alreadySame = d.occasion === name;
+    setResetUndoSnapshot(null);
+    if (!setBackup && d.occasion !== name) {
+      setSetBackup(captureStyleSnapshot(d));
+    }
     setBrowsedOccasion(name);
     change(selectOccasion(d, name, 0));
     if (buttonEl) revealButtonInRail(buttonEl);
-    if (!alreadySame) {
-      setStyleRecovery({
-        message: hadCustom
-          ? `Applied ${name} theme (kept custom finishes).`
-          : `Applied ${name} theme.`,
-        actionLabel: hadCustom ? "Restore previous styling" : "Undo",
-        snapshot,
-      });
-    } else {
-      setStyleRecovery(null);
-    }
   }
 
-  function applyThemeCard(c, i, title) {
-    if (noticeId) dismiss(noticeId);
-    const snapshot = captureStyleSnapshot(d);
-    const hadCustom =
-      (d.pinned || []).some((k) => styleKeys.includes(k)) ||
-      (d.occasion !== DEFAULT_OCCASION &&
-        (d.occasion !== c.name ||
-          !styleKeys.every((k) => c.sets[i].style[k] === d[k])));
+  function applyThemeCard(c, i) {
+    setResetUndoSnapshot(null);
+    const targetStyle = c.sets[i]?.style;
+    const isCurrentSet =
+      Boolean(targetStyle) &&
+      c.name === d.occasion &&
+      styleKeys.every((k) => targetStyle[k] === d[k]);
+
+    // Clicking the already-active ready-made set removes its check and restores the customized styling.
+    if (isCurrentSet && setBackup) {
+      const previous = setBackup;
+      setSetBackup(null);
+      change(previous);
+      return;
+    }
+
+    if (!setBackup) {
+      setSetBackup(captureStyleSnapshot(d));
+    }
     setBrowsedOccasion(c.name);
     change(applyStationerySet(d, c.name, i));
-    if (hadCustom) {
-      setStyleRecovery({
-        message: `Applied ${title} theme.`,
-        actionLabel: "Restore previous styling",
-        snapshot,
-      });
-    } else {
-      setStyleRecovery(null);
+  }
+
+  function reset() {
+    if (resetUndoSnapshot) {
+      const snapshot = resetUndoSnapshot;
+      setResetUndoSnapshot(null);
+      setSetBackup(null);
+      change(snapshot);
+      if (collections.some((c) => c.name === snapshot.occasion)) {
+        setBrowsedOccasion(snapshot.occasion);
+      }
+      toast.success("Stationery restored");
+      return;
     }
-  }
-
-  function undoReset(snapshot) {
-    restoreStyleSnapshot(snapshot);
-    toast.success("Stationery restored", { stationery: true });
-  }
-
-  function reset(event) {
-    if (resetVisible) return;
-    if (canUndoReset) return undoReset(styleRecovery.snapshot);
     const snapshot = captureStyleSnapshot(d);
     const wasCustomized =
       d.occasion !== defaults.occasion ||
@@ -965,6 +937,7 @@ export function Stationery({ d, change, back, next }) {
       d.opening !== defaults.opening ||
       styleKeys.some((k) => d[k] !== defaults[k]);
     setQuery("");
+    setSetBackup(null);
     change({
       occasion: defaults.occasion,
       ...Object.fromEntries(styleKeys.map((k) => [k, defaults[k]])),
@@ -974,22 +947,10 @@ export function Stationery({ d, change, back, next }) {
     });
     wrap(false);
     if (wasCustomized) {
-      const resetId = toast.success("Stationery reset", {
-        stationery: true,
-        detail: "Your text is unchanged.",
-        returnFocus: resetButton,
-        duration: 8000,
-        action: {
-          label: "Undo",
-          icon: Undo2,
-          description: "Restore your previous stationery.",
-          autoFocus: event.detail === 0,
-          onClick: () => undoReset(snapshot),
-        },
-      });
-      setStyleRecovery({ resetId, snapshot });
+      setResetUndoSnapshot(snapshot);
+      toast.success("Stationery reset");
     } else {
-      setStyleRecovery(null);
+      setResetUndoSnapshot(null);
     }
   }
 
@@ -1051,38 +1012,24 @@ export function Stationery({ d, change, back, next }) {
             <button
               ref={resetButton}
               type="button"
-              className={canUndoReset ? "tray-action" : "text-link catalog-reset"}
-              aria-disabled={resetVisible || undefined}
+              className={
+                resetUndoSnapshot ? "tray-action" : "text-link catalog-reset"
+              }
               title={
-                canUndoReset
+                resetUndoSnapshot
                   ? "Restore your previous stationery"
                   : "Reset stationery to classic default"
               }
               onClick={reset}
             >
-              {canUndoReset ? (
+              {resetUndoSnapshot ? (
                 <Undo2 aria-hidden="true" />
               ) : (
                 <RotateCcw aria-hidden="true" />
               )}
-              {canUndoReset ? "Undo reset" : "Reset stationery"}
+              {resetUndoSnapshot ? "Undo" : "Reset stationery"}
             </button>
           </div>
-          {styleRecovery && !noticeId && (
-            <div className="studio-recovery-bar" role="status" aria-live="polite">
-              <span className="studio-recovery-msg">
-                {styleRecovery.message}
-              </span>
-              <button
-                type="button"
-                className="studio-recovery-btn"
-                onClick={() => restoreStyleSnapshot(styleRecovery.snapshot)}
-              >
-                <RotateCcw aria-hidden="true" />
-                <span>{styleRecovery.actionLabel}</span>
-              </button>
-            </div>
-          )}
           <label className="search">
             <Search />
             <input
@@ -1225,7 +1172,7 @@ export function Stationery({ d, change, back, next }) {
                       type="button"
                       className="set-card"
                       aria-pressed={selected}
-                      onClick={() => applyThemeCard(c, i, title)}
+                      onClick={() => applyThemeCard(c, i)}
                     >
                       <SetSwatch style={style} />
                       <span className="set-card-copy">
@@ -1304,7 +1251,11 @@ export function Stationery({ d, change, back, next }) {
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() => change({ stickers: [] })}
+                      onClick={() => {
+                        setResetUndoSnapshot(null);
+                        setSetBackup(null);
+                        change({ stickers: [] });
+                      }}
                     >
                       Clear stickers
                     </button>

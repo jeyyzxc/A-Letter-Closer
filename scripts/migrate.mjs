@@ -74,7 +74,7 @@ export async function migrate(pool, stage) {
 }
 
 const columns = {
-  users: "name,salt,password",
+  users: "name,salt,password,accepted_terms_at,terms_version",
   sessions: "hash,owner,expires",
   letters: "id,owner,body,status,token,created,updated",
   attachments: "key,letter,mime,size",
@@ -98,7 +98,11 @@ export async function records(client, includeSessions = true) {
       )
     ).rows;
   }
-  for (const u of rows.users) u.password = u.password.toString("hex");
+  for (const u of rows.users) {
+    u.password = u.password.toString("hex");
+    if (u.accepted_terms_at != null)
+      u.accepted_terms_at = Number(u.accepted_terms_at);
+  }
   for (const s of rows.sessions) s.expires = Number(s.expires);
   for (const l of rows.letters) {
     l.created = Number(l.created);
@@ -118,10 +122,29 @@ export async function sqliteSnapshot(path) {
     )
       throw Error("Unsupported or damaged SQLite source");
     const rows = {};
+    const userFields = new Set(
+      db
+        .prepare("PRAGMA table_info(users)")
+        .all()
+        .map((c) => c.name),
+    );
     for (const [table, fields] of Object.entries(columns)) {
       if (table === "attachments") continue;
+      // Pre-consent SQLite databases have neither of the optional fields.
+      const projection =
+        table === "users"
+          ? fields
+              .split(",")
+              .map((name) =>
+                ["accepted_terms_at", "terms_version"].includes(name) &&
+                !userFields.has(name)
+                  ? "NULL AS " + name
+                  : name,
+              )
+              .join(",")
+          : fields;
       rows[table] = db
-        .prepare("SELECT " + fields + " FROM " + table + " ORDER BY 1")
+        .prepare("SELECT " + projection + " FROM " + table + " ORDER BY 1")
         .all();
     }
     for (const u of rows.users)

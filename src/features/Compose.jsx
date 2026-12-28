@@ -682,8 +682,13 @@ function Editor({ d, change, submit, headerExtra = null }) {
   // Bottom-left counter tracks strictly the Main Letter Body characters (never P.S., To, From, Salutation, Closing, Signature, or placeholders)
   const bodyValue = d.message || "";
   const bodyTone = counterTone(bodyValue.length, limits.message);
+  const trimmedBodyLen = bodyValue.trim().length;
+  const charsNeeded = Math.max(0, MIN_MESSAGE_CHARS - trimmedBodyLen);
+  const isBodyShort = trimmedBodyLen > 0 && charsNeeded > 0;
   const [fieldErrors, setFieldErrors] = useState({});
   const [focusedField, setFocusedField] = useState(null);
+  const showMinHint =
+    isBodyShort || (focusedField === "message" && trimmedBodyLen === 0);
   const [presetTab, setPresetTab] = useState("Salutation");
   const [ghostBody, setGhostBody] = useState("");
   const [phraseUndo, setPhraseUndo] = useState(null);
@@ -1118,7 +1123,20 @@ function Editor({ d, change, submit, headerExtra = null }) {
     const nextMessage = sanitizeMultiLine(rawMessage, limits.message);
     if (ghostBody) setGhostBody("");
     clearPhraseUndoFor("message");
-    clearErr("message", nextMessage.trim().length >= MIN_MESSAGE_CHARS);
+    const trimmedLen = nextMessage.trim().length;
+    if (trimmedLen >= MIN_MESSAGE_CHARS) {
+      clearErr("message", true);
+    } else if (fieldErrors.message && trimmedLen > 0) {
+      const remaining = MIN_MESSAGE_CHARS - trimmedLen;
+      setFieldErrors((prev) =>
+        prev.message
+          ? {
+              ...prev,
+              message: `Your letter is a little short — write at least ${MIN_MESSAGE_CHARS} characters (${remaining} more ${remaining === 1 ? "character" : "characters"} to go).`,
+            }
+          : prev,
+      );
+    }
     change({ message: nextMessage });
   }
 
@@ -1365,9 +1383,10 @@ function Editor({ d, change, submit, headerExtra = null }) {
 
         if (!trimmedMsg)
           nextErrors.message = "Write your message before continuing.";
-        else if (trimmedMsg.length < MIN_MESSAGE_CHARS)
-          nextErrors.message = `Write at least ${MIN_MESSAGE_CHARS} characters before continuing.`;
-        else if ((d.message || "").length > limits.message)
+        else if (trimmedMsg.length < MIN_MESSAGE_CHARS) {
+          const remaining = MIN_MESSAGE_CHARS - trimmedMsg.length;
+          nextErrors.message = `Your letter is a little short — write at least ${MIN_MESSAGE_CHARS} characters (${remaining} more ${remaining === 1 ? "character" : "characters"} to go).`;
+        } else if ((d.message || "").length > limits.message)
           nextErrors.message = `Keep your letter within ${numFmt.format(limits.message)} characters.`;
 
         if (rawPs.length > 0 && !rawPs.trim())
@@ -1606,7 +1625,11 @@ function Editor({ d, change, submit, headerExtra = null }) {
                 autoComplete="off"
                 aria-invalid={Boolean(fieldErrors.message) || undefined}
                 aria-describedby={
-                  fieldErrors.message ? "letter-message-error" : undefined
+                  fieldErrors.message
+                    ? "letter-message-error"
+                    : showMinHint
+                      ? "letter-message-hint"
+                      : undefined
                 }
                 {...penFieldHandlers("message", "Letter Body")}
                 onPaste={(e) =>
@@ -2272,12 +2295,26 @@ function Editor({ d, change, submit, headerExtra = null }) {
       </div>
 
       <div className="bar editor-action-bar">
-        <div
-          className={`count body-char-meter${bodyTone ? ` is-${bodyTone}` : ""}`}
-          aria-live={bodyTone === "limit" ? "polite" : undefined}
-        >
-          {numFmt.format(bodyValue.length)} / {numFmt.format(limits.message)}{" "}
-          characters
+        <div className="editor-bar-meta">
+          <div
+            className={`count body-char-meter${bodyTone ? ` is-${bodyTone}` : ""}`}
+            aria-live={bodyTone === "limit" ? "polite" : undefined}
+          >
+            {numFmt.format(bodyValue.length)} / {numFmt.format(limits.message)}{" "}
+            characters
+          </div>
+          {showMinHint && (
+            <span
+              id="letter-message-hint"
+              className={`body-min-hint${isBodyShort ? " is-short" : ""}`}
+              role="status"
+              aria-live="polite"
+            >
+              {isBodyShort
+                ? `Write ${charsNeeded} more ${charsNeeded === 1 ? "character" : "characters"} to continue`
+                : `Minimum ${MIN_MESSAGE_CHARS} characters`}
+            </span>
+          )}
         </div>
         <button className="primary">
           Continue <ArrowRight />

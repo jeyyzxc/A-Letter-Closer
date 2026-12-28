@@ -77,47 +77,53 @@ await cluster(async (admin, runtime, dir, config) => {
       message: "A fictional imported note.",
       to: "Sam",
     });
-    await legacy.tx({}, async ({ run }) => {
-      run(
-        "INSERT INTO users VALUES(?,?,?)",
-        "legacy",
-        token(),
-        randomBytes(64),
-      );
-      run(
-        "INSERT INTO sessions VALUES(?,?,?)",
-        token(),
-        "legacy",
-        Date.now() + 86400000,
-      );
-      run(
-        "INSERT INTO letters VALUES(?,?,?,?,?,?,?)",
-        id,
-        "legacy",
-        body,
-        "shared",
-        link,
-        1,
-        2,
-      );
-      run(
-        "INSERT INTO attachments VALUES(?,?,?,?)",
-        key,
-        id,
-        "image/webp",
-        image,
-      );
-    });
-    legacy.close();
+    try {
+      await legacy.tx({}, async ({ run }) => {
+        run(
+          "INSERT INTO users(name,salt,password) VALUES(?,?,?)",
+          "legacy",
+          token(),
+          randomBytes(64),
+        );
+        run(
+          "INSERT INTO sessions VALUES(?,?,?)",
+          token(),
+          "legacy",
+          Date.now() + 86400000,
+        );
+        run(
+          "INSERT INTO letters VALUES(?,?,?,?,?,?,?)",
+          id,
+          "legacy",
+          body,
+          "shared",
+          link,
+          1,
+          2,
+        );
+        run(
+          "INSERT INTO attachments VALUES(?,?,?,?)",
+          key,
+          id,
+          "image/webp",
+          image,
+        );
+      });
+    } finally {
+      legacy.close();
+    }
     const snapshot = await sqliteSnapshot(file);
-    assert.deepEqual(await install(admin, edge.storage, snapshot), {
-      users: 1,
-      letters: 1,
-      attachments: 1,
-      sessions: 1,
-    });
-    await assert.rejects(install(admin, edge.storage, snapshot));
-    snapshot.close();
+    try {
+      assert.deepEqual(await install(admin, edge.storage, snapshot), {
+        users: 1,
+        letters: 1,
+        attachments: 1,
+        sessions: 1,
+      });
+      await assert.rejects(install(admin, edge.storage, snapshot));
+    } finally {
+      snapshot.close();
+    }
     assert.deepEqual(
       await db.tx({}, (db) => db.all("SELECT * FROM letters")),
       [],
@@ -166,6 +172,8 @@ await cluster(async (admin, runtime, dir, config) => {
     assert.equal((await fetch(url + "api/maintenance")).status, 403);
     await writer.goto(url);
     await click(writer, "Write to someone");
+    await writer.waitForURL(url + "#login/someone");
+    await button(writer.locator("form"), "Sign in").waitFor();
     await account(writer, "alice@example.com");
     await writer.getByPlaceholder("Recipient name").fill("Mira");
     await writer
@@ -178,22 +186,18 @@ await cluster(async (admin, runtime, dir, config) => {
     await click(writer, "Go to Gifts & media");
     await click(writer, "Bouquet");
     await click(writer, "Add gift");
-    await writer
-      .getByLabel("Add a photo")
-      .setInputFiles({
-        name: "postcard.jpg",
-        mimeType: "image/jpeg",
-        buffer: await postcard(),
-      });
+    await writer.getByLabel("Add a photo").setInputFiles({
+      name: "postcard.jpg",
+      mimeType: "image/jpeg",
+      buffer: await postcard(),
+    });
     await button(writer, "Remove photo 1").waitFor();
     await writer.getByLabel(/I own this audio/).check();
-    await writer
-      .getByLabel("Add a song")
-      .setInputFiles({
-        name: "silence.wav",
-        mimeType: "audio/wav",
-        buffer: silence(5 * 1024 * 1024),
-      });
+    await writer.getByLabel("Add a song").setInputFiles({
+      name: "silence.wav",
+      mimeType: "audio/wav",
+      buffer: silence(5 * 1024 * 1024),
+    });
     await button(writer, "Play song").waitFor();
     assert.equal(edge.direct, 2);
     const letter = writer.url().split("/").pop();
@@ -201,6 +205,15 @@ await cluster(async (admin, runtime, dir, config) => {
     await writer.reload();
     await button(writer, "Play song").waitFor();
     const draft = await post(writer, "get", { id: letter });
+    const consent = async () =>
+      (
+        await admin.query(
+          "SELECT accepted_terms_at,terms_version FROM alc.users WHERE name=$1",
+          ["alice@example.com"],
+        )
+      ).rows[0];
+    const originalConsent = await consent();
+    assert(originalConsent.accepted_terms_at && originalConsent.terms_version);
     assert.equal(draft.paper, "Lilac");
     assert.equal(draft.gifts[0].type, "Bouquet");
     assert.equal(draft.assets.length, 2);
@@ -333,7 +346,11 @@ await cluster(async (admin, runtime, dir, config) => {
     await post(
       other,
       "delete-account",
-      { confirmDelete: true, password: "incorrect", account: "bob@example.com" },
+      {
+        confirmDelete: true,
+        password: "incorrect",
+        account: "bob@example.com",
+      },
       403,
     );
     await other.goto(url + "#letters");
@@ -384,6 +401,7 @@ await cluster(async (admin, runtime, dir, config) => {
     const result = (await admin.query("SELECT token,status FROM alc.letters"))
       .rows[0];
     assert.deepEqual(result, { token: null, status: "draft" });
+    assert.deepEqual(await consent(), originalConsent);
     assert(
       target.files
         .get("alc-private/media/" + draft.assets[0].key)

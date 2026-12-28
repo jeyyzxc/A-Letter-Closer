@@ -310,16 +310,12 @@ function StationeryMotif({ motif }) {
 
 function ToastItem({ item, onPause, onResume, onDismiss }) {
   const isError = item.type === "error";
-  const ActionIcon = item.action?.icon;
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const pointerStart = useRef(null);
   const card = useRef(null);
 
   function dismiss() {
-    if (card.current?.contains(document.activeElement)) {
-      item.returnFocus?.current?.focus({ preventScroll: true });
-    }
     onDismiss(item.id);
   }
 
@@ -382,7 +378,6 @@ function ToastItem({ item, onPause, onResume, onDismiss }) {
       className={[
         "toast-card",
         `toast-${item.type}`,
-        item.stationery ? "toast-stationery" : "",
         item.paused || dragging ? "is-paused" : "",
         item.leaving ? "is-leaving" : "",
         dragging ? "is-dragging" : "",
@@ -422,25 +417,7 @@ function ToastItem({ item, onPause, onResume, onDismiss }) {
         <StationeryMotif motif={item.motif} />
       </span>
       <span className="toast-rule" aria-hidden="true" />
-      <span className="toast-text">
-        <span className="toast-title">{item.message}</span>
-        {item.detail && <span className="toast-detail">{item.detail}</span>}
-      </span>
-      {item.action && (
-        <button
-          type="button"
-          className="toast-action"
-          aria-description={item.action.description}
-          autoFocus={item.action.autoFocus}
-          onClick={() => {
-            item.action.onClick?.();
-            dismiss();
-          }}
-        >
-          {ActionIcon && <ActionIcon aria-hidden="true" />}
-          <span>{item.action.label}</span>
-        </button>
-      )}
+      <span className="toast-text">{item.message}</span>
       <button
         type="button"
         className="toast-close"
@@ -449,13 +426,6 @@ function ToastItem({ item, onPause, onResume, onDismiss }) {
       >
         <X aria-hidden="true" />
       </button>
-      {item.stationery && item.action && (
-        <span
-          aria-hidden="true"
-          className="toast-time"
-          style={{ animationDuration: `${item.duration}ms` }}
-        />
-      )}
     </div>
   );
 }
@@ -566,8 +536,7 @@ export function ToastProvider({ children }) {
       const clean = String(message || "").trim();
       if (!clean) return;
       const opts = typeof options === "number" ? { duration: options } : options;
-      const action = opts?.action;
-      const duration = opts?.duration ?? (action ? 6000 : DEFAULT_DURATION_MS);
+      const duration = opts?.duration ?? DEFAULT_DURATION_MS;
       const motif = inferMotif(type, clean);
       const id = nextId.current++;
 
@@ -576,9 +545,7 @@ export function ToastProvider({ children }) {
           (item) =>
             !item.leaving &&
             item.type === type &&
-            item.message === clean &&
-            !action &&
-            !item.action,
+            item.message === clean,
         );
         if (duplicate) {
           schedule(duplicate.id, duration);
@@ -587,26 +554,13 @@ export function ToastProvider({ children }) {
           );
         }
         schedule(id, duration);
-        // A reset and its restoration occupy the same notification slot.
-        const remaining = opts?.stationery
-          ? prev.filter((item) => {
-              if (!item.stationery) return true;
-              clearItemTimers(item.id);
-              meta.current.delete(item.id);
-              return false;
-            })
-          : prev;
         const updated = [
-          ...remaining,
+          ...prev,
           {
             id,
             type,
             motif,
             message: clean,
-            action,
-            stationery: opts?.stationery,
-            detail: opts?.detail,
-            returnFocus: opts?.returnFocus,
             duration,
             paused: false,
             leaving: false,

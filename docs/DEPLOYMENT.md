@@ -1,6 +1,6 @@
 # Vercel and Supabase setup
 
-This is a preparation guide. No project, hosted deployment, paid plan, timer or alert subscription has been activated. Get Jerome’s approval before provisioning, spending, publishing, uploading records or connecting a deploy hook. Preview deployments also count as deployments.
+The A Letter Closer launch uses an empty production database. Keep the existing SQLite records local and skip section 4. Never copy the local database, backups or credentials to GitHub or include them in the Vercel source upload.
 
 ## 1. Check the source locally
 
@@ -48,7 +48,7 @@ SELECT file, applied FROM alc.migrations ORDER BY file;
 SELECT stage, alc.storage_ready() FROM alc.environment;
 ```
 
-Expect five files, the correct stage and `true`. The app uses email and password authentication with PostgreSQL storing the password verifiers. No Supabase Auth accounts, mail service or browser SDK are needed.
+Expect six files, the correct stage and `true`. The app uses email and password authentication with PostgreSQL storing the password verifiers. No Supabase Auth accounts, mail service or browser SDK are needed.
 
 ## 3. Set runtime secrets
 

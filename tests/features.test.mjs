@@ -231,12 +231,35 @@ await withTestSite(async (browser, base) => {
   await writer.locator("article.Lilac.Script.tex-Linen.edge-Double").waitFor();
   assert.equal(await writer.locator("article p").textContent(), message);
   assert.equal(await writer.locator(".stickers span").count(), 1);
-  // Reset has one scoped action. Keyboard undo restores the entire custom set.
+  // Clicking a ready-made set while customized checks it; clicking the same set again unchecks it and restores the customized design.
+  const goldenYears = writer.locator(".sets button.set-card", {
+    hasText: "Golden Years",
+  });
+  await goldenYears.click();
+  assert.equal(await goldenYears.getAttribute("aria-pressed"), "true");
+  await writer.locator("article.Butter.Script").waitFor();
+  assert.equal(await writer.locator(".studio-recovery-bar").count(), 0);
+  await goldenYears.click();
+  assert.equal(await goldenYears.getAttribute("aria-pressed"), "false");
+  await writer.locator("article.Lilac.Script.tex-Linen.edge-Double").waitFor();
+  assert.equal(await writer.locator(".stickers span").count(), 1);
+  // Reset shows the standard toast ("Stationery reset" + X only) and swaps Reset stationery -> Undo in place.
   await button(writer, "Reset stationery").press("Enter");
-  const resetNotice = writer.locator(".toast-stationery");
-  const undo = resetNotice.getByRole("button", { name: "Undo", exact: true });
-  await undo.waitFor();
-  assert(await undo.evaluate((el) => el === document.activeElement));
+  const resetNotice = writer
+    .locator(".toast-card")
+    .filter({ hasText: "Stationery reset" });
+  await resetNotice.waitFor();
+  assert.equal(await resetNotice.locator(".toast-time").count(), 0);
+  assert.equal(await resetNotice.locator(".toast-action").count(), 0);
+  assert.equal(
+    (await resetNotice.innerText()).includes("Your text is unchanged"),
+    false,
+  );
+  const inPlaceUndo = writer
+    .locator(".catalog-head")
+    .getByRole("button", { name: "Undo", exact: true });
+  await inPlaceUndo.waitFor();
+  assert(await inPlaceUndo.evaluate((el) => el === document.activeElement));
   assert.equal(await writer.locator(".studio-recovery-bar").count(), 0);
   await writer.locator("article.Cream.Serif").waitFor();
   await writer.keyboard.press("Enter");
@@ -480,16 +503,20 @@ await withTestSite(async (browser, base) => {
       await other.locator("article.Butter.Script").waitFor();
       await click(other, "Reset stationery");
       await other.locator("article.Cream.Serif").waitFor();
-      const notice = other.locator(".toast-stationery");
+      const notice = other
+        .locator(".toast-card")
+        .filter({ hasText: "Stationery reset" });
+      await notice.waitFor();
       await notice.getByRole("button", { name: "Dismiss notification" }).tap();
-      await button(other, "Undo reset").tap();
+      await button(other, "Undo").tap();
       await other.locator("article.Butter.Script").waitFor();
       await button(other, "Reset stationery").tap();
       await other.locator("article.Cream.Serif").waitFor();
+      await button(other, "Undo").waitFor();
       await click(other, "Anniversary");
       await other.locator("article.Rose.Serif").waitFor();
-      assert.equal(await notice.count(), 0);
-      assert.equal(await button(other, "Undo reset").count(), 0);
+      assert.equal(await button(other, "Undo").count(), 0);
+      await button(other, "Reset stationery").waitFor();
     }
     if (occasion === "Christmas") await check(other, "09-mobile-christmas");
     if (occasion === "New Year") {

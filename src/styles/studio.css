@@ -573,12 +573,23 @@ button.occasion-rail-arrow svg {
   margin: 0 0 8px;
 }
 .actions-row {
-  border-top: 1px solid var(--line);
+  position: sticky;
+  bottom: 0;
+  z-index: 8;
+  border-top: 1px solid #e7d8cd;
+  background: #fbf5eef4;
+  backdrop-filter: blur(8px);
   margin: 18px auto 0;
-  padding: 14px 0 0;
+  padding: 12px 0;
 }
 .actions-row > span {
   font: 600 italic 24px var(--serif);
+}
+@media (max-height: 620px) {
+  .actions-row {
+    position: static;
+    backdrop-filter: none;
+  }
 }
 /* Exact same outer container width as Step 1 (.writing) */
 .workspace.is-stationery {
@@ -624,8 +635,8 @@ button.occasion-rail-arrow svg {
 /* Framed Stationery Preview resting cleanly on the canvas with Step 1's natural paper shadow */
 .live article.paper.is-preview {
   width: 100%;
-  height: clamp(440px, 56svh, 540px);
-  min-height: 410px;
+  height: clamp(500px, calc(100svh - 190px), 660px);
+  min-height: 500px;
   max-height: none;
   text-align: left;
   display: flex;
@@ -933,11 +944,11 @@ button.preview-switch-btn[aria-selected="true"] {
 
 .env-view {
   width: 100%;
-  height: clamp(440px, 56svh, 540px);
-  min-height: 410px;
+  height: clamp(500px, calc(100svh - 190px), 660px);
+  min-height: 500px;
   display: grid;
   place-items: center;
-  padding: 24px 16px 16px;
+  padding: 20px 16px 14px;
 }
 .env-view .folds {
   width: min(100%, 400px);
@@ -997,54 +1008,6 @@ button.catalog-reset:focus-visible {
     background: #f1e5d9;
     color: var(--ink);
   }
-}
-/* Inline Non-Blocking Style Recovery / Undo Strip */
-.studio-recovery-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0 0 10px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  border: 1px solid #e2cfc4;
-  background: #fff9f2;
-  font: 500 12px/1.3 var(--sans);
-  color: #54313c;
-}
-.studio-recovery-msg {
-  min-width: 0;
-}
-button.studio-recovery-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  min-height: 28px;
-  padding: 4px 9px;
-  border-radius: 5px;
-  border: 1px solid #cfb2b8;
-  background: #fffdf9;
-  color: #541f30;
-  font: 600 12px/1 var(--sans);
-  white-space: nowrap;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
-}
-button.studio-recovery-btn svg {
-  width: 12.5px;
-  height: 12.5px;
-}
-@media (hover: hover) {
-  button.studio-recovery-btn:hover {
-    background: #f8e9e4;
-    border-color: var(--wine);
-  }
-}
-button.studio-recovery-btn:focus-visible {
-  outline: 2px solid var(--wine);
-  outline-offset: 2px;
 }
 .search {
   position: relative;
@@ -2501,8 +2464,8 @@ article.paper.edge-Gilt::after,
   }
   .live article.paper.is-preview,
   .env-view {
-    height: clamp(340px, 56svh, 460px);
-    min-height: 340px;
+    height: clamp(460px, 76svh, 560px);
+    min-height: 460px;
   }
 }
 @media (max-width: 840px) {
@@ -2520,8 +2483,8 @@ article.paper.edge-Gilt::after,
   }
   .live article.paper.is-preview {
     height: auto;
-    min-height: 280px;
-    max-height: min(56svh, 430px);
+    min-height: 360px;
+    max-height: min(70svh, 540px);
     padding: 28px 24px 24px 26px;
     font-size: 19px;
   }
