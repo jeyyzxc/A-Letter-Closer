@@ -1,6 +1,21 @@
 import { application } from "./app.mjs";
-import { poolFor, postgres } from "./postgres.mjs";
+import { PoolConfigError, poolFor, postgres } from "./postgres.mjs";
 import { connection } from "./storage.mjs";
+
+export function startupCode(error) {
+  if (error instanceof PoolConfigError) return error.message;
+  switch (error?.message) {
+    case "Missing deployment environment":
+      return "VERCEL_ENV";
+    case "Missing maintenance configuration":
+      return "CRON_SECRET";
+    case "Missing private Storage configuration":
+      return "S3_CONFIG";
+    default:
+      return "INITIALIZATION";
+  }
+}
+
 export function production(env = process.env, opts = {}) {
   if (
     env.VERCEL &&

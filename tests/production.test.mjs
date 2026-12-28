@@ -10,16 +10,67 @@ import { openBrowser, account, click, button } from "./helpers/browser.mjs";
 import { postcard, silence } from "./helpers/fixtures.mjs";
 import { backup, restore, prune } from "../scripts/backup.mjs";
 import { install, sqliteSnapshot, migrate } from "../scripts/migrate.mjs";
-import { production } from "../server/production.mjs";
+import { production, startupCode } from "../server/production.mjs";
 import { local } from "../server/local.mjs";
 import { token } from "../server/common.mjs";
 import { blankLetter } from "../shared/model.mjs";
 import { build } from "vite";
 import sharp from "sharp";
-import { postgres } from "../server/postgres.mjs";
+import { postgres, poolFor } from "../server/postgres.mjs";
 
 assert.throws(() => production({ NODE_ENV: "production" }));
 assert.throws(() => production({ VERCEL: "1", CRON_SECRET: "x".repeat(32) }));
+
+const startupEnv = {
+  VERCEL: "1",
+  VERCEL_ENV: "production",
+  SUPABASE_S3_ENDPOINT: "https://demo.storage.supabase.co/storage/v1/s3",
+  SUPABASE_S3_REGION: "eu-west-1",
+  SUPABASE_S3_ACCESS_KEY_ID: "example",
+  SUPABASE_S3_SECRET_ACCESS_KEY: "example",
+  CRON_SECRET: "x".repeat(32),
+};
+const dbUrl =
+  "postgresql://alc_app.demo:dummy@aws-0-eu-west-1.pooler.supabase.com:6543/postgres";
+for (const [override, code] of [
+  [{ DATABASE_URL: dbUrl.split("@")[0] }, "DB_URL_FORMAT"],
+  [
+    { DATABASE_URL: dbUrl.replace("dummy", "APP_PASSWORD") },
+    "DB_PASSWORD_MISSING",
+  ],
+  [
+    { DATABASE_URL: dbUrl.replace("alc_app", "postgres") },
+    "DB_ROLE_OR_PROJECT",
+  ],
+  [{ DATABASE_URL: dbUrl.replace("6543", "5432") }, "DB_PORT_OR_PATH"],
+  [{ DATABASE_URL: dbUrl + "?sslmode=disable" }, "DB_URL_FORMAT"],
+  [{ CRON_SECRET: "short" }, "CRON_SECRET"],
+  [{ SUPABASE_S3_REGION: "" }, "S3_CONFIG"],
+]) {
+  assert.throws(
+    () => production({ ...startupEnv, ...override }),
+    (error) => startupCode(error) === code && !String(error).includes("dummy"),
+  );
+}
+assert.equal(startupCode(new Error(dbUrl)), "INITIALIZATION");
+assert.doesNotThrow(() =>
+  production({ ...startupEnv, DATABASE_URL: ' "' + dbUrl + '" ' }),
+);
+const splitEnv = {
+  ...startupEnv,
+  SUPABASE_DB_POOLER_HOST: new URL(dbUrl).hostname,
+};
+const login = dbUrl.split("@")[0];
+const splitPool = poolFor(login, splitEnv);
+assert.equal(splitPool.options.connectionString, dbUrl);
+assert.equal(splitPool.options.ssl.rejectUnauthorized, true);
+await splitPool.end();
+assert.throws(() => poolFor(login.replace(".demo:", ".other:"), splitEnv));
+assert.throws(() =>
+  poolFor(login, { ...splitEnv, SUPABASE_DB_POOLER_HOST: "example.org" }),
+);
+assert.throws(() => poolFor(login + "@example.org:6543/postgres", splitEnv));
+assert.throws(() => poolFor(login, splitEnv, "alc_backup"));
 
 await cluster(async (admin, runtime, dir, config) => {
   const edge = await gateway(),

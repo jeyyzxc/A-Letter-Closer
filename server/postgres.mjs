@@ -2,21 +2,48 @@ import pg from "pg";
 import { createHash } from "node:crypto";
 
 export const digest = (text) => createHash("sha256").update(text).digest("hex");
+
+// Parsing errors from URL may contain the entire connection string.
+// Only propagate fixed labels to the deployment logs.
+export class PoolConfigError extends Error {}
+
 export function poolFor(url, env = process.env, role = "alc_app") {
-  const u = new URL(url);
-  const expected = new URL(env.SUPABASE_S3_ENDPOINT).hostname.split(".")[0];
+  if (!url?.trim()) throw new PoolConfigError("DB_URL_MISSING");
+  url = url.trim();
+  if (url.length > 1 && /["']/.test(url[0]) && url.at(-1) === url[0])
+    url = url.slice(1, -1).trim();
+  // A deployment can keep the app login and its public pooler host separate.
+  // Only complete a credential-only URI. Never redirect a full URL.
+  const host = env.SUPABASE_DB_POOLER_HOST;
   if (
-    !["postgresql:", "postgres:"].includes(u.protocol) ||
-    !u.password ||
-    u.search ||
-    u.hash ||
-    !u.hostname.endsWith(".pooler.supabase.com") ||
-    u.username !== role + "." + expected ||
+    role === "alc_app" &&
+    host &&
+    /^postgres(?:ql)?:\/\/alc_app\.[a-z0-9]+:[^@/?#\s]+$/.test(url)
+  ) {
+    if (!/^aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com$/.test(host))
+      throw new PoolConfigError("DB_POOLER_HOST");
+    url += "@" + host + ":6543/postgres";
+  }
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new PoolConfigError("DB_URL_FORMAT");
+  }
+  const expected = new URL(env.SUPABASE_S3_ENDPOINT).hostname.split(".")[0];
+  if (!["postgresql:", "postgres:"].includes(u.protocol) || u.search || u.hash)
+    throw new PoolConfigError("DB_URL_FORMAT");
+  if (!u.hostname.endsWith(".pooler.supabase.com"))
+    throw new PoolConfigError("DB_POOLER_HOST");
+  if (u.username !== role + "." + expected)
+    throw new PoolConfigError("DB_ROLE_OR_PROJECT");
+  if (!u.password || u.password === "APP_PASSWORD")
+    throw new PoolConfigError("DB_PASSWORD_MISSING");
+  if (
     u.port !== (role === "alc_app" ? "6543" : "5432") ||
     u.pathname !== "/postgres"
-  ) {
-    throw Error("Check the Supabase pooler URL, project and login.");
-  }
+  )
+    throw new PoolConfigError("DB_PORT_OR_PATH");
   const pool = new pg.Pool({
     connectionString: url,
     max: role === "alc_app" ? 3 : 1,

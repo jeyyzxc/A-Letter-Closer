@@ -62,8 +62,19 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       res.json({ removed: await store.sweep(50) });
     });
     app.get("/api/health", async (req, res) => {
-      await store.tx({}, (db) => db.get("SELECT 1"));
-      await store.storage.check();
+      let check = "POSTGRES";
+      try {
+        await store.tx({}, (db) => db.get("SELECT 1"));
+        check = "STORAGE";
+        await store.storage.check();
+      } catch (error) {
+        // No raw driver errors, request data, credentials or object paths.
+        if (check === "POSTGRES" && error.code === "28P01") check = "DB_AUTH";
+        if (check === "STORAGE" && error.$metadata?.httpStatusCode === 403)
+          check = "S3_AUTH";
+        console.error("ALC_HEALTH", check);
+        throw error;
+      }
       res.json({ ok: true });
     });
   } else {

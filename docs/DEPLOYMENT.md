@@ -63,7 +63,9 @@ Use [.env.example](../.env.example) as the list of required names. In Vercel Pro
 | `SUPABASE_S3_SECRET_ACCESS_KEY` | Corresponding server secret |
 | `CRON_SECRET` | A separate random secret of at least 32 characters per stage |
 
-The stage must match the database. The DB username suffix must match the Storage project reference. The function returns a generic 503 if configuration, database permissions or bucket privacy fail. Preview and production always use HTTPS-only host cookies. Never add administrator, backup or recovery credentials to Vercel.
+If the saved `DATABASE_URL` contains only `postgresql://alc_app.REF:ENCODED_APP_PASSWORD`, set the optional server variable `SUPABASE_DB_POOLER_HOST` to the exact shared pooler hostname from Supabase Connect for that environment. The app completes the address with port 6543 and database `postgres`. Full URLs remain authoritative. Use full URLs for admin and backup jobs.
+
+The stage must match the database. The DB username suffix must match the Storage project reference. The function returns a generic 503 if configuration, database permissions or bucket privacy fail. Look for `ALC_STARTUP` or `ALC_HEALTH` in private function logs to identify the failed check. Preview and production always use HTTPS-only host cookies. Never add administrator, backup or recovery credentials to Vercel.
 
 For a local test against the development Supabase project use `node --env-file=/secure/development.env server/index.mjs` with the six development values. Open `http://127.0.0.1:4175/`. Run this separately from the SQLite preview or set `PORT` to an unused port. Do not set `NODE_ENV=production` for plain HTTP loopback testing.
 

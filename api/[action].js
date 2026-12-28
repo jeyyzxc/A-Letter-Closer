@@ -1,11 +1,12 @@
-import { production } from "../server/production.mjs";
+import { production, startupCode } from "../server/production.mjs";
 
 // This entry point has no SQLite import, fallback or writable file path.
 let handler;
 export default function api(req, res) {
   try {
     handler ??= production();
-  } catch {
+  } catch (error) {
+    console.error("ALC_STARTUP", startupCode(error));
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json");
     res.statusCode = 503;
