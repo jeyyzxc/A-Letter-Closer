@@ -314,17 +314,16 @@ export function Extras({ d, change, next, back, transfer, busy }) {
   }
   const cleanNote = sanitizeSingleLine(note, limits.giftNote).trim();
   const candidate = { type, tone, note: cleanNote };
-  const noteTone = noteFocused ? counterTone(note.length, limits.giftNote) : null;
+  const noteTone = noteFocused
+    ? counterTone(note.length, limits.giftNote)
+    : null;
   return (
     <>
       <h1>Gifts & media</h1>
-      <p className="subtitle">
-        Tuck in a little something, or continue with your words alone.
-      </p>
       <div className="extras">
         <section className="gift-picker sheet">
           <h2>Virtual gifts</h2>
-          <p>Choose up to three illustrated gifts. All are free and digital.</p>
+          <p>Tuck up to three little surprises into your letter.</p>
           <div className="gift-choices">
             {gifts.map((g) => (
               <button
@@ -383,7 +382,10 @@ export function Extras({ d, change, next, back, transfer, busy }) {
                     const cleaned = sanitizeSingleLine(raw, limits.giftNote);
                     const inserted = truncateCodeUnits(
                       cleaned,
-                      Math.max(0, limits.giftNote - before.length - after.length),
+                      Math.max(
+                        0,
+                        limits.giftNote - before.length - after.length,
+                      ),
                     );
                     const nextVal = before + inserted + after;
                     setNote(nextVal);

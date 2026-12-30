@@ -116,6 +116,21 @@ export function PrivacyBody() {
             <strong>Essential session data:</strong> An opaque session token
             used to keep you signed in securely.
           </li>
+          {import.meta.env.VITE_VERCEL_ENV === "production" && (
+            <li>
+              <strong>Site visits:</strong> We use Vercel Web Analytics to count
+              visitors and page views. Vercel may process your browser, device,
+              approximate location and referring site. We send screen names
+              without letter contents, letter IDs or sharing keys.{" "}
+              <a
+                href="https://vercel.com/docs/analytics/privacy-policy"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Vercel Web Analytics privacy information
+              </a>
+            </li>
+          )}
         </ul>
       </section>
 
@@ -124,7 +139,9 @@ export function PrivacyBody() {
         <p>
           We use your information strictly to operate A Letter Closer—saving
           your drafts, displaying your letters to you, and allowing recipients
-          to open letters when you create an active share link.{" "}
+          to open letters when you create an active share link.
+          {import.meta.env.VITE_VERCEL_ENV === "production" &&
+            " We also use visit counts to understand which parts of the site people use."}{" "}
           <strong>
             We do not sell, rent, or share your personal data or letters with
             third parties for advertising or marketing.

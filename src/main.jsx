@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import { Analytics } from "@vercel/analytics/react";
 import "@fontsource/cormorant-garamond/latin-600.css";
 import "@fontsource/cormorant-garamond/latin-600-italic.css";
 import "@fontsource/eb-garamond/latin-400.css";
@@ -58,6 +59,19 @@ const titles = {
   privacy: "Privacy Policy",
 };
 
+// Only screen names belong in analytics. Hash routes can contain share keys.
+function analyticsPage(page) {
+  if (!page) return "/";
+  return Object.hasOwn(titles, page) ? "/" + page : null;
+}
+
+function cleanPageView({ type, url }) {
+  if (type !== "pageview") return null;
+  const { pathname } = new URL(url, location.origin);
+  const path = analyticsPage(pathname.slice(1));
+  return path ? { type, url: location.origin + path } : null;
+}
+
 async function createLetter(kind, account, occasion, step = "write") {
   const { id } = await api("new", { kind, account });
   if (occasion && occasion !== "No occasion") {
@@ -102,6 +116,7 @@ function App() {
   const { path, loading, data } = view;
   const [page, id] = path.split("/");
   const home = !page;
+  const screen = loading || view.error ? null : analyticsPage(page);
   const current = useRef(view);
   current.current = view;
   const main = useRef();
@@ -304,6 +319,9 @@ function App() {
         {content()}
       </main>
       <Footer />
+      {import.meta.env.VITE_VERCEL_ENV === "production" && (
+        <Analytics route={screen} path={screen} beforeSend={cleanPageView} />
+      )}
     </>
   );
 }

@@ -244,9 +244,6 @@ export function Opening({ d, change, next, back }) {
   return (
     <>
       <h1>Choose an opening</h1>
-      <p className="subtitle">
-        Try the experience before you finish. Nothing is shared during a test.
-      </p>
       <div className="opening-grid">
         {Object.entries(openings).map(([key, [name, info]]) => (
           <button
