@@ -2,6 +2,16 @@ export const go = (route) => {
   location.hash = route;
 };
 
+export const editorPages = ["write", "style", "extras", "opening", "preview"];
+
+export function loadData(path) {
+  const [page, id] = path.split("/");
+  if (page === "read") return api("seal", { token: id, withSession: true });
+  if (page === "letters") return api("list", { withSession: true });
+  if (editorPages.includes(page)) return api("get", { id, withSession: true });
+  return api("session");
+}
+
 export function isSystemError(error) {
   if (!error) return false;
   if (error.network) return true;

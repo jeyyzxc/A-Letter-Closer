@@ -1,5 +1,5 @@
-import React, { useEffect, useId, useRef } from "react";
-import { Art } from "./Art";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { Art } from "./Illustration";
 
 /**
  * Interactive 3D ceiling-hung stationery installation with gravity-driven
@@ -540,7 +540,7 @@ function SealedBackSvg({ item, uid }) {
  * True double-sided matte 3D cardstock envelope (`preserve-3d`) with front,
  * curved wax-sealed back, physical cardstock edge layer, and subtle paper grain.
  */
-function PaperEnvelope3D({ item, interactive = false }) {
+function PaperEnvelope3D({ item, interactive = false, singleFace = false }) {
   const uid = useId();
   const showFront = item.face === "front";
 
@@ -560,34 +560,38 @@ function PaperEnvelope3D({ item, interactive = false }) {
         <span className="paper-thickness" aria-hidden="true" />
 
         {/* Wax-sealed back face */}
-        <span className="paper-face face-seal">
-          <SealedBackSvg item={item} uid={uid} />
-          <span className="paper-grain" aria-hidden="true" />
-          <span className="paper-shade" aria-hidden="true" />
-        </span>
+        {(!singleFace || !showFront) && (
+          <span className="paper-face face-seal">
+            <SealedBackSvg item={item} uid={uid} />
+            <span className="paper-grain" aria-hidden="true" />
+            <span className="paper-shade" aria-hidden="true" />
+          </span>
+        )}
 
         {/* Hand-addressed front face */}
-        <span className="paper-face face-front">
-          {item.stamp && (
-            <span className="paper-stamp-area" aria-hidden="true">
-              <svg className="post-waves" viewBox="0 0 36 18" fill="none">
-                <path
-                  d="M1 4 Q6 1 11 4 T21 4 T31 4 M1 9 Q6 6 11 9 T21 9 T31 9 M1 14 Q6 11 11 14 T21 14 T31 14"
-                  stroke="currentColor"
-                  strokeWidth="0.9"
-                />
-              </svg>
-              <span className="paper-stamp">
-                <Art type={item.stamp} />
+        {(!singleFace || showFront) && (
+          <span className="paper-face face-front">
+            {item.stamp && (
+              <span className="paper-stamp-area" aria-hidden="true">
+                <svg className="post-waves" viewBox="0 0 36 18" fill="none">
+                  <path
+                    d="M1 4 Q6 1 11 4 T21 4 T31 4 M1 9 Q6 6 11 9 T21 9 T31 9 M1 14 Q6 11 11 14 T21 14 T31 14"
+                    stroke="currentColor"
+                    strokeWidth="0.9"
+                  />
+                </svg>
+                <span className="paper-stamp">
+                  <Art type={item.stamp} />
+                </span>
               </span>
+            )}
+            <span className="paper-address" aria-hidden="true">
+              <span className="paper-script">{item.script || "With Love"}</span>
             </span>
-          )}
-          <span className="paper-address" aria-hidden="true">
-            <span className="paper-script">{item.script || "With Love"}</span>
+            <span className="paper-grain" aria-hidden="true" />
+            <span className="paper-shade" aria-hidden="true" />
           </span>
-          <span className="paper-grain" aria-hidden="true" />
-          <span className="paper-shade" aria-hidden="true" />
-        </span>
+        )}
       </span>
 
       {interactive && (
@@ -609,15 +613,21 @@ export function HangingLetters({
   const physicsRef = useRef(null);
   const lastPointer = useRef({ x: 0, y: 0, t: 0 });
   const hoveredIndex = useRef(-1);
+  const [mobile, setMobile] = useState(
+    () => matchMedia("(max-width: 940px)").matches,
+  );
+
+  useEffect(() => {
+    const screen = matchMedia("(max-width: 940px)");
+    const update = () => setMobile(screen.matches);
+    screen.addEventListener("change", update);
+    return () => screen.removeEventListener("change", update);
+  }, []);
 
   // Real damped gravity-pendulum & vertical string-torsion physics loop
   useEffect(() => {
-    if (compact) return;
-    if (
-      typeof window === "undefined" ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return;
+    if (compact || mobile) return;
+    const motion = matchMedia("(prefers-reduced-motion: no-preference)");
 
     // Initialize physical pendulum state per foreground envelope
     // Stiffness k scales inversely with thread length L (longer cords swing slower under gravity)
@@ -644,13 +654,15 @@ export function HangingLetters({
         twistAmp: 4.2 + (item.cord > 180 ? 2.0 : 0.8),
       };
     });
-    physicsRef.current = states;
-
     let rafId = 0;
+    let visible = true;
     const mountTime = performance.now();
     let lastTime = mountTime;
 
     function step(now) {
+      rafId = requestAnimationFrame(step);
+      // Keep the pendulum smooth without rewriting 36 CSS properties at 120Hz.
+      if (now - lastTime < 1000 / 30 - 2) return;
       const dt = Math.min(0.036, Math.max(0.004, (now - lastTime) / 1000));
       lastTime = now;
       const sinceMount = (now - mountTime) / 1000;
@@ -705,13 +717,34 @@ export function HangingLetters({
         el.style.setProperty("--dyn-pitch", `${s.pitch.toFixed(2)}deg`);
         el.style.setProperty("--dyn-arc", `${arcLift.toFixed(2)}px`);
       }
-
-      rafId = requestAnimationFrame(step);
     }
 
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
-  }, [compact]);
+    function updateMotion() {
+      cancelAnimationFrame(rafId);
+      physicsRef.current = null;
+      if (!visible || !motion.matches || document.hidden) return;
+      physicsRef.current = states;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(step);
+    }
+    const observer =
+      typeof IntersectionObserver === "function" &&
+      new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        updateMotion();
+      });
+    if (observer) observer.observe(fieldRef.current);
+    else updateMotion();
+    motion.addEventListener("change", updateMotion);
+    document.addEventListener("visibilitychange", updateMotion);
+    return () => {
+      cancelAnimationFrame(rafId);
+      physicsRef.current = null;
+      if (observer) observer.disconnect();
+      motion.removeEventListener("change", updateMotion);
+      document.removeEventListener("visibilitychange", updateMotion);
+    };
+  }, [compact, mobile]);
 
   function handleEnvelopeEnter(index, e) {
     hoveredIndex.current = index;
@@ -841,68 +874,72 @@ export function HangingLetters({
       onPointerLeave={handleFieldLeave}
     >
       {/* Far depth-of-field blurred ceiling envelopes */}
-      <div className="hanging-plane plane-far" aria-hidden="true">
-        {backgroundLetters
-          .filter((item) => item.plane === "far")
-          .map((item) => (
-            <span
-              key={item.id}
-              className="bg-hang"
-              style={{
-                "--sx": `${item.x}%`,
-                "--cord": `${item.cord}px`,
-                "--w": `${item.w}px`,
-                "--tilt": `${item.tilt}deg`,
-                "--yaw": `${item.yaw}deg`,
-                "--pitch": `${item.pitch}deg`,
-                "--drop-delay": `${item.delay}s`,
-                "--sway-duration": `${item.sway}s`,
-                "--sway-amp": `${item.amp}deg`,
-                "--blur": `${item.blur}px`,
-                "--op": item.opacity,
-              }}
-            >
-              <span className="letter-drop">
-                <span className="letter-sway">
-                  <span className="linen-thread" />
-                  <PaperEnvelope3D item={item} />
+      {!mobile && (
+        <div className="hanging-plane plane-far" aria-hidden="true">
+          {backgroundLetters
+            .filter((item) => item.plane === "far")
+            .map((item) => (
+              <span
+                key={item.id}
+                className="bg-hang"
+                style={{
+                  "--sx": `${item.x}%`,
+                  "--cord": `${item.cord}px`,
+                  "--w": `${item.w}px`,
+                  "--tilt": `${item.tilt}deg`,
+                  "--yaw": `${item.yaw}deg`,
+                  "--pitch": `${item.pitch}deg`,
+                  "--drop-delay": `${item.delay}s`,
+                  "--sway-duration": `${item.sway}s`,
+                  "--sway-amp": `${item.amp}deg`,
+                  "--blur": `${item.blur}px`,
+                  "--op": item.opacity,
+                }}
+              >
+                <span className="letter-drop">
+                  <span className="letter-sway">
+                    <span className="linen-thread" />
+                    <PaperEnvelope3D item={item} />
+                  </span>
                 </span>
               </span>
-            </span>
-          ))}
-      </div>
+            ))}
+        </div>
+      )}
 
       {/* Mid-depth blurred ceiling envelopes */}
-      <div className="hanging-plane plane-mid" aria-hidden="true">
-        {backgroundLetters
-          .filter((item) => item.plane === "mid")
-          .map((item) => (
-            <span
-              key={item.id}
-              className="bg-hang"
-              style={{
-                "--sx": `${item.x}%`,
-                "--cord": `${item.cord}px`,
-                "--w": `${item.w}px`,
-                "--tilt": `${item.tilt}deg`,
-                "--yaw": `${item.yaw}deg`,
-                "--pitch": `${item.pitch}deg`,
-                "--drop-delay": `${item.delay}s`,
-                "--sway-duration": `${item.sway}s`,
-                "--sway-amp": `${item.amp}deg`,
-                "--blur": `${item.blur}px`,
-                "--op": item.opacity,
-              }}
-            >
-              <span className="letter-drop">
-                <span className="letter-sway">
-                  <span className="linen-thread" />
-                  <PaperEnvelope3D item={item} />
+      {!mobile && (
+        <div className="hanging-plane plane-mid" aria-hidden="true">
+          {backgroundLetters
+            .filter((item) => item.plane === "mid")
+            .map((item) => (
+              <span
+                key={item.id}
+                className="bg-hang"
+                style={{
+                  "--sx": `${item.x}%`,
+                  "--cord": `${item.cord}px`,
+                  "--w": `${item.w}px`,
+                  "--tilt": `${item.tilt}deg`,
+                  "--yaw": `${item.yaw}deg`,
+                  "--pitch": `${item.pitch}deg`,
+                  "--drop-delay": `${item.delay}s`,
+                  "--sway-duration": `${item.sway}s`,
+                  "--sway-amp": `${item.amp}deg`,
+                  "--blur": `${item.blur}px`,
+                  "--op": item.opacity,
+                }}
+              >
+                <span className="letter-drop">
+                  <span className="letter-sway">
+                    <span className="linen-thread" />
+                    <PaperEnvelope3D item={item} />
+                  </span>
                 </span>
               </span>
-            </span>
-          ))}
-      </div>
+            ))}
+        </div>
+      )}
 
       {/* Nine interactive 3D foreground envelopes driven by gravity-pendulum physics */}
       <div
@@ -943,7 +980,7 @@ export function HangingLetters({
             <span className="letter-drop" aria-hidden="true">
               <span className="gravity-pendulum">
                 <span className="linen-thread" />
-                <PaperEnvelope3D item={item} interactive />
+                <PaperEnvelope3D item={item} interactive singleFace={mobile} />
               </span>
             </span>
           </div>

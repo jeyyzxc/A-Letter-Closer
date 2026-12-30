@@ -1035,3 +1035,100 @@ button.toast-close:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+
+/* Forms and shared states */
+.sheet,
+article.paper,
+dialog {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: 14px;
+  color: var(--wine);
+}
+.alert,
+.notice,
+.conflict,
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 16px auto;
+  padding: 12px 15px;
+  border-radius: 9px;
+  background: #fbf0ee;
+  border: 1px solid #e6bcc3;
+  color: #7f1f32;
+  font-size: 14px;
+  line-height: 1.45;
+  max-width: 660px;
+  text-align: left;
+}
+.alert {
+  justify-content: flex-start;
+  animation: feedbackFadeIn 0.18s ease both;
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s ease;
+}
+.alert.is-exiting {
+  opacity: 0;
+  transform: translateY(-3px);
+  pointer-events: none;
+}
+.alert .alert-icon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  color: #942538;
+}
+.alert .alert-text {
+  flex: 1;
+  min-width: 0;
+}
+button.alert-dismiss {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #7f1f32;
+  flex-shrink: 0;
+  transition: background 0.16s ease;
+}
+button.alert-dismiss svg {
+  width: 15px;
+  height: 15px;
+}
+@media (hover: hover) {
+  button.alert-dismiss:hover {
+    background: #f3dce0;
+    color: #5c1423;
+  }
+}
+.auth .auth-form-alert {
+  margin: 0 0 10px;
+  padding: 11px 12px 11px 13px;
+  font-size: 13.5px;
+}
+.notice {
+  background: #ebece0;
+  border-color: #d3d7c3;
+  color: #425039;
+}
+.conflict {
+  display: block;
+  margin-top: -12px;
+  padding-top: 8px;
+  background: transparent;
+  border: 0;
+  text-align: center;
+}
+.loading {
+  background: none;
+  border: 0;
+  padding-top: 80px;
+}

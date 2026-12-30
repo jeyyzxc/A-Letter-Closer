@@ -1,4 +1,16 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import "@fontsource/eb-garamond/latin-400.css";
+import "@fontsource/eb-garamond/latin-600.css";
+import "@fontsource/libre-baskerville/latin-400.css";
+import "@fontsource/source-sans-3/latin-400.css";
+import "@fontsource/source-sans-3/latin-600.css";
+import "@fontsource/allura/latin-400.css";
+import "@fontsource/alex-brush/latin-400.css";
+import "@fontsource/sacramento/latin-400.css";
+import "@fontsource/la-belle-aurore/latin-400.css";
+import "@fontsource/marck-script/latin-400.css";
+import "../styles/workspace.css";
+import "../styles/studio.css";
 import {
   Check,
   Search,

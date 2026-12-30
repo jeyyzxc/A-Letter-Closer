@@ -114,9 +114,19 @@ const tests = async (browser, base) => {
   await request(reader, "session", {}, 403, { Origin: "https://example.org" });
   await request(reader, "session", {}, 200, { "Sec-Fetch-Site": "same-origin" });
 
+  const landingRequests = [];
+  const recordLanding = (r) => landingRequests.push(new URL(r.url()).pathname);
+  desktop.on("request", recordLanding);
   await desktop.goto(base);
   await desktop.locator("h1").waitFor();
   await desktop.evaluate(() => document.fonts.ready);
+  await button(desktop, "Write to someone").click({ trial: true });
+  desktop.off("request", recordLanding);
+  assert.deepEqual(landingRequests.filter((path) => path.startsWith("/api/")), ["/api/session"]);
+  assert(!landingRequests.some((path) => /\/assets\/(Compose|Auth|Letters|Schedule|workspace)-/.test(path)));
+  const script = landingRequests.find((path) => path.endsWith(".js"));
+  const assetResponse = await desktop.request.get(base + script.slice(1));
+  assert.match(assetResponse.headers()["cache-control"], /immutable/);
   for (const width of [
     320, 360, 390, 490, 500, 620, 670, 760, 820, 835, 920, 1024, 1280, 1440,
     1920,
@@ -410,10 +420,16 @@ const tests = async (browser, base) => {
   await request(reader, "get", { id }, 401);
   await request(reader, "list", {}, 401);
   await request(desktop, "list", {}, 403, { Origin: "https://other.invalid" });
+  const receiverRequests = [];
+  reader.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path.startsWith("/api/")) receiverRequests.push(path);
+  });
   await reader.goto(link);
   await later.goto(link);
   await button(later, "Open letter").waitFor();
   await button(reader, "Open letter").waitFor();
+  assert.deepEqual(receiverRequests, ["/api/seal"]);
   await check(reader);
   assert(!(await reader.locator("body").innerText()).includes("dear-friend"));
   await button(reader, "Open letter").press("Enter");
@@ -838,6 +854,7 @@ const tests = async (browser, base) => {
   });
   await request(reader, "read", { token: shared.token }, 404);
   await request(desktop, "new", { kind: "invalid" }, 400);
+  await request(desktop, "new", { kind: "someone", draft: { message: "x".repeat(4001) } }, 400);
   // Email, password complexity (8+ chars, upper & lower, number, special char), and consent policy checks
   await request(
     desktop,
@@ -1016,8 +1033,15 @@ const tests = async (browser, base) => {
     await returning.goto(base);
     await click(returning, label);
     await returning.waitForURL(base + "#login/" + kind);
+    await button(returning.locator("form"), "Sign in").waitFor();
+    const signInRequests = [];
+    returning.on("request", (r) => {
+      const path = new URL(r.url()).pathname;
+      if (path.startsWith("/api/")) signInRequests.push(path);
+    });
     await account(returning, "first.user@example.com", "Sign in");
     await returning.locator("textarea").waitFor();
+    assert.deepEqual(signInRequests, ["/api/login", "/api/new"]);
     const draft = await request(returning, "get", {
       id: returning.url().split("/").pop(),
     });

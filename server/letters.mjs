@@ -10,6 +10,19 @@ import {
   limits,
 } from "../shared/model.mjs";
 import { problem, conflict, token, validId } from "./common.mjs";
+import { selectOccasion } from "../shared/catalog.mjs";
+
+function applyDraft(letter, changes) {
+  const fields = { ...letter, ...changes };
+  const error = validateFields(fields);
+  if (error) throw problem(400, error);
+  // Only known draft fields can change. The recipient type belongs to the letter.
+  for (const key of Object.keys(blankLetter(letter.kind))) {
+    if (key !== "kind") letter[key] = fields[key];
+  }
+  if (letter.kind === "self") letter.to = "Myself";
+}
+
 async function unpack(db, { id, body, status, token, created, updated }) {
   const data = hydrate(body);
   if (status === "private" && data.opensAt && !data.openedAt)
@@ -42,9 +55,16 @@ export async function letters(store, db, req, action) {
   const owner = db.owner;
   if (action === "list") return db.list(owner);
   if (action === "new") {
-    const { kind } = req.body;
+    const { kind, occasion, draft, withSession } = req.body;
     if (!["someone", "self"].includes(kind))
       throw problem(400, "Choose a recipient type.");
+    const letter = blankLetter(kind);
+    if (occasion) Object.assign(letter, selectOccasion(letter, occasion));
+    if (draft !== undefined) {
+      if (!draft || typeof draft !== "object" || Array.isArray(draft))
+        throw problem(400, "Check the letter details.");
+      applyDraft(letter, draft);
+    }
     const existing = await db.get(
       "SELECT COUNT(*) AS n FROM letters WHERE owner=?",
       owner,
@@ -60,10 +80,12 @@ export async function letters(store, db, req, action) {
       "INSERT INTO letters VALUES(?,?,?,'draft',NULL,?,?)",
       id,
       owner,
-      JSON.stringify(blankLetter(kind)),
+      JSON.stringify(letter),
       now,
       now,
     );
+    if (withSession === true)
+      return { ...letter, id, created: now, updated: now, status: "draft", token: null, assets: [] };
     return { id };
   }
   const find = () =>
@@ -104,14 +126,7 @@ export async function letters(store, db, req, action) {
     delete letter.openedAt;
   } else if (status === "draft" && action === "save") {
     // Older tabs can still submit text without dropping any new fields.
-    const fields = { ...letter, ...req.body };
-    const error = validateFields(fields);
-    if (error) throw problem(400, error);
-    // The recipient type belongs to the stored letter and cannot be switched.
-    for (const key of Object.keys(blankLetter(letter.kind))) {
-      if (key !== "kind") letter[key] = fields[key];
-    }
-    if (letter.kind === "self") letter.to = "Myself";
+    applyDraft(letter, req.body);
   } else if (status === "draft" && action === "finish") {
     // Trim edge whitespace on single-line fields and normalize multi-line endings before sealing
     for (const key of SINGLE_LINE_FIELDS) {

@@ -55,7 +55,16 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     }
     next();
   });
-  if (dist) app.use(express.static(dist, { cacheControl: false }));
+  if (dist) {
+    // Vite fingerprints these assets. HTML and all private API responses
+    // retain the default no-store policy.
+    app.use("/assets", express.static(dist + "/assets", {
+      setHeaders: (res) => {
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      },
+    }));
+    app.use(express.static(dist, { cacheControl: false }));
+  }
   if (store.cloud) {
     app.get("/api/maintenance", async (req, res) => {
       if (!cronSecret || req.get("authorization") !== "Bearer " + cronSecret)
@@ -135,8 +144,10 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       validId(body.token)
         ? body.token
         : "";
+    const session = req.headers.cookie?.match(pattern)?.[1];
+    if (action === "session" && !session) return res.json({ owner: null });
     const ctx = {
-      session: digest(req.headers.cookie?.match(pattern)?.[1] || ""),
+      session: session ? digest(session) : "",
       login: auth ? loginName(body, { register: action === "register" }) : "",
       share,
       write:
@@ -171,7 +182,9 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         await throttle(store, ip, bucket, cap);
       }
     }
+    const withSession = body.withSession === true && ["get", "list", "seal", "new"].includes(action);
     const result = await store.tx(ctx, async (db) => {
+      const page = (data) => withSession ? { owner: db.owner || null, data } : data;
       if (auth)
         return signIn(db, ctx, body.password, action === "register", {
           termsVersion: body.termsVersion,
@@ -197,7 +210,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         const data = hydrate(row.body);
         const { opening, envelope, seal, sealDesign } = data;
         if (action === "seal")
-          return { sealed: true, opening, envelope, seal, sealDesign };
+          return page({ sealed: true, opening, envelope, seal, sealDesign });
         const psLocked = data.psMode === "pin" && Boolean(data.ps?.trim());
         if (action === "unlock-ps") {
           if (!psLocked || !/^\d{4}$/.test(data.psPin))
@@ -220,7 +233,8 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       if (action === "delete-account") return closeAccount(store, db, body);
       if (["prepare", "upload", "complete", "detach"].includes(action))
         return attach(store, db, req, action);
-      return letters(store, db, req, action);
+      const data = await letters(store, db, req, action);
+      return page(data);
     });
     if (auth) {
       if (!result) throw problem(401, "Incorrect email or password.");

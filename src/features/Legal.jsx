@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { ArrowLeft, ExternalLink, X } from "lucide-react";
 import { LEGAL_LAST_UPDATED } from "../../shared/security.mjs";
 import { useModalScrollLock } from "../components/scrollLock";
+import "../styles/workspace.css";
 
 export function TermsBody() {
   return (

@@ -853,6 +853,12 @@
   }
   .fg-hang .letter-drop {
     animation-name: mobileLetterDrop;
+    animation-duration: 0.5s;
+    animation-delay: min(var(--drop-delay), 0.2s);
+  }
+  .gravity-pendulum,
+  .paper-3d-body {
+    will-change: auto;
   }
   .fg-hang.tier-mid {
     filter: none;

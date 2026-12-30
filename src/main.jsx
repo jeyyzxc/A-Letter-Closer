@@ -3,24 +3,11 @@ import { createRoot } from "react-dom/client";
 import { Analytics } from "@vercel/analytics/react";
 import "@fontsource/cormorant-garamond/latin-600.css";
 import "@fontsource/cormorant-garamond/latin-600-italic.css";
-import "@fontsource/eb-garamond/latin-400.css";
-import "@fontsource/eb-garamond/latin-600.css";
-import "@fontsource/libre-baskerville/latin-400.css";
-import "@fontsource/source-sans-3/latin-400.css";
-import "@fontsource/source-sans-3/latin-600.css";
 import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-600.css";
 import "@fontsource/caveat/latin-500.css";
-import "@fontsource/allura/latin-400.css";
-import "@fontsource/alex-brush/latin-400.css";
-import "@fontsource/sacramento/latin-400.css";
-import "@fontsource/la-belle-aurore/latin-400.css";
-import "@fontsource/marck-script/latin-400.css";
 import "./styles/base.css";
 import "./styles/landing.css";
-import "./styles/workspace.css";
-import "./styles/studio.css";
-import { selectOccasion } from "../shared/catalog.mjs";
 import {
   limits,
   sanitizeMultiLine,
@@ -28,12 +15,24 @@ import {
   unfinished,
 } from "../shared/model.mjs";
 import { Home } from "./features/Home";
-import { Compose, CreateLetter } from "./features/Compose";
-import { Collection, Receiver, Unavailable } from "./features/Letters";
-import { LegalPage } from "./features/Legal";
-import { Alert, Auth, Footer, Header, Loading, useAction } from "./components/ui";
+import {
+  Alert,
+  Footer,
+  Header,
+  Loading,
+  Unavailable,
+  useAction,
+} from "./components/ui";
 import { ToastProvider, useToast } from "./components/Toast";
-import { api, go, flush, hasUnsaved, discardUnsaved } from "./api/client";
+import {
+  api,
+  go,
+  flush,
+  hasUnsaved,
+  discardUnsaved,
+  editorPages,
+  loadData,
+} from "./api/client";
 
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 if (location.hash === "#how") {
@@ -44,6 +43,16 @@ window.scrollTo(0, 0);
 const route = () => location.hash.slice(1);
 const authPage = (page) => ["register", "login"].includes(page);
 const legalPage = (page) => ["terms", "privacy"].includes(page);
+
+function loadPage(page) {
+  if (authPage(page)) return import("./components/Auth");
+  if (legalPage(page)) return import("./features/Legal");
+  if (page === "letters" || page === "read")
+    return import("./features/Letters");
+  if (page === "create" || editorPages.includes(page))
+    return import("./features/Compose");
+}
+
 const titles = {
   create: "Write a letter",
   letters: "My Letters",
@@ -72,24 +81,8 @@ function cleanPageView({ type, url }) {
   return path ? { type, url: location.origin + path } : null;
 }
 
-async function createLetter(kind, account, occasion, step = "write") {
-  const { id } = await api("new", { kind, account });
-  if (occasion && occasion !== "No occasion") {
-    const draft = await api("get", { id });
-    await api("save", { ...draft, ...selectOccasion(draft, occasion) });
-  }
-  go(step + "/" + id);
-}
-
-async function saveNewLetter(draft, account, step = "style") {
-  const { id } = await api("new", { kind: draft.kind, account });
-  const fresh = await api("get", { id });
-  const withStyle =
-    draft.occasion && draft.occasion !== "No occasion"
-      ? { ...fresh, ...selectOccasion(fresh, draft.occasion) }
-      : fresh;
-  await api("save", {
-    ...withStyle,
+function draftContent(draft) {
+  return {
     to: sanitizeSingleLine(draft.to, limits.to),
     sender: sanitizeSingleLine(draft.sender, limits.sender),
     greeting: sanitizeSingleLine(draft.greeting, limits.greeting),
@@ -102,11 +95,10 @@ async function saveNewLetter(draft, account, step = "style") {
     psPin: draft.psPin || "",
     signMark: draft.signMark || "None",
     handSign: Array.isArray(draft.handSign) ? draft.handSign : [],
-  });
-  go(step + "/" + id);
+  };
 }
 
-function App() {
+function App({ bootstrap }) {
   const [view, setView] = useState({ path: route(), loading: true });
   const [owner, setOwner] = useState(null);
   const toast = useToast();
@@ -122,6 +114,22 @@ function App() {
   const main = useRef();
   const generation = useRef(0);
   const pendingOccasion = useRef(null);
+  const firstRequest = useRef(bootstrap);
+
+  async function createLetter(kind, account, occasion, step = "write", draft) {
+    const result = await api("new", {
+      kind,
+      account,
+      occasion,
+      draft,
+      withSession: true,
+    });
+    const path = step + "/" + result.data.id;
+    // Reuse this authenticated response only for the immediate navigation.
+    // Refreshing, revisiting or switching accounts always reads from storage.
+    firstRequest.current = { path, initial: { value: result } };
+    go(path);
+  }
 
   async function leaveDraft() {
     await flush();
@@ -149,27 +157,27 @@ function App() {
     if (request !== generation.current) return;
     setView({ path, loading: true });
     try {
-      const user = (await api("session")).owner;
+      // Start the page code and its data together. Protected reads already
+      // validate the session, so they can return the header identity too.
+      const first = firstRequest.current;
+      firstRequest.current = null;
+      const [result, components] = await Promise.all([
+        first?.path === path ? first.initial : loadData(path),
+        loadPage(page),
+      ]);
       if (request !== generation.current) return;
+      if (result.error) throw result.error;
+      const { owner: user, data } = result.value || result;
       setOwner(user);
-      let data;
-      if (page === "read") data = await api("seal", { token: id });
-      else if (legalPage(page)) {
-        /* Accessible whether signed in or visiting */
-      } else if (authPage(page)) {
+      if (authPage(page)) {
         if (user) return go("create");
-      } else if (page) {
+      } else if (page && page !== "read" && !legalPage(page)) {
         if (!user) return go(page === "create" ? "login" : "login/" + path);
         if (page === "create") {
           /* Ready to write immediately before persisting a draft */
         } else if (page === "occasion") {
           return go(id ? "write/" + id : "create");
-        } else if (page === "letters") data = await api("list");
-        else if (
-          ["write", "style", "extras", "opening", "preview"].includes(page)
-        ) {
-          data = await api("get", { id });
-          if (request !== generation.current) return;
+        } else if (editorPages.includes(page)) {
           if (data.status !== "draft" && page !== "preview")
             return go("preview/" + id);
           if (
@@ -178,13 +186,19 @@ function App() {
             Boolean(unfinished(data))
           )
             return go("write/" + id);
-        } else return go("");
+        } else if (page !== "letters") return go("");
       }
-      if (request === generation.current)
-        setView({ path, data, loading: false });
+      setView({ path, data, components, loading: false });
     } catch (error) {
-      if (request === generation.current)
-        setView({ path, error, loading: false });
+      if (request !== generation.current) return;
+      if (
+        error.status === 401 &&
+        (page === "letters" || editorPages.includes(page))
+      ) {
+        setOwner(null);
+        return go("login/" + path);
+      }
+      setView({ path, error, loading: false });
     }
   }
 
@@ -272,11 +286,11 @@ function App() {
         />
       );
     if (loading) return <Loading />;
-    if (legalPage(page)) return <LegalPage doc={page} />;
+    if (legalPage(page)) return <view.components.LegalPage doc={page} />;
     if (authPage(page)) {
       const target = path.slice(page.length + 1) || "create";
       return (
-        <Auth
+        <view.components.Auth
           register={page === "register"}
           target={target}
           complete={async (account) => {
@@ -292,14 +306,29 @@ function App() {
     }
     if (page === "create")
       return (
-        <CreateLetter
-          onStart={(draft, step) => saveNewLetter(draft, owner, step)}
+        <view.components.CreateLetter
+          onStart={(draft, step) =>
+            createLetter(
+              draft.kind,
+              owner,
+              draft.occasion,
+              step,
+              draftContent(draft),
+            )
+          }
         />
       );
-    if (page === "read") return <Receiver token={id} design={data} />;
+    if (page === "read")
+      return <view.components.Receiver token={id} design={data} />;
     if (page === "letters")
-      return <Collection initial={data} owner={owner} start={start} />;
-    return <Compose initial={data} page={page} />;
+      return (
+        <view.components.Collection
+          initial={data}
+          owner={owner}
+          start={start}
+        />
+      );
+    return <view.components.Compose initial={data} page={page} />;
   }
   return (
     <>
@@ -325,8 +354,10 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")).render(
-  <ToastProvider>
-    <App />
-  </ToastProvider>,
-);
+export function mount(bootstrap) {
+  createRoot(document.getElementById("root")).render(
+    <ToastProvider>
+      <App bootstrap={bootstrap} />
+    </ToastProvider>,
+  );
+}

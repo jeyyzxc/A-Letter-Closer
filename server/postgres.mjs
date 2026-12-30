@@ -117,8 +117,7 @@ export function postgres(pool, storage, stage = "development") {
     const client = await pool.connect();
     let destroy = false;
     try {
-      await client.query("BEGIN");
-      await client.query("SET LOCAL search_path=pg_catalog,alc");
+      await client.query("BEGIN; SET LOCAL search_path=pg_catalog,alc");
       const db = operations(client);
       const ready = await db.get(
         `SELECT current_user AS role, alc.storage_ready() AS private, (SELECT stage FROM alc.environment) AS stage,

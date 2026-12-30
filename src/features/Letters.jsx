@@ -17,6 +17,7 @@ import { Reveal } from "./Opening";
 import {
   Alert,
   Confirm,
+  Unavailable,
   WriteMyselfIcon,
   WriteSomeoneIcon,
   useAction,
@@ -329,31 +330,4 @@ export function Receiver({ token, design }) {
   const [error, setError] = useState(null);
   if (error) return <Unavailable shared error={error} />;
   return <Reveal token={token} design={design} onError={setError} />;
-}
-
-export function Unavailable({ error, shared, retry }) {
-  return (
-    <section className="empty">
-      <Mail className="feature-icon" />
-      <h1>
-        {error.status === 404
-          ? shared
-            ? "This link is unavailable"
-            : "Letter unavailable"
-          : "Something went wrong"}
-      </h1>
-      <p role="alert">{error.message}</p>
-      <div className="row">
-        {error.status !== 404 && retry && (
-          <button onClick={retry}>Try again</button>
-        )}
-        <a
-          className="button primary"
-          href={shared || error.status !== 404 ? "#" : "#letters"}
-        >
-          {shared || error.status !== 404 ? "Return home" : "My Letters"}
-        </a>
-      </div>
-    </section>
-  );
 }

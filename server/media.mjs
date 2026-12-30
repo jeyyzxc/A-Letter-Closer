@@ -1,4 +1,3 @@
-import sharp from "sharp";
 export const formats = {
   "image/jpeg": "jpeg",
   "image/png": "png",
@@ -137,6 +136,7 @@ export async function sanitize(bytes, format) {
       bytes.toString("latin1", 8, 12) === "WEBP",
   };
   ensure(check[format]);
+  const { default: sharp } = await import("sharp");
   const image = sharp(bytes, { limitInputPixels: 24000000, failOn: "warning" });
   const info = await image.metadata();
   ensure(info.format === format && (!info.pages || info.pages === 1));
