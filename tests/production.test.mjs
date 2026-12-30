@@ -243,6 +243,14 @@ await cluster(async (admin, runtime, dir, config) => {
     await writer
       .locator("textarea")
       .fill("A fictional note to test a second build.");
+    const postscript = "A private postscript for Mira.";
+    await writer.locator(".letter-ps-inline-trigger").click();
+    await writer.getByLabel("Hidden postscript").fill(postscript);
+    await click(writer, "4-digit PIN");
+    for (const [i, digit] of [..."2468"].entries())
+      await writer.getByLabel("Set PIN digit " + (i + 1)).fill(digit);
+    await click(writer, "Done editing hidden P.S.");
+    await writer.getByText("Saved", { exact: true }).waitFor();
     await click(writer, "Continue");
     await click(writer, "Birthday");
     await click(writer, "Paper");
@@ -265,7 +273,19 @@ await cluster(async (admin, runtime, dir, config) => {
     await button(writer, "Play song").waitFor();
     assert.equal(edge.direct, 2);
     const letter = writer.url().split("/").pop();
+    const invalidLogin = {
+      email: "ALICE@example.com",
+      password: "Incorrect#Password123",
+    };
+    for (let attempt = 0; attempt < 5; attempt++)
+      await post(other, "login", invalidLogin, 401);
     await deploy(resolve("dist"));
+    const locked = await other.request.post(url + "api/login", {
+      headers: { "X-Letter": "1" },
+      data: { ...invalidLogin, email: "alice@example.com" },
+    });
+    assert.equal(locked.status(), 429);
+    assert(Number(locked.headers()["retry-after"]) > 0);
     await writer.reload();
     await button(writer, "Play song").waitFor();
     const draft = await post(writer, "get", { id: letter });
@@ -325,6 +345,17 @@ await cluster(async (admin, runtime, dir, config) => {
     await reader.locator("article.Lilac").waitFor();
     await reader.locator(".polaroid img").waitFor();
     await button(reader, "Play song").waitFor();
+    const received = await post(reader, "read", { token: shared.token });
+    assert.equal(received.psLocked, true);
+    assert.equal(received.ps, "");
+    assert.equal(received.psPin, undefined);
+    const unlock = { token: shared.token, pin: "2468" };
+    await post(reader, "unlock-ps", { ...unlock, pin: "0000" }, 403);
+    for (const [i, digit] of [...unlock.pin].entries())
+      await reader.getByLabel("PIN digit " + (i + 1)).fill(digit);
+    await reader.getByText(postscript, { exact: false }).waitFor();
+    await click(reader, "Lock");
+    await reader.getByLabel("PIN digit 1").waitFor();
     assert(
       await reader.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -382,6 +413,7 @@ await cluster(async (admin, runtime, dir, config) => {
     assert(!encrypted.includes("A fictional note"));
     await post(writer, "revoke", shared);
     await post(reader, "read", { token: shared.token }, 404);
+    await post(reader, "unlock-ps", unlock, 404);
     for (const asset of draft.assets)
       await post(reader, "media", { key: asset.key, token: shared.token }, 404);
     const back = await post(writer, "get", { id: letter });

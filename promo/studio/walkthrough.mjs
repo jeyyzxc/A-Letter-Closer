@@ -1,0 +1,92 @@
+// Capture only a local, in-memory session containing the fictional letter.
+import {withTestSite,click,account} from '../../tests/helpers/browser.mjs'
+import sharp from 'sharp'
+import fs from 'node:fs'
+const dir='promo/studio/cache/'
+const letter='Remember the bus we missed?\nWe stayed for the sunset instead.\nLet’s miss it again.\n\nHappy birthday!'
+await withTestSite(async(b,base)=>{
+ const p=await b.newPage({viewport:{width:1360,height:1050},deviceScaleFactor:2,reducedMotion:'reduce'})
+ p.setDefaultTimeout(5000)
+ const shot=async (name,selector)=>{
+   if(process.argv.includes('--missing') && fs.existsSync(dir+name+'.png'))return
+   await p.evaluate(async()=>{document.activeElement?.blur();window.scrollTo(0,0);await document.fonts.ready})
+   await p.mouse.move(1300,3)
+   await p.waitForTimeout(610)
+   const src=selector?p.locator(selector):p
+   const buf=await src.screenshot({animations:'disabled',caret:'hide',path:dir+name+'.png'})
+   await sharp(buf).resize(850).toFile(dir+name+'-sm.png')
+ }
+ await p.goto(base)
+ await p.locator('h1').waitFor()
+ await click(p,'Write to someone')
+ await account(p,'luna.motion@example.com')
+ await p.getByPlaceholder('Recipient name').fill('Mira')
+ await p.getByPlaceholder('Your name').fill('Luna')
+ await p.locator('[name=signature]').fill('Love,')
+ await p.locator('[name=inlineSign]').fill('Luna')
+ await p.locator('[name=message]').fill(letter)
+ await p.waitForTimeout(3200)
+ await p.getByText('Saved',{exact:true}).first().waitFor()
+ await shot('writeUI')
+ const detail=await p.locator('[name=message]').evaluate(el=>{
+  const style=getComputedStyle(el)
+  return [el.getBoundingClientRect().toJSON(),style.fontFamily,style.fontSize,style.lineHeight,style.padding,style.color]
+ })
+ console.log(detail)
+ await click(p,'Continue')
+ await p.getByText('Personalize your letter',{exact:true}).waitFor()
+ await shot('styleUI')
+ await click(p,'Birthday')
+ await shot('birthdayUI')
+ await click(p,'Paper')
+ await shot('paperUI')
+ await p.getByRole('button',{name:'Rose',exact:true}).first().click()
+ await shot('roseUI')
+ await click(p,'Typography')
+ await shot('fontUI')
+ await click(p,'Script')
+ await shot('scriptUI')
+ await p.locator('.tabs').getByRole('button',{name:'Envelope'}).click()
+ await shot('waxUI')
+ for(const choice of ['Bordeaux','Heart']){
+  const button=p.locator('.catalog').getByRole('button',{name:choice,exact:true}).first()
+  if(await button.count())await button.click()
+ }
+ await click(p,'Gifts & media')
+ await p.getByText('Virtual gifts',{exact:true}).first().waitFor()
+ await shot('giftUI')
+ await p.locator('[aria-label="Add a photo"]').setInputFiles('promo/studio/sunset.png')
+ await p.waitForTimeout(1500)
+ await shot('photoUI')
+ await click(p,'Cake')
+ await shot('cakeSelectUI')
+ await p.getByPlaceholder('A little note…').fill('Make a wish!')
+ await shot('pickUI')
+ await click(p,'Add gift')
+ await shot('cakeUI')
+ await click(p,'Opening style')
+ await shot('openUI')
+ await click(p,'Classic Wax Seal')
+ await shot('classicUI')
+ await click(p,'Preview')
+ await p.locator('.delivery').waitFor()
+ await shot('previewUI')
+ await click(p,'Create shareable link')
+ await shot('confirmUI')
+ await click(p,'Create link')
+ await p.getByLabel('Share link').waitFor()
+ await p.locator('.brand').first().click()
+ await click(p,'Write to myself')
+ await p.locator('[name=message]').fill('Remember how far you’ve come.\nI hope you still take the long way home.')
+ await click(p,'Continue')
+ await click(p,'Paper')
+ await click(p,'Sage')
+ await click(p,'Go to Preview')
+ await p.locator('.delivery').waitFor()
+ await shot('selfUI')
+ await p.locator('.delivery input[type=checkbox]').first().check()
+ await p.locator('#open-date').fill('2028-01-01T09:00')
+ await shot('laterUI')
+})
+
+

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><title>What are we celebrating?</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Display;src:url(display.woff2)}
+@font-face{font-family:Body;src:url(sans.woff2)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:#63293c;background:radial-gradient(ellipse at top right,#f2ccc1,transparent 58%),#fcf5ec;font:16px/1.5 Body,Arial,sans-serif}
+main{width:min(94vw,1330px,133vh);margin:auto;padding:2vh 0 3vh}
+header,footer,nav,header span,.sound{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+header{margin-bottom:2vh}header span{font:clamp(27px,3.8vw,47px) Display,Georgia;letter-spacing:-.04em;gap:.36em}
+header img{width:1.32em}a{color:inherit}
+button,.pill{font:inherit;color:inherit;padding:10px 20px;border-radius:40px;cursor:pointer;background:#fff6eb;border:1px solid #72314938;text-decoration:none}
+button:hover,.pill:hover{filter:brightness(.94)}button:focus-visible,a:focus-visible{outline:3px solid #b65966;outline-offset:4px}
+.solid{background:#672d3e;color:#fff9f2;border:none}
+.stage{border-radius:16px;overflow:hidden;background:#391320;box-shadow:0 12px 34px #4c271c24;position:relative}
+video{display:block;width:100%;aspect-ratio:16/9}
+.cta{position:absolute;left:36%;top:72%;width:28%;height:11%;border-radius:80px}
+.playSeal{position:absolute;inset:0;width:100%;border:0;padding:0;background:none;border-radius:16px;cursor:pointer;color:#fff9ee}
+.playSeal:hover{filter:none}
+.playSeal:focus-visible{outline-offset:-5px;outline:3px solid #672d3e}
+.playSeal::before,.playSeal::after{content:"";position:absolute;left:50%;top:53.73%;width:13.4%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);border:1px solid #ffdf9d;pointer-events:none}
+.playSeal::after{animation:pulse 1.85s cubic-bezier(.31,.05,.36,.98) infinite}
+.playSeal:hover::before{border:2px solid #fff3cd;box-shadow:0 0 24px #ffdc92a1}
+.playSeal span{position:absolute;left:50%;top:73.6%;transform:translateX(-50%);display:flex;gap:.6em;align-items:center;white-space:nowrap;font-size:clamp(12px,1.6vw,22px);letter-spacing:.01em;text-shadow:0 1px 5px #49102188}
+.playSeal svg{width:.78em;height:.78em;fill:currentColor}
+@keyframes pulse{from{opacity:.9;transform:translate(-50%,-50%) scale(.93)}to{opacity:0;transform:translate(-50%,-50%) scale(1.52)}}
+header,footer a{transition:opacity .35s ease,transform .35s ease}
+body.teaser header,body.teaser footer a{opacity:0;visibility:hidden;transform:translateY(5px)}
+@media(prefers-reduced-motion:reduce){.playSeal::after{animation:none}header,footer a{transition:none}}
+nav{margin-top:2.6vh;flex-wrap:wrap;gap:8px}
+nav button{flex:auto;font-size:14px;padding:8px 12px;border-radius:9px;background:transparent}
+nav button[aria-current=true]{border-color:#7e3a4b;background:#fff9f3}
+footer{margin-top:2vh;padding-top:2vh;border-top:1px solid #62343030;font-size:15px;flex-wrap:wrap}
+.sound{gap:10px}.sound svg{width:21px;height:21px}footer a{text-underline-offset:4px}
+[hidden]{display:none!important}
+@media(max-width:630px){main{padding-top:20px}header{margin-bottom:20px}.pill{font-size:13px;padding:8px 12px}header span{font-size:24px}.stage{border-radius:9px}nav button{font-size:13px;padding:8px}footer{font-size:14px}}
+</style></head>
+<body class="teaser"><main>
+<header><span><img src="logo.svg" alt="">A Letter Closer</span>
+<a class="pill solid" href="http://127.0.0.1:4175/" target="_blank" rel="noopener">Write a letter ↗</a></header>
+<div class="stage">
+<video id="film" playsinline preload="auto" controls poster="Cover.jpg?v=5.1" src="A Letter Closer.mp4?v=5" aria-label="What are we celebrating?"></video>
+<button class="playSeal" type="button" aria-label="Tap the seal to play" hidden>
+<span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 2 Q3 0 5 1 L18 9 Q20 10 18 11 L5 19 Q3 20 3 18Z"/></svg>Tap the seal to play</span>
+</button>
+<a class="cta" href="http://127.0.0.1:4175/" target="_blank" rel="noopener" aria-label="Write to someone" hidden></a>
+</div>
+<nav aria-label="Scenes"></nav>
+<footer>
+<div class="sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M9 17V5l12-3v13M9 9l12-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/></svg>
+<span>“Closer” by GEHLEE &nbsp;·&nbsp; 1:03</span></div>
+<a href="A Letter Closer.mp4" download="What are we celebrating.mp4">Download MP4 with music ↓</a>
+</footer>
+</main>
+<script>
+const film=document.querySelector('video');
+const playSeal=document.querySelector('.playSeal');
+const favicon=document.querySelector('link[rel="icon"]');
+film.controls=false;
+playSeal.hidden=false;
+function start(){
+ film.play().catch(()=>{film.controls=true;playSeal.hidden=true});
+}
+playSeal.onclick=start;
+film.addEventListener('play',()=>{
+ const moveFocus=document.activeElement===playSeal;
+ playSeal.hidden=true;
+ film.controls=true;
+ if(moveFocus)film.focus({preventScroll:true});
+});
+const chapters=[[0,'Chat'],[3.85,'Reveal'],[9.74,'Letter'],[15.24,'Stationery'],[18.9,'Seal'],[21.94,'Photo'],[26.84,'Gifts'],[31.1,'Share'],[37.84,'Read'],[48.24,'Postcards'],[51.9,'Future self']];
+for(const [t,label] of chapters){
+ const b=document.createElement('button');b.textContent=label;
+ b.onclick=()=>{film.currentTime=t;update();start()};
+ document.querySelector('nav').append(b);
+}
+function update(){
+ const t=film.currentTime;
+ const teaser=t<6.58;
+ if(document.body.classList.contains('teaser')!==teaser){
+  document.body.classList.toggle('teaser',teaser);
+  document.title=teaser?'What are we celebrating?':'A Letter Closer | Film';
+  favicon.href=teaser?'data:,':'logo.svg';
+ }
+ document.querySelector('.cta').hidden=t<59.9;
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-current',String(t>=chapters[i][0]&&t<(chapters[i+1]?.[0]??64))));
+}
+film.ontimeupdate=update;film.onseeking=update;update();
+</script></body></html>

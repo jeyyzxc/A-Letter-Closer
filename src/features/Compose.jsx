@@ -60,8 +60,8 @@ import {
 const routes = ["write", "style", "extras", "opening", "preview"];
 const stages = [
   { name: "Letter", route: "write", icon: PenLine },
-  { name: "Stationery", route: "style", icon: Stamp },
-  { name: "Gifts & media", route: "extras", icon: Gift },
+  { name: "Stationery", shortName: "Style", route: "style", icon: Stamp },
+  { name: "Gifts & media", shortName: "Gifts", route: "extras", icon: Gift },
   { name: "Opening", route: "opening", icon: MailOpen },
   { name: "Preview", route: "preview", icon: Eye },
 ];
@@ -205,7 +205,14 @@ function Progress({
                       />
                     )}
                   </span>
-                  <span className="stepper-label">{stage.name}</span>
+                  <span className="stepper-label">
+                    {stage.shortName && (
+                      <span className="stepper-short">{stage.shortName}</span>
+                    )}
+                    <span className={stage.shortName ? "stepper-full" : undefined}>
+                      {stage.name}
+                    </span>
+                  </span>
                 </button>
                 {i < stages.length - 1 && (
                   <span className="stepper-rail" aria-hidden="true">
@@ -1846,7 +1853,7 @@ function Editor({ d, change, submit, headerExtra = null }) {
                     </>
                   ) : (
                     <span className="letter-ps-empty">
-                      Add a private postscript…
+                      Add a hidden postscript…
                     </span>
                   )}
                 </button>
@@ -2168,7 +2175,7 @@ function Editor({ d, change, submit, headerExtra = null }) {
                     name="signText"
                     dir="auto"
                     maxLength={limits.signText}
-                    placeholder="e.g., Juan, Juan Dela Cruz, or J.D.C."
+                    placeholder="e.g., Juan or J.D.C."
                     value={d.signText || ""}
                     autoComplete="off"
                     onFocus={() => {
@@ -2540,8 +2547,9 @@ function Preview({ initial }) {
           accept={finish}
         >
           Anyone with this link can read your letter and access its gifts and
-          media without signing in. You can revoke access in My Letters. Nothing
-          will be sent automatically.
+          media without signing in.{" "}
+          {letter.psMode === "pin" && letter.ps?.trim() && "Only the P.S. requires a PIN. "}
+          You can revoke access in My Letters. Nothing will be sent automatically.
         </Confirm>
       )}
     </>
@@ -2613,7 +2621,9 @@ export function Compose({ page, initial }) {
           ? "writing"
           : page === "style"
             ? "is-stationery"
-            : "")
+            : page === "extras"
+              ? "is-extras"
+              : "")
       }
     >
       <fieldset disabled={leaving || transferBusy}>

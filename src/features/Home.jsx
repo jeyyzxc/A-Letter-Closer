@@ -320,7 +320,7 @@ const guide = [
     num: "03",
     stepKey: "send",
     title: "Send a link or seal it for later",
-    body: "Share a private link that opens with no account needed, and revoke it anytime. Letters to yourself stay private, or unlock on a future date you pick.",
+    body: "Anyone with the link can open your letter. You can revoke access anytime. Letters to yourself stay private, and you can set a future opening date.",
     ArtVisual: SendSpotArt,
   },
 ];
@@ -378,8 +378,11 @@ export function Home({ start, busy, error, onDismissError }) {
             </h1>
             <p className="hero-lead">
               Some words belong to the people who mean the most to you, and some
-              belong to yourself. Give both a place to live, on the milestones
-              you celebrate and the ordinary days in between.
+              belong to yourself. Give both a place to live
+              <span className="hero-detail">
+                , on the milestones you celebrate and the ordinary days in between
+              </span>
+              .
             </p>
             <div className="row hero-actions">
               <button

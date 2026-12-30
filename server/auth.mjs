@@ -17,7 +17,7 @@ const DUMMY_SALT = SCRYPT_V2_PREFIX + "0".repeat(64);
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 const LOCKOUT_TIERS_MS = [60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000];
 
-// Per-account exponential brute-force guard (in-memory sliding window for local/node process)
+// Loopback SQLite uses a process-local counter. Hosted instances share alc.throttle.
 const failedLogins = new Map();
 
 export const age = 7 * 24 * 60 * 60 * 1000;
@@ -29,20 +29,27 @@ async function deriveKey(password, salt) {
   return derive(password, salt, 64);
 }
 
-function pruneLockouts(now) {
-  if (failedLogins.size < 256) return;
-  for (const [k, v] of failedLogins) {
-    if (v.lockedUntil <= now && now - v.lastFail > LOCKOUT_WINDOW_MS) {
-      failedLogins.delete(k);
-    }
-  }
-}
+const loginKey = (owner) => digest("login-failures:" + owner);
 
-function checkAccountLockout(owner, now) {
-  const entry = failedLogins.get(owner);
-  if (!entry) return;
-  if (entry.lockedUntil > now) {
-    const retryAfter = Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000));
+async function checkAccountLockout(db, owner, now) {
+  const entry = db.cloud
+    ? await db.get(
+        'SELECT hits, until_ms AS expires FROM throttle WHERE key=? AND until_ms>?',
+        loginKey(owner),
+        now,
+      )
+    : failedLogins.get(owner);
+  if (!entry || Number(entry.expires) <= now) return 0;
+  const { hits } = entry;
+  if (hits % AUTH_POLICY.maxFailedAttempts !== 0) return hits;
+  const tier = Math.min(
+    hits / AUTH_POLICY.maxFailedAttempts - 1,
+    LOCKOUT_TIERS_MS.length - 1,
+  );
+  const lastFailure = Number(entry.expires) - LOCKOUT_WINDOW_MS;
+  const lockedUntil = lastFailure + LOCKOUT_TIERS_MS[tier];
+  if (lockedUntil > now) {
+    const retryAfter = Math.ceil((lockedUntil - now) / 1000);
     const err = problem(
       429,
       `Too many failed sign-in attempts. Wait ${retryAfter}s before trying again.`,
@@ -50,28 +57,33 @@ function checkAccountLockout(owner, now) {
     err.retryAfter = retryAfter;
     throw err;
   }
-  if (now - entry.lastFail > LOCKOUT_WINDOW_MS) {
-    failedLogins.delete(owner);
-  }
+  return hits;
 }
 
-function recordFailedLogin(owner, now) {
-  pruneLockouts(now);
-  const existing = failedLogins.get(owner);
-  const fresh =
-    !existing || now - existing.lastFail > LOCKOUT_WINDOW_MS
-      ? { count: 0, tier: 0, lockedUntil: 0, lastFail: now }
-      : existing;
-  fresh.count += 1;
-  fresh.lastFail = now;
-  if (fresh.count >= AUTH_POLICY.maxFailedAttempts) {
-    const cooldown =
-      LOCKOUT_TIERS_MS[Math.min(fresh.tier, LOCKOUT_TIERS_MS.length - 1)];
-    fresh.lockedUntil = now + cooldown;
-    fresh.tier += 1;
-    fresh.count = 0;
+async function recordFailedLogin(db, owner, hits) {
+  const now = Date.now();
+  const expires = now + LOCKOUT_WINDOW_MS;
+  if (db.cloud) {
+    await db.run(
+      `INSERT INTO throttle(key,hits,until_ms) VALUES(?,?,?)
+       ON CONFLICT(key) DO UPDATE SET hits=excluded.hits, until_ms=excluded.until_ms`,
+      loginKey(owner),
+      hits,
+      expires,
+    );
+    return;
   }
-  failedLogins.set(owner, fresh);
+  if (failedLogins.size >= 256) {
+    for (const [key, entry] of failedLogins) {
+      if (entry.expires <= now) failedLogins.delete(key);
+    }
+  }
+  failedLogins.set(owner, { hits, expires });
+}
+
+async function clearFailedLogins(db, owner) {
+  if (db.cloud) await db.run("DELETE FROM throttle WHERE key=?", loginKey(owner));
+  else failedLogins.delete(owner);
 }
 
 export function loginName(body, { register = false } = {}) {
@@ -136,10 +148,10 @@ export function loginName(body, { register = false } = {}) {
 
 export async function signIn(db, ctx, password, register, options = {}) {
   const owner = ctx.login;
-  const now = Date.now();
-  if (!register) checkAccountLockout(owner, now);
+  // Serialize attempts for the same account across serverless instances.
   if (db.cloud) await db.lock(owner);
-
+  const now = Date.now();
+  const failures = register ? 0 : await checkAccountLockout(db, owner, now);
   const user = await db.get("SELECT * FROM users WHERE name=?", owner);
 
   if (register) {
@@ -178,13 +190,12 @@ export async function signIn(db, ctx, password, register, options = {}) {
       timingSafeEqual(hash, user.password);
 
     if (!valid) {
-      recordFailedLogin(owner, now);
-      throw problem(401, "Incorrect email or password.");
+      await recordFailedLogin(db, owner, failures + 1);
+      // The caller sends the 401 after committing the failed attempt.
+      return null;
     }
 
-    failedLogins.delete(owner);
-
-    // Transparently upgrade legacy N=16384 hashes to enterprise N=32768 work factor
+    // Upgrade legacy hashes to the current scrypt parameters.
     if (!user.salt.startsWith(SCRYPT_V2_PREFIX)) {
       const upgradedSalt = SCRYPT_V2_PREFIX + token();
       const upgradedHash = await deriveKey(password, upgradedSalt);
@@ -197,6 +208,7 @@ export async function signIn(db, ctx, password, register, options = {}) {
     }
   }
 
+  await clearFailedLogins(db, owner);
   const key = token();
   await db.run("DELETE FROM sessions WHERE hash=?", ctx.session);
   if (!db.cloud) {
@@ -244,7 +256,7 @@ export async function closeAccount(store, db, body) {
   }
   if (!(await db.run("DELETE FROM users WHERE name=?", db.owner)).changes)
     throw problem(409, "Account changed.");
-  failedLogins.delete(db.owner);
+  await clearFailedLogins(db, db.owner);
   return {};
 }
 

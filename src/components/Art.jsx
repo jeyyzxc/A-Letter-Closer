@@ -1288,6 +1288,119 @@ export function Envelope({ d }) {
   );
 }
 
+function envelopeHexLuminance(hex) {
+  const clean = (hex || "#efd7b6").replace("#", "");
+  if (clean.length !== 6) return 0.7;
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const v = parseInt(clean.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * Addressed front face of the sealed envelope (revealed when rotating 180° in 3D).
+ */
+export function EnvelopeAddressFace({ d }) {
+  const paper = wraps[d.envelope] || wraps.Ivory;
+  const isDark = envelopeHexLuminance(paper) < 0.18;
+  const recipient =
+    d.kind === "self"
+      ? "For Myself"
+      : (d.to || "").trim()
+        ? `For ${(d.to || "").trim()}`
+        : "A personal letter";
+  const sender = (d.sender || "").trim();
+  const hasStamp = Boolean(d.stamp && d.stamp !== "None");
+  const hasMark = Boolean(d.signMark && d.signMark !== "None");
+  const fontClass = (d.font || "Serif").replace(/\s+/g, "-");
+
+  return (
+    <div
+      className={`env-address-sheet ${isDark ? "is-dark" : "is-light"}`}
+      style={{ "--env-paper": paper }}
+      aria-hidden="true"
+    >
+      <span className="env-address-grain" />
+      <span className="env-address-frame" />
+
+      <div className="env-address-top">
+        <div className="env-address-return">
+          {sender ? (
+            <>
+              <span className="env-address-micro">From</span>
+              <span className="env-address-sender">{sender}</span>
+            </>
+          ) : (
+            <span className="env-address-micro is-quiet">A Letter Closer</span>
+          )}
+        </div>
+
+        {hasStamp && (
+          <div className="env-address-postage">
+            <svg
+              className="env-postmark-waves"
+              viewBox="0 0 64 38"
+              fill="none"
+            >
+              <circle
+                cx="19"
+                cy="19"
+                r="13.5"
+                stroke="currentColor"
+                strokeWidth="1"
+                strokeDasharray="2 1.8"
+                opacity="0.58"
+              />
+              <circle
+                cx="19"
+                cy="19"
+                r="9.5"
+                stroke="currentColor"
+                strokeWidth="0.8"
+                opacity="0.45"
+              />
+              <path
+                d="M31 11.5 C37 9.2 43 13.8 49 11.5 C54 9.8 58 11.2 62 12.2"
+                stroke="currentColor"
+                strokeWidth="1.05"
+                strokeLinecap="round"
+                opacity="0.5"
+              />
+              <path
+                d="M31 19 C37 16.7 43 21.3 49 19 C54 17.3 58 18.7 62 19.7"
+                stroke="currentColor"
+                strokeWidth="1.05"
+                strokeLinecap="round"
+                opacity="0.5"
+              />
+              <path
+                d="M31 26.5 C37 24.2 43 28.8 49 26.5 C54 24.8 58 26.2 62 27.2"
+                stroke="currentColor"
+                strokeWidth="1.05"
+                strokeLinecap="round"
+                opacity="0.5"
+              />
+            </svg>
+            <PostageStampArt type={d.stamp} className="env-address-stamp" />
+          </div>
+        )}
+      </div>
+
+      <div className="env-address-center">
+        <span className={`env-address-to ${fontClass}`}>{recipient}</span>
+        <span className="env-address-rule" />
+        <span className="env-address-rule is-short" />
+      </div>
+
+      <div className="env-address-foot">
+        {hasMark && <SignMark type={d.signMark} className="env-address-mark" />}
+        <span className="env-address-postscript">Sealed by hand</span>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Cohesive chibi-inspired personal emblems with soft realistic shading, highlights & warm contours.
  */

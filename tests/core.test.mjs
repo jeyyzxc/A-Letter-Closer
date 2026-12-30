@@ -109,6 +109,11 @@ const tests = async (browser, base) => {
   const msg =
     "dear-friend <i>Hello</i> & <script>never()</script>\nA new line.";
 
+  await request(reader, "session", {}, 403, { "Sec-Fetch-Site": "cross-site" });
+  await request(reader, "session", {}, 403, { "Sec-Fetch-Site": "same-site" });
+  await request(reader, "session", {}, 403, { Origin: "https://example.org" });
+  await request(reader, "session", {}, 200, { "Sec-Fetch-Site": "same-origin" });
+
   await desktop.goto(base);
   await desktop.locator("h1").waitFor();
   await desktop.evaluate(() => document.fonts.ready);
@@ -198,7 +203,7 @@ const tests = async (browser, base) => {
   assert.equal(await desktop.locator("#letter-inline-sign").inputValue(), "");
   assert.equal(
     await desktop.locator("#letter-sign-text").getAttribute("placeholder"),
-    "e.g., Juan, Juan Dela Cruz, or J.D.C.",
+    "e.g., Juan or J.D.C.",
   );
   assert.equal(
     await desktop.locator("#letter-inline-sign").getAttribute("placeholder"),
@@ -396,10 +401,12 @@ const tests = async (browser, base) => {
     seal: "Bordeaux",
     sealDesign: "Heart",
   });
-  assert.equal(
-    (await request(reader, "read", { token: key })).owner,
-    undefined,
-  );
+  const received = await request(reader, "read", { token: key });
+  assert.equal(received.owner, undefined);
+  assert.equal(received.psLocked, true);
+  assert.equal(received.ps, "");
+  assert.equal(received.psPin, undefined);
+  await request(reader, "unlock-ps", { token: key, pin: "0000" }, 403);
   await request(reader, "get", { id }, 401);
   await request(reader, "list", {}, 401);
   await request(desktop, "list", {}, 403, { Origin: "https://other.invalid" });
@@ -414,6 +421,12 @@ const tests = async (browser, base) => {
   await article.waitFor();
   assert.equal(await article.locator("p").textContent(), msg);
   assert.equal(await article.locator("script,i").count(), 0);
+  assert.equal(await article.getByText(/Check the pocket/).count(), 0);
+  for (const [i, digit] of [..."2468"].entries())
+    await article.getByLabel("PIN digit " + (i + 1)).fill(digit);
+  await article.getByText("P.S. Check the pocket of your blue coat.").waitFor();
+  await click(reader, "Lock");
+  assert.equal(await article.getByText(/Check the pocket/).count(), 0);
   assert.equal(
     await article.evaluate((el) => getComputedStyle(el).animationName),
     "none",
@@ -439,6 +452,7 @@ const tests = async (browser, base) => {
   await reader.reload();
   await reader.getByText(/invalid, revoked/).waitFor();
   await request(reader, "read", { token: key }, 404);
+  await request(reader, "unlock-ps", { token: key, pin: "2468" }, 404);
   await reader.goto(base + "#read/not-a-link");
   await reader.getByText(/invalid, revoked/).waitFor();
   await click(desktop, "Edit draft");

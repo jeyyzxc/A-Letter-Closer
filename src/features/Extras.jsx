@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
+  Check,
   Music2,
   Images,
   Play,
@@ -219,79 +220,126 @@ function Uploads({ d, transfer, busy }) {
     }
   }
   return (
-    <section className="uploads sheet">
-      <h2>Photos & music</h2>
-      <p>{used.toFixed(1)} of 20 MB used · 80 MB per account</p>
-      <h3>
-        <Images />
-        Photos ({photos}/4)
-      </h3>
-      <p>JPEG, PNG or WebP, up to 6 MB and 24 megapixels each.</p>
-      {photos < 4 && (
-        <label className="attach">
-          <Plus />
-          Add a photo
-          <input
-            aria-label="Add a photo"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => {
-              send(e.target.files[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
-      )}
-      <h3>
-        <Music2 />A song
-      </h3>
-      <p>One MP3 or PCM WAV up to 16 MB. Playback starts only on request.</p>
-      {!audio && (
-        <>
-          <label className="permission">
+    <section className="uploads extras-panel">
+      <div className="extras-panel-head">
+        <h2>Photos & music</h2>
+        <span className="extras-cap-badge">{used.toFixed(1)} / 20 MB</span>
+      </div>
+      <p className="extras-panel-desc">
+        {used.toFixed(1)} of 20 MB used · 80 MB per account
+      </p>
+
+      <div className="upload-block">
+        <div className="upload-block-head">
+          <h3>
+            <Images aria-hidden="true" />
+            <span>Photos</span>
+          </h3>
+          <span
+            className={`extras-cap-badge is-subtle${photos >= 4 ? " is-full" : ""}`}
+          >
+            {photos} / 4
+          </span>
+        </div>
+        <p className="upload-block-hint">
+          JPEG, PNG or WebP, up to 6 MB and 24 megapixels each.
+        </p>
+        {photos < 4 && (
+          <label className="attach">
+            <Plus aria-hidden="true" />
+            <span>Add a photo</span>
             <input
-              type="checkbox"
-              checked={rights}
-              onChange={(e) => setRights(e.target.checked)}
-            />
-            I own this audio or have permission to share it.
-          </label>
-          <label className={"attach " + (!rights ? "inactive" : "")}>
-            <Plus />
-            Add a song
-            <input
-              aria-label="Add a song"
+              aria-label="Add a photo"
               type="file"
-              disabled={!rights}
-              accept="audio/mpeg,audio/wav,audio/x-wav,.wav,.mp3"
+              accept="image/jpeg,image/png,image/webp"
               onChange={(e) => {
                 send(e.target.files[0]);
                 e.target.value = "";
               }}
             />
           </label>
-        </>
-      )}
-      {busy && <p role="status">Updating attachments…</p>}
-      <Alert error={error} onDismiss={() => err(null)} />
-      {d.assets.map((item, i) => (
-        <div className="attachment" key={item.key}>
-          <div>
-            <Asset asset={item} id={d.id} index={i} />
-          </div>
-          <button
-            className="text-link"
-            aria-label={
-              item.mime.startsWith("audio/")
-                ? "Remove song"
-                : "Remove photo " + (i + 1)
-            }
-            onClick={() => send(null, item)}
+        )}
+      </div>
+
+      <div className="upload-block">
+        <div className="upload-block-head">
+          <h3>
+            <Music2 aria-hidden="true" />
+            <span>A song</span>
+          </h3>
+          <span
+            className={`extras-cap-badge is-subtle${audio ? " is-full" : ""}`}
           >
-            <Trash2 />
-          </button>
+            {audio ? "1 / 1" : "0 / 1"}
+          </span>
         </div>
-      ))}
+        <p className="upload-block-hint">
+          One MP3 or PCM WAV up to 16 MB. Playback starts only on request.
+        </p>
+        {!audio && (
+          <>
+            <label className="permission">
+              <input
+                type="checkbox"
+                checked={rights}
+                onChange={(e) => setRights(e.target.checked)}
+              />
+              <span>I own this audio or have permission to share it.</span>
+            </label>
+            <label className={"attach" + (!rights ? " inactive" : "")}>
+              <Plus aria-hidden="true" />
+              <span>Add a song</span>
+              <input
+                aria-label="Add a song"
+                type="file"
+                disabled={!rights}
+                accept="audio/mpeg,audio/wav,audio/x-wav,.wav,.mp3"
+                onChange={(e) => {
+                  send(e.target.files[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </>
+        )}
+      </div>
+
+      {busy && (
+        <p className="upload-status" role="status">
+          Updating attachments…
+        </p>
+      )}
+      <Alert error={error} onDismiss={() => err(null)} />
+
+      {d.assets.length > 0 && (
+        <div className="attachment-list">
+          {d.assets.map((item, i) => (
+            <div className="attachment" key={item.key}>
+              <div>
+                <Asset asset={item} id={d.id} index={i} />
+              </div>
+              <button
+                type="button"
+                className="extras-icon-btn is-danger"
+                aria-label={
+                  item.mime.startsWith("audio/")
+                    ? "Remove song"
+                    : "Remove photo " + (i + 1)
+                }
+                title={
+                  item.mime.startsWith("audio/")
+                    ? "Remove song"
+                    : "Remove photo " + (i + 1)
+                }
+                onClick={() => send(null, item)}
+              >
+                <Trash2 aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <p className="fine">
         {d.kind === "self"
           ? "Attachments stay with your private letter."
@@ -321,36 +369,59 @@ export function Extras({ d, change, next, back, transfer, busy }) {
     <>
       <h1>Gifts & media</h1>
       <div className="extras">
-        <section className="gift-picker sheet">
-          <h2>Virtual gifts</h2>
-          <p>Tuck up to three little surprises into your letter.</p>
+        <section className="gift-picker extras-panel">
+          <div className="extras-panel-head">
+            <h2>Virtual gifts</h2>
+            <span
+              className={`extras-cap-badge${d.gifts.length >= 3 ? " is-full" : ""}`}
+            >
+              {d.gifts.length} / 3 included
+            </span>
+          </div>
+          <p className="extras-panel-desc">
+            Tuck up to three little surprises into your letter.
+          </p>
           <div className="gift-choices">
-            {gifts.map((g) => (
-              <button
-                key={g}
-                aria-pressed={g === type}
-                onClick={() => choose(g)}
-              >
-                <Art type={g} tone={tone} />
-                {g}
-              </button>
-            ))}
+            {gifts.map((g) => {
+              const selected = g === type;
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => choose(g)}
+                >
+                  {selected && (
+                    <span className="pick-check" aria-hidden="true">
+                      <Check />
+                    </span>
+                  )}
+                  <Art type={g} tone={tone} />
+                  <span className="pick-label">{g}</span>
+                </button>
+              );
+            })}
           </div>
           <div className="gift-editor">
-            <Gift gift={candidate} />
-            <div>
-              <fieldset className="gift-tones">
+            <div className="gift-preview-stage">
+              <Gift gift={candidate} />
+            </div>
+            <div className="gift-editor-controls">
+              <fieldset>
                 <legend>Accent</legend>
-                {Object.entries(tones).map(([k, v]) => (
-                  <button
-                    key={k}
-                    aria-label={k + " accent"}
-                    aria-pressed={k === tone}
-                    onClick={() => tint(k)}
-                  >
-                    <span style={{ backgroundColor: v }} />
-                  </button>
-                ))}
+                <div className="gift-tones">
+                  {Object.entries(tones).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-label={k + " accent"}
+                      aria-pressed={k === tone}
+                      onClick={() => tint(k)}
+                    >
+                      <span style={{ backgroundColor: v }} />
+                    </button>
+                  ))}
+                </div>
               </fieldset>
               <label className="gift-note-field">
                 <span className="gift-note-head">
@@ -401,61 +472,81 @@ export function Extras({ d, change, next, back, transfer, busy }) {
                   }
                 />
               </label>
-              <button
-                disabled={d.gifts.length === 3 && editing === -1}
-                onClick={() => {
-                  change({
-                    gifts:
-                      editing === -1
-                        ? [...d.gifts, candidate]
-                        : d.gifts.map((g, i) =>
-                            i === editing ? candidate : g,
-                          ),
-                  });
-                  clear();
-                }}
-              >
-                {editing === -1 ? "Add gift" : "Update gift"}
-              </button>
-              {editing >= 0 && (
-                <button className="text-link" onClick={clear}>
-                  Cancel
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="gift-bag" aria-live="polite">
-            <strong>Included gifts ({d.gifts.length}/3)</strong>
-            {d.gifts.map((g, i) => (
-              <div className="gift-row" key={i}>
-                <Art type={g.type} tone={g.tone} />
-                <span>
-                  {g.type}
-                  <small>{g.note}</small>
-                </span>
+              <div className="gift-editor-actions">
                 <button
-                  className="text-link"
+                  type="button"
+                  className="gift-add-btn"
+                  disabled={d.gifts.length === 3 && editing === -1}
                   onClick={() => {
-                    choose(g.type);
-                    setNote(g.note);
-                    tint(g.tone);
-                    setEditing(i);
-                  }}
-                >
-                  Edit
-                </button>
-                <button
-                  className="text-link"
-                  aria-label={"Remove " + g.type}
-                  onClick={() => {
-                    change({ gifts: d.gifts.filter((_, j) => i !== j) });
+                    change({
+                      gifts:
+                        editing === -1
+                          ? [...d.gifts, candidate]
+                          : d.gifts.map((g, i) =>
+                              i === editing ? candidate : g,
+                            ),
+                    });
                     clear();
                   }}
                 >
-                  <Trash2 />
+                  {editing === -1 ? "Add gift" : "Update gift"}
                 </button>
+                {editing >= 0 && (
+                  <button
+                    type="button"
+                    className="tray-action"
+                    onClick={clear}
+                  >
+                    Cancel
+                  </button>
+                )}
               </div>
-            ))}
+            </div>
+          </div>
+          <div className="gift-bag" aria-live="polite">
+            <div className="gift-bag-head">
+              <strong>Included gifts ({d.gifts.length}/3)</strong>
+            </div>
+            {d.gifts.length === 0 ? (
+              <p className="gift-bag-empty">
+                No gifts included yet — choose one above to slip it into your
+                letter.
+              </p>
+            ) : (
+              d.gifts.map((g, i) => (
+                <div className="gift-row" key={i}>
+                  <Art type={g.type} tone={g.tone} />
+                  <span>
+                    {g.type}
+                    {g.note && <small>{g.note}</small>}
+                  </span>
+                  <button
+                    type="button"
+                    className="tray-action gift-edit-btn"
+                    onClick={() => {
+                      choose(g.type);
+                      setNote(g.note);
+                      tint(g.tone);
+                      setEditing(i);
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="extras-icon-btn is-danger"
+                    aria-label={"Remove " + g.type}
+                    title={"Remove " + g.type}
+                    onClick={() => {
+                      change({ gifts: d.gifts.filter((_, j) => i !== j) });
+                      clear();
+                    }}
+                  >
+                    <Trash2 aria-hidden="true" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </section>
         <Uploads d={d} transfer={transfer} busy={busy} />

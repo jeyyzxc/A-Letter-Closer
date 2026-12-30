@@ -148,7 +148,7 @@ export function Reveal({
       </h1>
       {open ? (
         <>
-          <Paper letter={letter} />
+          <Paper letter={letter} shareToken={token} />
           <Keepsakes d={letter} token={token} />
           <button
             onClick={() => {

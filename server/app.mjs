@@ -31,13 +31,16 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         "default-src 'self'; connect-src 'self' https://*.supabase.co https://*.storage.supabase.co; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
+      "Cross-Origin-Opener-Policy": "same-origin",
       "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
       "Cross-Origin-Resource-Policy": "same-origin",
     });
     if (!secure && !localHosts.includes(req.hostname)) throw denied();
     if (req.method === "POST") {
       const origin = (secure ? "https://" : "http://") + req.get("host");
+      const site = req.get("sec-fetch-site");
       if (
+        (site && site !== "same-origin") ||
         (req.get("origin") && req.get("origin") !== origin) ||
         req.get("x-letter") !== "1" ||
         (req.path !== "/api/upload" && !req.is("application/json"))
@@ -103,6 +106,14 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       }),
     );
     app.use(
+      "/api/unlock-ps",
+      rateLimit({
+        limit: 8,
+        windowMs: 60000,
+        message: { error: "Too many PIN attempts. Try again in a minute." },
+      }),
+    );
+    app.use(
       "/api/upload",
       express.raw({ type: () => true, inflate: false, limit: "16mb" }),
     );
@@ -120,7 +131,8 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       return res.json({ authorizeUrl: flow.authorizeUrl });
     }
     const share =
-      ["read", "seal", "media"].includes(action) && validId(body.token)
+      ["read", "seal", "media", "unlock-ps"].includes(action) &&
+      validId(body.token)
         ? body.token
         : "";
     const ctx = {
@@ -129,11 +141,14 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       share,
       write:
         !auth &&
-        !["session", "get", "read", "seal", "list", "media"].includes(action),
+        !["session", "get", "read", "seal", "list", "media", "unlock-ps"].includes(
+          action,
+        ),
     };
     if (
       store.cloud &&
       (auth ||
+        action === "unlock-ps" ||
         action === "delete-account" ||
         action === "prepare" ||
         action === "new" ||
@@ -142,14 +157,19 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       const ip = secure
         ? req.get("x-vercel-forwarded-for")?.split(",")[0] || req.ip
         : req.ip;
-      const bucket =
-        action === "prepare"
-          ? "media"
-          : action === "new" || action === "finish"
-            ? "write"
-            : "auth";
-      const cap = bucket === "write" ? 60 : 30;
-      await throttle(store, ip, bucket, cap);
+      if (action === "unlock-ps") {
+        await throttle(store, ip, "ps-ip", 20);
+        if (share) await throttle(store, share, "ps-link", 8);
+      } else {
+        const bucket =
+          action === "prepare"
+            ? "media"
+            : action === "new" || action === "finish"
+              ? "write"
+              : "auth";
+        const cap = bucket === "write" ? 60 : 30;
+        await throttle(store, ip, bucket, cap);
+      }
     }
     const result = await store.tx(ctx, async (db) => {
       if (auth)
@@ -162,7 +182,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         return {};
       }
       if (action === "media") return download(db, body);
-      if (action === "seal" || action === "read") {
+      if (action === "seal" || action === "read" || action === "unlock-ps") {
         const row =
           share &&
           (await db.get(
@@ -176,9 +196,24 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
           );
         const data = hydrate(row.body);
         const { opening, envelope, seal, sealDesign } = data;
-        return action === "seal"
-          ? { sealed: true, opening, envelope, seal, sealDesign }
-          : { ...data, assets: await db.assets(row.id) };
+        if (action === "seal")
+          return { sealed: true, opening, envelope, seal, sealDesign };
+        const psLocked = data.psMode === "pin" && Boolean(data.ps?.trim());
+        if (action === "unlock-ps") {
+          if (!psLocked || !/^\d{4}$/.test(data.psPin))
+            throw problem(404, "This postscript is unavailable.");
+          if (typeof body.pin !== "string" || body.pin !== data.psPin)
+            throw problem(403, "Incorrect PIN. Try again.");
+          return { ps: data.ps };
+        }
+        // Recipients only receive a PIN-protected note after server verification.
+        const { psPin, ps, ...letter } = data;
+        return {
+          ...letter,
+          psLocked,
+          ps: psLocked ? "" : ps,
+          assets: await db.assets(row.id),
+        };
       }
       if (!db.owner || (body.account && body.account !== db.owner))
         throw problem(401, "Your session changed. Please sign in again.");
@@ -188,6 +223,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       return letters(store, db, req, action);
     });
     if (auth) {
+      if (!result) throw problem(401, "Incorrect email or password.");
       res.cookie(cookie, result.key, { ...opts, maxAge: age });
       return res.json({ owner: result.owner });
     }

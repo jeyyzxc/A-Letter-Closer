@@ -11,6 +11,7 @@
   --text: #654f4d;
   --muted: #755b58;
   --paper: #fffbf5;
+  --phone-gutter: clamp(14px, 4.5vw, 24px);
   --serif: "Cormorant Garamond", Georgia, serif;
   --sans: "DM Sans", Arial, sans-serif;
   --shadow: 0 15px 48px #723c2710, 0 2px 6px #703d4b06;
@@ -22,6 +23,8 @@
 body {
   margin: 0;
   min-height: 100vh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: radial-gradient(
     ellipse 47% 65% at 78% 34%,
     #f5d3c274,
@@ -29,12 +32,13 @@ body {
   );
 }
 #root {
-  min-height: 100svh;
+  min-height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
 }
 main {
   flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 body::after {
@@ -644,7 +648,7 @@ button.cta-self {
     font-size: 38px;
   }
 }
-@media (max-width: 490px) {
+@media (max-width: 580px) {
   .nav-toggle {
     display: flex;
     min-height: 44px;
@@ -679,11 +683,12 @@ button.cta-self {
     flex-direction: column;
     align-items: stretch;
     box-shadow: var(--shadow);
-    width: min(236px, 91%);
-    gap: 8px;
+    width: min(280px, 91%);
+    gap: 10px;
     font-size: 15px;
   }
   nav.expanded a.nav-letters {
+    min-height: 48px;
     justify-content: flex-start;
     border-color: #eedad0;
     background: #fcf6ee;
@@ -693,8 +698,22 @@ button.cta-self {
     min-height: 44px;
     justify-content: center;
   }
-  .intro p {
-    max-width: 21em;
+  .brand {
+    min-height: 44px;
+    font-size: clamp(23px, 6.8vw, 27px);
+  }
+  .brand img {
+    width: clamp(34px, 10vw, 40px);
+  }
+  .footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .footer-links {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 14px;
   }
 }
 /* =========================================================
@@ -837,7 +856,7 @@ button.cta-self {
    ========================================================= */
 .toast-viewport {
   position: fixed;
-  top: 19px;
+  top: calc(19px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
@@ -985,14 +1004,13 @@ button.toast-close:focus-visible {
 }
 @media (max-width: 980px) {
   .toast-viewport {
-    top: 84px;
+    top: calc(12px + env(safe-area-inset-top));
   }
 }
 @media (max-width: 520px) {
   .toast-viewport {
-    top: 78px;
-    left: 14px;
-    right: 14px;
+    left: max(14px, env(safe-area-inset-left));
+    right: max(14px, env(safe-area-inset-right));
     width: auto;
     transform: none;
     align-items: stretch;
@@ -1000,7 +1018,12 @@ button.toast-close:focus-visible {
   .toast-card {
     width: 100%;
     min-width: 0;
-    padding: 12px 12px 12px 14px;
+    padding: 6px 8px 6px 14px;
+    gap: 10px;
+  }
+  button.toast-close {
+    min-height: 44px;
+    width: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

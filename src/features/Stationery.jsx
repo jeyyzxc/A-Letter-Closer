@@ -11,8 +11,11 @@ import {
   ChevronRight,
   Mail,
   FileText,
+  FlipHorizontal2,
+  Rotate3d,
 } from "lucide-react";
 import { useToast } from "../components/Toast";
+import { api } from "../api/client";
 import {
   DEFAULT_OCCASION,
   applyStationerySet,
@@ -34,6 +37,7 @@ import {
   CornerArt,
   CursiveSignature,
   Envelope,
+  EnvelopeAddressFace,
   HandwrittenSignature,
   PostageStampArt,
   SignMark,
@@ -197,13 +201,15 @@ function ScratchPSCard({ formatted, onReveal }) {
   );
 }
 
-function PinPSCard({ expectedPin, onReveal }) {
+function PinPSCard({ onReveal }) {
   const [digits, setDigits] = useState(["", "", "", ""]);
   const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
   const [shaking, setShaking] = useState(false);
   const refs = [useRef(null), useRef(null), useRef(null), useRef(null)];
 
-  function verify(nextDigits) {
+  async function verify(nextDigits) {
+    if (checking) return;
     const code = nextDigits.join("");
     if (code.length < 4) {
       setError("Enter all 4 digits.");
@@ -211,16 +217,18 @@ function PinPSCard({ expectedPin, onReveal }) {
       refs[firstEmpty === -1 ? 0 : firstEmpty].current?.focus();
       return;
     }
-    if (code === expectedPin) {
-      setError("");
-      onReveal();
-      return;
+    setError("");
+    setChecking(true);
+    try {
+      await onReveal(code);
+    } catch (err) {
+      setError(err.message);
+      setShaking(true);
+      setTimeout(() => setShaking(false), 360);
+      setDigits(["", "", "", ""]);
+      setChecking(false);
+      requestAnimationFrame(() => refs[0].current?.focus());
     }
-    setError("Incorrect PIN. Try again.");
-    setShaking(true);
-    setTimeout(() => setShaking(false), 360);
-    setDigits(["", "", "", ""]);
-    refs[0].current?.focus();
   }
 
   function handleChange(idx, raw) {
@@ -295,6 +303,7 @@ function PinPSCard({ expectedPin, onReveal }) {
               maxLength={1}
               autoComplete="one-time-code"
               className="ps-pin-digit"
+              disabled={checking}
               aria-label={`PIN digit ${i + 1}`}
               aria-invalid={Boolean(error) || undefined}
               value={digit}
@@ -306,9 +315,10 @@ function PinPSCard({ expectedPin, onReveal }) {
         <button
           type="button"
           className="ps-pin-unlock"
+          disabled={checking}
           onClick={() => verify(digits)}
         >
-          Unlock
+          {checking ? "Checking…" : "Unlock"}
         </button>
       </div>
       {error && (
@@ -320,16 +330,26 @@ function PinPSCard({ expectedPin, onReveal }) {
   );
 }
 
-function PaperPS({ text, mode = "scratch", pin = "" }) {
-  const [revealed, setRevealed] = useState(false);
-  const clean = typeof text === "string" ? text.trim() : "";
-  const usePin = mode === "pin" && /^\d{4}$/.test(pin || "");
+function PaperPS({ text, mode = "scratch", pin = "", locked, shareToken }) {
+  const [revealed, setRevealed] = useState(null);
+  const clean = (revealed ?? text)?.trim() || "";
+  const usePin = locked || (mode === "pin" && /^\d{4}$/.test(pin));
 
   useEffect(() => {
-    setRevealed(false);
-  }, [mode, pin]);
+    setRevealed(null);
+  }, [mode, pin, shareToken]);
 
-  if (!clean) return null;
+  async function unlock(code) {
+    if (locked) {
+      const result = await api("unlock-ps", { token: shareToken, pin: code });
+      setRevealed(result.ps);
+    } else {
+      if (code !== pin) throw new Error("Incorrect PIN. Try again.");
+      setRevealed(text);
+    }
+  }
+
+  if (!clean && !locked) return null;
   const formatted = /^p\.?\s*s\.?/i.test(clean) ? clean : `P.S. ${clean}`;
   return (
     <div className={`paper-ps${revealed ? " is-revealed" : ""}`}>
@@ -342,21 +362,21 @@ function PaperPS({ text, mode = "scratch", pin = "" }) {
             type="button"
             className="paper-ps-hide"
             aria-expanded="true"
-            onClick={() => setRevealed(false)}
+            onClick={() => setRevealed(null)}
           >
             {usePin ? "Lock" : "Cover"}
           </button>
         </div>
       ) : usePin ? (
-        <PinPSCard expectedPin={pin} onReveal={() => setRevealed(true)} />
+        <PinPSCard onReveal={unlock} />
       ) : (
-        <ScratchPSCard formatted={formatted} onReveal={() => setRevealed(true)} />
+        <ScratchPSCard formatted={formatted} onReveal={() => setRevealed(text)} />
       )}
     </div>
   );
 }
 
-export function Paper({ letter: d, preview = false }) {
+export function Paper({ letter: d, preview = false, shareToken }) {
   const hasHand = Array.isArray(d.handSign) && d.handSign.length > 0;
   const hasMark = Boolean(d.signMark && d.signMark !== "None");
   const hasCursiveStyle = Boolean(d.signStyle && d.signStyle !== "None");
@@ -493,7 +513,13 @@ export function Paper({ letter: d, preview = false }) {
           )}
         </div>
       )}
-      <PaperPS text={d.ps} mode={d.psMode} pin={d.psPin} />
+      <PaperPS
+        text={d.ps}
+        mode={d.psMode}
+        pin={d.psPin}
+        locked={d.psLocked}
+        shareToken={shareToken}
+      />
       {!!d.stickers.length && (
         <div className="stickers">
           {d.stickers.map((s) => (
@@ -739,6 +765,411 @@ function SetSwatch({ style }) {
   );
 }
 
+function normalizeAngle360(deg) {
+  return ((Math.round(deg) % 360) + 360) % 360;
+}
+
+function envelopeFaceLabel(deg) {
+  const norm = normalizeAngle360(deg);
+  if (norm >= 68 && norm <= 112) return "Side edge";
+  if (norm >= 248 && norm <= 292) return "Side edge";
+  if (norm > 112 && norm < 248) return "Address front";
+  return "Wax seal";
+}
+
+function Envelope3D({ d }) {
+  const stageRef = useRef(null);
+  const bodyRef = useRef(null);
+  const tiltRef = useRef(null);
+  const rafRef = useRef(0);
+  const animRef = useRef(null);
+  const dragRef = useRef(null);
+  const physRef = useRef({
+    rotY: 0,
+    rotX: 0,
+    vy: 0,
+    vx: 0,
+    lastFrame: 0,
+  });
+
+  const [dragging, setDragging] = useState(false);
+  const [autoSpin, setAutoSpin] = useState(false);
+  const [readout, setReadout] = useState({ deg: 0, moved: false });
+  const autoSpinRef = useRef(false);
+
+  const reducedMotion = () =>
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+
+  const commitDOM = useCallback((isInteracting = false) => {
+    const p = physRef.current;
+    const stage = stageRef.current;
+    const body = bodyRef.current;
+    const tilt = tiltRef.current;
+    if (!stage || !body) return;
+
+    const norm = normalizeAngle360(p.rotY);
+    const moved =
+      norm !== 0 || Math.abs(p.rotX) > 0.35 || isInteracting || autoSpinRef.current;
+
+    body.style.transform = `rotateX(${p.rotX.toFixed(2)}deg) rotateY(${p.rotY.toFixed(2)}deg)`;
+    if (tilt) {
+      tilt.style.transform = moved ? "rotateZ(0deg)" : "rotateZ(-3.5deg)";
+    }
+
+    const radY = (p.rotY * Math.PI) / 180;
+    const radX = (p.rotX * Math.PI) / 180;
+    const sinY = Math.sin(radY);
+    const cosY = Math.cos(radY);
+    // WebKit can paint the reverse of a composited 3D face through the seal.
+    stage.dataset.face = cosY < 0 ? "address" : "seal";
+
+    // Keep specular sheen at 0 when perfectly at rest (0°, 0°) for crisp static rendering
+    const sheenOp = moved
+      ? Math.min(0.24, Math.abs(sinY) * 0.22 + Math.abs(Math.sin(radX)) * 0.14)
+      : 0;
+    const sheenPos = 50 - sinY * 44;
+    const shadowX = -sinY * 16;
+    const shadowScale = 0.38 + 0.62 * Math.abs(cosY);
+    const shadowOp = 0.56 + 0.44 * Math.abs(cosY);
+
+    stage.style.setProperty("--env-sheen-op", sheenOp.toFixed(3));
+    stage.style.setProperty("--env-sheen-x", `${sheenPos.toFixed(1)}%`);
+    stage.style.setProperty("--env-shadow-x", `${shadowX.toFixed(1)}px`);
+    stage.style.setProperty("--env-shadow-scale", shadowScale.toFixed(3));
+    stage.style.setProperty("--env-shadow-op", shadowOp.toFixed(3));
+    stage.dataset.rotY = String(norm);
+    stage.dataset.rotX = String(Math.round(p.rotX));
+
+    setReadout((prev) =>
+      prev.deg === norm && prev.moved === moved ? prev : { deg: norm, moved },
+    );
+  }, []);
+
+  const stopLoop = useCallback(() => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    physRef.current.lastFrame = 0;
+  }, []);
+
+  const step = useCallback(
+    (now) => {
+      const p = physRef.current;
+      const dt = p.lastFrame ? Math.min(0.05, (now - p.lastFrame) / 1000) : 0.016;
+      p.lastFrame = now;
+
+      if (animRef.current) {
+        const a = animRef.current;
+        const t = Math.min(1, (now - a.start) / a.duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const arc = a.arc ? Math.sin(t * Math.PI) * a.arc : 0;
+        p.rotY = a.fromY + (a.toY - a.fromY) * eased;
+        p.rotX = a.fromX + (a.toX - a.fromX) * eased + arc;
+        commitDOM(t < 1);
+        if (t >= 1) {
+          p.rotY = a.toY;
+          p.rotX = a.toX;
+          animRef.current = null;
+          commitDOM(false);
+          stopLoop();
+          return;
+        }
+        rafRef.current = requestAnimationFrame(step);
+        return;
+      }
+
+      if (autoSpinRef.current) {
+        if (reducedMotion()) {
+          autoSpinRef.current = false;
+          setAutoSpin(false);
+          stopLoop();
+          return;
+        }
+        p.rotY += 52 * dt;
+        const targetX = Math.sin((p.rotY * Math.PI) / 180) * 5.5;
+        p.rotX += (targetX - p.rotX) * (1 - Math.exp(-5 * dt));
+        commitDOM(true);
+        rafRef.current = requestAnimationFrame(step);
+        return;
+      }
+
+      // Natural inertia decay after flicking/releasing the envelope
+      const decayY = Math.pow(0.92, dt * 60);
+      const decayX = Math.pow(0.86, dt * 60);
+      p.rotY += p.vy * dt * 60;
+      p.rotX = Math.max(-28, Math.min(28, p.rotX + p.vx * dt * 60));
+      p.vy *= decayY;
+      p.vx *= decayX;
+
+      if (Math.abs(p.vy) < 0.035 && Math.abs(p.vx) < 0.035) {
+        p.vy = 0;
+        p.vx = 0;
+        commitDOM(false);
+        stopLoop();
+        return;
+      }
+      commitDOM(true);
+      rafRef.current = requestAnimationFrame(step);
+    },
+    [commitDOM, stopLoop],
+  );
+
+  const startLoop = useCallback(() => {
+    if (!rafRef.current) {
+      physRef.current.lastFrame = 0;
+      rafRef.current = requestAnimationFrame(step);
+    }
+  }, [step]);
+
+  const animateTo = useCallback(
+    (toY, toX, duration = 560, arc = 0) => {
+      autoSpinRef.current = false;
+      setAutoSpin(false);
+      physRef.current.vy = 0;
+      physRef.current.vx = 0;
+      if (reducedMotion()) {
+        animRef.current = null;
+        stopLoop();
+        physRef.current.rotY = toY;
+        physRef.current.rotX = toX;
+        commitDOM(false);
+        return;
+      }
+      animRef.current = {
+        start: performance.now(),
+        duration,
+        fromY: physRef.current.rotY,
+        fromX: physRef.current.rotX,
+        toY,
+        toX,
+        arc,
+      };
+      startLoop();
+    },
+    [commitDOM, startLoop, stopLoop],
+  );
+
+  useEffect(() => {
+    commitDOM(false);
+    return () => stopLoop();
+  }, [commitDOM, stopLoop]);
+
+  function handlePointerDown(e) {
+    if (e.button > 0) return;
+    animRef.current = null;
+    if (autoSpinRef.current) {
+      autoSpinRef.current = false;
+      setAutoSpin(false);
+    }
+    stopLoop();
+    physRef.current.vy = 0;
+    physRef.current.vx = 0;
+    dragRef.current = {
+      id: e.pointerId,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      lastTime: performance.now(),
+    };
+    setDragging(true);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    commitDOM(true);
+  }
+
+  function handlePointerMove(e) {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    const now = performance.now();
+    const dt = Math.max(8, now - drag.lastTime);
+    const dx = e.clientX - drag.lastX;
+    const dy = e.clientY - drag.lastY;
+    const deltaY = dx * 0.68;
+    const deltaX = -dy * 0.38;
+    physRef.current.rotY += deltaY;
+    physRef.current.rotX = Math.max(
+      -28,
+      Math.min(28, physRef.current.rotX + deltaX),
+    );
+    const scale = 16 / dt;
+    physRef.current.vy = Math.max(-14, Math.min(14, deltaY * scale));
+    physRef.current.vx = Math.max(-5, Math.min(5, deltaX * scale));
+    drag.lastX = e.clientX;
+    drag.lastY = e.clientY;
+    drag.lastTime = now;
+    commitDOM(true);
+  }
+
+  function handlePointerUp(e) {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    dragRef.current = null;
+    setDragging(false);
+    const stale = performance.now() - drag.lastTime > 90;
+    if (
+      stale ||
+      reducedMotion() ||
+      (Math.abs(physRef.current.vy) < 0.25 &&
+        Math.abs(physRef.current.vx) < 0.25)
+    ) {
+      physRef.current.vy = 0;
+      physRef.current.vx = 0;
+      commitDOM(false);
+      return;
+    }
+    startLoop();
+  }
+
+  function flipEnvelope() {
+    const cur = physRef.current.rotY;
+    const norm = normalizeAngle360(cur);
+    const showingBack = norm > 90 && norm < 270;
+    const targetNorm = showingBack ? 0 : 180;
+    let delta = targetNorm - norm;
+    if (delta <= 0) delta += 360;
+    if (delta > 270) delta -= 360;
+    animateTo(cur + delta, 0, 620, 7);
+  }
+
+  function toggleAutoSpin() {
+    if (reducedMotion()) {
+      animateTo(physRef.current.rotY + 90, 0, 0, 0);
+      return;
+    }
+    const next = !autoSpinRef.current;
+    autoSpinRef.current = next;
+    setAutoSpin(next);
+    animRef.current = null;
+    if (next) {
+      startLoop();
+    } else {
+      stopLoop();
+      commitDOM(false);
+    }
+  }
+
+  function resetAngle() {
+    const cur = physRef.current.rotY;
+    const nearestZero = Math.round(cur / 360) * 360;
+    animateTo(nearestZero, 0, 480, 0);
+  }
+
+  function handleKeyDown(e) {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      animateTo(physRef.current.rotY + 30, physRef.current.rotX, 220, 0);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      animateTo(physRef.current.rotY - 30, physRef.current.rotX, 220, 0);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      animateTo(
+        physRef.current.rotY,
+        Math.min(28, physRef.current.rotX + 10),
+        220,
+        0,
+      );
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      animateTo(
+        physRef.current.rotY,
+        Math.max(-28, physRef.current.rotX - 10),
+        220,
+        0,
+      );
+    } else if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      flipEnvelope();
+    } else if (e.key === "r" || e.key === "R" || e.key === "Home") {
+      e.preventDefault();
+      resetAngle();
+    }
+  }
+
+  const paper = wraps[d.envelope] || wraps.Ivory;
+  const liner = paperColors[d.paper] || paperColors.Cream;
+  const faceName = envelopeFaceLabel(readout.deg);
+
+  return (
+    <div className="env-view">
+      <div
+        ref={stageRef}
+        className={`env-3d-stage${dragging ? " is-dragging" : ""}${autoSpin ? " is-spinning" : ""}`}
+        tabIndex={0}
+        role="region"
+        aria-label="3D envelope preview — drag or use arrow keys to rotate 360 degrees, Space to flip, or R to reset"
+        style={{ "--env-paper": paper, "--env-liner": liner }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onKeyDown={handleKeyDown}
+      >
+        <div ref={tiltRef} className="env-3d-tilt">
+          <div ref={bodyRef} className="env-3d-body">
+            {/* Front / Wax Seal Face (0°) */}
+            <div className="env-3d-face is-seal">
+              <Envelope d={d} />
+              <span className="env-3d-sheen" aria-hidden="true" />
+            </div>
+
+            {/* Back / Addressed Front Face (180°) */}
+            <div className="env-3d-face is-address">
+              <EnvelopeAddressFace d={d} />
+              <span className="env-3d-sheen" aria-hidden="true" />
+            </div>
+
+            {/* Realistic 3D Folded Cardstock Paper Thickness Walls */}
+            <span className="env-3d-edge is-left" aria-hidden="true" />
+            <span className="env-3d-edge is-right" aria-hidden="true" />
+            <span className="env-3d-edge is-top" aria-hidden="true" />
+            <span className="env-3d-edge is-bottom" aria-hidden="true" />
+          </div>
+        </div>
+        <span className="env-3d-shadow" aria-hidden="true" />
+      </div>
+
+      <div className="env-3d-controls" role="group" aria-label="3D envelope controls">
+        <span className="env-3d-hint" aria-live="polite">
+          {readout.moved ? `${faceName} · ${readout.deg}°` : "Drag to rotate 360°"}
+        </span>
+        <div className="env-3d-btns">
+          <button
+            type="button"
+            className="env-3d-btn"
+            onClick={flipEnvelope}
+            title="Flip envelope 180°"
+          >
+            <FlipHorizontal2 aria-hidden="true" />
+            <span>Flip</span>
+          </button>
+          <button
+            type="button"
+            className="env-3d-btn"
+            aria-pressed={autoSpin}
+            onClick={toggleAutoSpin}
+            title={autoSpin ? "Pause 360° rotation" : "Rotate envelope 360°"}
+          >
+            <Rotate3d aria-hidden="true" />
+            <span>360°</span>
+          </button>
+          {readout.moved && (
+            <button
+              type="button"
+              className="env-3d-btn"
+              onClick={resetAngle}
+              title="Reset envelope angle"
+            >
+              <RotateCcw aria-hidden="true" />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Stationery({ d, change, back, next }) {
   const toast = useToast();
   const [tab, setTab] = useState("Themes");
@@ -964,9 +1395,7 @@ export function Stationery({ d, change, back, next }) {
             className="preview-stage-view"
           >
             {showWrap ? (
-              <div className="env-view">
-                <Envelope d={d} />
-              </div>
+              <Envelope3D d={d} />
             ) : (
               <Paper letter={d} preview />
             )}

@@ -818,42 +818,14 @@
 @media (max-width: 940px) {
   .ceiling-hero-inner {
     grid-template-columns: 1fr;
-    gap: 12px;
-    padding-bottom: 34px;
+    gap: 0;
+    padding-bottom: 42px;
   }
   .hanging-field {
     order: 1;
-    height: 564px;
-  }
-  .intro {
-    order: 2;
-    padding-top: 4px;
-    text-align: center;
-  }
-  .hero-lead {
-    margin: 18px auto 26px;
-    max-width: 31em;
-  }
-  .intro .row {
-    justify-content: center;
-  }
-  .guide-list {
-    grid-template-columns: 1fr;
-    max-width: 520px;
-    margin-top: 32px;
-    gap: 18px;
-  }
-  .guide-step {
-    padding: 22px 22px 24px;
-  }
-}
-
-@media (max-width: 639px) {
-  .hanging-field {
     height: auto;
-    padding-bottom: 18px;
-    -webkit-mask-image: none;
     mask-image: none;
+    -webkit-mask-image: none;
   }
   .hanging-plane {
     display: none;
@@ -861,23 +833,23 @@
   .hanging-front-layer {
     height: auto;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 14px 16px;
-    padding: 0 2px 8px;
+    gap: clamp(18px, 5vw, 30px);
+    padding: 0 12px 26px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 12px;
+    scrollbar-width: none;
     transform: none;
   }
   .fg-hang {
     position: relative;
     top: auto;
     left: auto;
-    flex: 0 0 calc((100% - 16px) / 2);
+    flex: 0 0 clamp(116px, 39vw, 178px);
     width: auto;
-    max-width: 174px;
+    scroll-snap-align: start;
     transform: none;
-  }
-  .fg-hang:nth-child(n + 7) {
-    display: none;
   }
   .fg-hang .letter-drop {
     animation-name: mobileLetterDrop;
@@ -885,11 +857,71 @@
   .fg-hang.tier-mid {
     filter: none;
   }
+  /* Flatten the hidden side on touch browsers that paint through a 3D face. */
+  .paper-env.is-front .face-seal,
+  .paper-env.is-seal .face-front {
+    display: none;
+  }
+  .paper-env.is-front .paper-3d-body,
+  .fg-hit:hover ~ .letter-drop .paper-env.is-front .paper-3d-body {
+    transform: rotateY(calc(var(--yaw, 0deg) + var(--dyn-twist, 0deg)))
+      rotateX(calc(var(--pitch, 0deg) + var(--dyn-pitch, 0deg)));
+  }
+  .paper-env.is-front .face-front {
+    transform: translateZ(1.6px);
+  }
   .fg-hang .linen-thread {
-    height: var(--mobile-cord, 20px);
+    height: clamp(16px, var(--mobile-cord), 36px);
   }
   .fg-hit {
-    top: var(--mobile-cord, 20px);
+    top: clamp(16px, var(--mobile-cord), 36px);
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+  .intro {
+    order: 2;
+    padding-top: 12px;
+    text-align: center;
+  }
+  .intro h1 {
+    font-size: clamp(40px, 10.8vw, 58px);
+    line-height: 1.04;
+    text-wrap: balance;
+  }
+  .intro h1 br {
+    display: none;
+  }
+  .hero-lead {
+    margin: 18px auto 24px;
+    max-width: 34em;
+    font-size: 16px;
+    line-height: 1.58;
+    text-wrap: balance;
+  }
+  .intro .row {
+    justify-content: center;
+  }
+  .guide-list {
+    grid-template-columns: 1fr;
+    max-width: 540px;
+    margin-top: 26px;
+    gap: 16px;
+  }
+  .guide-step {
+    padding: 20px 22px 24px;
+  }
+}
+
+@media (max-width: 639px) {
+  .ceiling-hero-inner {
+    width: min(100% - 36px, 540px);
+  }
+  .hanging-field {
+    width: calc(100% + 36px);
+    margin-inline: -18px;
+  }
+  .hanging-front-layer {
+    padding-inline: 22px;
+    scroll-padding-inline: 22px;
   }
   .paper-script {
     font-size: 19px;
@@ -905,20 +937,58 @@
     width: 13px;
     height: 13px;
   }
-  .intro h1 {
-    font-size: clamp(42px, 12.2vw, 60px);
-  }
   .intro .row {
     flex-direction: column;
     align-items: center;
+    gap: 12px;
   }
   .intro .cta-btn {
-    width: min(100%, 280px);
+    width: min(100%, 350px);
+    font-size: 16px;
+    min-height: 54px;
+  }
+  .guide-step {
+    padding: 20px;
+  }
+  #how {
+    padding-bottom: 48px;
   }
 }
 
 @media (max-width: 370px) {
+  .intro h1 {
+    font-size: 10vw;
+  }
   .paper-script {
     font-size: 17px;
+  }
+}
+
+@media (max-width: 940px) and (max-height: 650px) {
+  .hero-detail {
+    display: none;
+  }
+  .hero-lead {
+    margin: 14px auto 20px;
+    line-height: 1.5;
+  }
+  .hanging-front-layer {
+    padding-bottom: 20px;
+  }
+  .intro {
+    padding-top: 8px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 940px) and (max-height: 520px) {
+  .intro {
+    order: 1;
+    padding: 18px 0 26px;
+  }
+  .intro h1 {
+    font-size: clamp(36px, 5vw, 44px);
+  }
+  .hanging-field {
+    order: 2;
   }
 }
