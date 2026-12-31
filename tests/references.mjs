@@ -134,8 +134,8 @@ await withTestSite(async (browser, base) => {
   await p.getByText("Saved", { exact: true }).waitFor();
   await stage("Personalize the stationery");
   await click(p, "Gifts & media");
-  await click(p, "Rose");
-  await click(p, "Add gift");
+  await p.locator(".gift-studio-grid").getByRole("button", { name: /Flowers/ }).click();
+  await p.locator("dialog.gift-studio-dialog[open]").getByRole("button", { name: "Add to letter" }).click();
   await p.getByText("Saved", { exact: true }).waitFor();
   await stage("Choose a digital gift");
   await click(p, "Opening style");

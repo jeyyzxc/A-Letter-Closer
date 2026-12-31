@@ -2558,35 +2558,43 @@ function Preview({ initial }) {
 
 export function Compose({ page, initial }) {
   const [d, setData] = useState(initial);
+  const dRef = useRef(initial);
+  dRef.current = d;
   const [save, setSave] = useState({ status: "Saved", error: null });
   const [write] = useState(() =>
     draftWriter(initial, (status, error) => setSave({ status, error })),
   );
   const [transferBusy, uploading] = useState(false);
-  async function transfer(file, remove, rights) {
+  async function transfer(file, remove, rights, purpose = "") {
     uploading(true);
+    let outcome = null;
     try {
       await flush();
       if (hasUnsaved()) throw Error("Retry the draft save first.");
       await trackTransfer(async () => {
         const version = write.revision();
         const result = file
-          ? await uploadMedia(file, d.id, version, rights)
+          ? await uploadMedia(file, dRef.current.id, version, rights, purpose)
           : await api("detach", {
-              id: d.id,
+              id: dRef.current.id,
               key: remove.key,
               updated: version,
             });
         write.advance(result.updated);
-        setData((prev) => ({ ...prev, ...result }));
+        const merged = { ...dRef.current, ...result };
+        dRef.current = merged;
+        setData(merged);
+        outcome = result;
       });
+      return outcome;
     } finally {
       uploading(false);
     }
   }
   const [leaving, setLeaving] = useState(false);
   function change(fields) {
-    const value = { ...d, ...fields };
+    const value = { ...dRef.current, ...fields };
+    dRef.current = value;
     setData(value);
     write(value);
   }

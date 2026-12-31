@@ -22,6 +22,11 @@ const port = Number(env.PORT || 4175);
 const server = app.listen(port, "127.0.0.1", () =>
   console.log("Ready at http://127.0.0.1:" + server.address().port),
 );
+// Keep idle sockets open longer than browser keep-alive pools so multi-photo
+// canvas compression pauses never trigger mid-upload ECONNRESET / Failed to fetch.
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+server.requestTimeout = 120000;
 server.on("error", (err) => {
   if (err.code === "EADDRINUSE") {
     console.error(

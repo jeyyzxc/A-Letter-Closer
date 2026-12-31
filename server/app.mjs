@@ -32,7 +32,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Cross-Origin-Opener-Policy": "same-origin",
-      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+      "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
       "Cross-Origin-Resource-Policy": "same-origin",
     });
     if (!secure && !localHosts.includes(req.hostname)) throw denied();
@@ -124,7 +124,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     );
     app.use(
       "/api/upload",
-      express.raw({ type: () => true, inflate: false, limit: "16mb" }),
+      express.raw({ type: () => true, inflate: false, limit: "25mb" }),
     );
   }
   app.use(express.json({ limit: "64kb", inflate: false }));

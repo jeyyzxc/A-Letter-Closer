@@ -1,6 +1,11 @@
 import { problem, token, validId, conflict } from "./common.mjs";
 import { formats, sanitize } from "./media.mjs";
 import { limitsMB } from "../shared/catalog.mjs";
+import {
+  MAX_GIFTS,
+  MAX_PHOTOBOOTH_PHOTOS,
+  collectGiftAssetKeys,
+} from "../shared/gifts.mjs";
 
 const MB = 1024 * 1024;
 const denied = () => problem(404, "This attachment is no longer available.");
@@ -57,10 +62,16 @@ export async function download(db, body) {
   };
 }
 
+function normalizeMime(raw) {
+  const clean =
+    typeof raw === "string" ? raw.split(";")[0].trim().toLowerCase() : "";
+  return clean === "image/jpg" ? "image/jpeg" : clean;
+}
 function checkType(mime, size, rights) {
-  if (typeof mime !== "string" || !Object.hasOwn(formats, mime))
-    throw problem(415, "Use JPEG, PNG, WebP, MP3 or PCM WAV.");
-  const audio = mime.startsWith("audio/");
+  const clean = normalizeMime(mime);
+  if (!clean || !Object.hasOwn(formats, clean))
+    throw problem(415, "Use JPEG, PNG, WebP, WebM, MP4, Ogg, MP3 or PCM WAV.");
+  const audio = clean.startsWith("audio/");
   if (audio && rights !== true)
     throw problem(400, "Confirm your permission to share this recording.");
   if (
@@ -70,14 +81,44 @@ function checkType(mime, size, rights) {
   )
     throw problem(413, "Check the request size and format.");
 }
-async function quota(db, id, mime, size) {
+async function quota(db, id, mime, size, purpose = "") {
   const items = await db.assets(id);
   const audio = mime.startsWith("audio/");
-  if (
-    items.filter((m) => m.mime.startsWith("audio/") === audio).length >=
-    (audio ? 1 : 4)
-  )
-    throw problem(422, "You can add four photos and one song per letter.");
+  if (audio) {
+    if (items.filter((m) => m.mime.startsWith("audio/")).length >= 1)
+      throw problem(
+        422,
+        `You can add up to ${MAX_PHOTOBOOTH_PHOTOS} photos and one voice note per letter.`,
+      );
+  } else {
+    const letterRow = await db.get(
+      "SELECT body FROM letters WHERE id=? AND owner=?",
+      id,
+      db.owner,
+    );
+    let giftKeys = new Set();
+    try {
+      const parsed = letterRow?.body ? JSON.parse(letterRow.body) : null;
+      giftKeys = collectGiftAssetKeys(parsed?.gifts);
+    } catch {
+      giftKeys = new Set();
+    }
+    const imageItems = items.filter((m) => m.mime.startsWith("image/"));
+    if (purpose === "gift") {
+      if (imageItems.length >= MAX_PHOTOBOOTH_PHOTOS + MAX_GIFTS)
+        throw problem(
+          422,
+          `You can add up to ${MAX_PHOTOBOOTH_PHOTOS} photos and one voice note per letter.`,
+        );
+    } else {
+      const nonGiftImages = imageItems.filter((m) => !giftKeys.has(m.key));
+      if (nonGiftImages.length >= MAX_PHOTOBOOTH_PHOTOS)
+        throw problem(
+          422,
+          `You can add up to ${MAX_PHOTOBOOTH_PHOTOS} photos and one voice note per letter.`,
+        );
+    }
+  }
   const total = await db.get(
     "SELECT COALESCE(sum(" +
       (db.cloud ? "size" : "length(bytes)") +
@@ -107,6 +148,7 @@ export async function attach(store, db, req, action) {
     ? { id: req.get("x-letter-id"), updated: Number(req.get("x-revision")) }
     : req.body;
   await checkDraft(db, id, updated);
+  let createdKey = null;
   if (action === "detach") {
     if (
       !validId(key) ||
@@ -120,10 +162,11 @@ export async function attach(store, db, req, action) {
     await store.storage?.record("asset", key);
     await db.run("DELETE FROM attachments WHERE letter=? AND key=?", id, key);
   } else if (action === "prepare") {
-    const { mime, size, rights } = req.body;
+    const { size, rights, purpose } = req.body;
+    const mime = normalizeMime(req.body.mime);
     checkType(mime, size, rights);
     if (!db.cloud) return { local: true };
-    await quota(db, id, mime, size);
+    await quota(db, id, mime, size, purpose);
     const now = Date.now(),
       upload = token();
     const held = await db.get(
@@ -156,9 +199,10 @@ export async function attach(store, db, req, action) {
     );
     return { key: upload, url: await store.storage.sign(upload, mime, size) };
   } else {
-    let mime, bytes, source;
+    let mime, bytes, source, purpose = "";
     if (raw && !db.cloud) {
-      mime = req.get("content-type")?.split(";")[0].toLowerCase();
+      mime = normalizeMime(req.get("content-type"));
+      purpose = req.get("x-asset-purpose") || "";
       checkType(mime, req.body?.length, req.get("x-audio-rights") === "yes");
       source = req.body;
     } else if (action === "complete" && db.cloud && validId(key)) {
@@ -170,6 +214,7 @@ export async function attach(store, db, req, action) {
       );
       if (!held || held.revision !== updated) throw denied();
       mime = held.mime;
+      purpose = req.body.purpose || "";
       source = await store.storage.read("incoming/" + key, held.size);
     } else throw denied();
     try {
@@ -177,8 +222,9 @@ export async function attach(store, db, req, action) {
     } catch {
       throw damaged();
     }
-    await quota(db, id, mime, bytes.length);
+    await quota(db, id, mime, bytes.length, purpose);
     if (db.cloud) {
+      createdKey = key;
       await store.storage.put("media/" + key, bytes, mime);
       await db.run(
         "INSERT INTO attachments(key,letter,mime,size) VALUES(?,?,?,?)",
@@ -189,14 +235,16 @@ export async function attach(store, db, req, action) {
       );
       await db.run("DELETE FROM cleanup WHERE path=?", "media/" + key);
       await db.run("DELETE FROM uploads WHERE key=?", key);
-    } else
+    } else {
+      createdKey = token();
       await db.run(
         "INSERT INTO attachments VALUES(?,?,?,?)",
-        token(),
+        createdKey,
         id,
         mime,
         bytes,
       );
+    }
   }
   const version = Math.max(Date.now(), updated + 1);
   if (
@@ -211,5 +259,7 @@ export async function attach(store, db, req, action) {
     ).changes
   )
     throw conflict();
-  return { updated: version, assets: await db.assets(id) };
+  const payload = { updated: version, assets: await db.assets(id) };
+  if (createdKey) payload.key = createdKey;
+  return payload;
 }

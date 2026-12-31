@@ -2,15 +2,22 @@ import {
   choices,
   DEFAULT_OCCASION,
   defaults,
-  gifts,
   motifs,
   occasions,
   psModes,
   signMarks,
   signStyles,
-  tones,
   styleKeys,
 } from "./catalog.mjs";
+import {
+  MAX_GIFTS,
+  normalizeGift,
+  normalizePhotobooth,
+  normalizeVoiceNote,
+  validateGiftEntry,
+  validatePhotoboothConfig,
+  validateVoiceNoteConfig,
+} from "./gifts.mjs";
 
 export const MIN_MESSAGE_CHARS = 10;
 export const MAX_LETTERS_PER_ACCOUNT = 200;
@@ -112,6 +119,14 @@ export function hydrate(body) {
   if (typeof merged.psPin !== "string" || !/^\d{0,4}$/.test(merged.psPin)) {
     merged.psPin = "";
   }
+  merged.gifts = Array.isArray(merged.gifts)
+    ? merged.gifts
+        .map((item, idx) => normalizeGift(item, idx))
+        .filter(Boolean)
+        .slice(0, MAX_GIFTS)
+    : [];
+  merged.photobooth = normalizePhotobooth(merged.photobooth);
+  merged.voiceNote = normalizeVoiceNote(merged.voiceNote);
   return merged;
 }
 
@@ -124,6 +139,12 @@ export function blankLetter(kind) {
     message: "",
     signature: "",
     ...defaults,
+    pinned: [],
+    stickers: [],
+    gifts: [],
+    handSign: [],
+    photobooth: normalizePhotobooth(null),
+    voiceNote: normalizeVoiceNote(null),
     signStyle: "Classic",
   };
 }
@@ -177,20 +198,29 @@ export function validateFields(data) {
     return "Check the selected ornaments and settings.";
   if (
     !Array.isArray(data.gifts) ||
-    data.gifts.length > 3 ||
-    !data.gifts.every(
-      (g) =>
-        g &&
-        Object.keys(g).length === 3 &&
-        gifts.includes(g.type) &&
-        Object.keys(tones).includes(g.tone) &&
-        typeof g.note === "string" &&
-        g.note.length <= limits.giftNote &&
-        !hasUnsafeControlChars(g.note) &&
-        !hasLineBreak(g.note),
+    data.gifts.length > MAX_GIFTS ||
+    !data.gifts.every((g) =>
+      validateGiftEntry(g, {
+        maxNote: limits.giftNote,
+        hasUnsafeCtrl: hasUnsafeControlChars,
+        hasLineBreak,
+      }),
     )
   )
     return `Choose up to three gifts and keep each note single-line and under ${limits.giftNote + 1} characters.`;
+  if (
+    !validatePhotoboothConfig(data.photobooth, {
+      hasUnsafeCtrl: hasUnsafeControlChars,
+      hasLineBreak,
+    })
+  )
+    return "Check your photobooth strip settings.";
+  if (
+    !validateVoiceNoteConfig(data.voiceNote, {
+      hasUnsafeCtrl: hasUnsafeControlChars,
+    })
+  )
+    return "Check your voice note recording settings.";
   if (!psModes.includes(data.psMode))
     return "Choose how your hidden P.S. should be revealed.";
   if (!/^\d{0,4}$/.test(data.psPin))

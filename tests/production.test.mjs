@@ -114,6 +114,22 @@ await cluster(async (admin, runtime, dir, config) => {
     assert.equal(r.status(), code, action + " returned " + r.status());
     return action === "media" ? r : r.json();
   }
+  async function transfer(page, d, buffer, mime = "image/jpeg") {
+    const ticket = await post(page, "prepare", {
+      id: d.id,
+      updated: d.updated,
+      mime,
+      rights: mime.startsWith("audio/"),
+      size: buffer.length,
+    });
+    const response = await fetch(ticket.url, {
+      method: "PUT",
+      headers: { "content-type": mime },
+      body: buffer,
+    });
+    assert(response.ok);
+    return { id: d.id, key: ticket.key, updated: d.updated };
+  }
   const clean = async () =>
     admin.query("TRUNCATE alc.users, alc.cleanup, alc.throttle CASCADE");
   try {
@@ -256,23 +272,24 @@ await cluster(async (admin, runtime, dir, config) => {
     await click(writer, "Paper");
     await click(writer, "Lilac");
     await click(writer, "Go to Gifts & media");
-    await click(writer, "Bouquet");
-    await click(writer, "Add gift");
-    await writer.getByLabel("Add a photo").setInputFiles({
+    await writer.locator(".gift-studio-grid").getByRole("button", { name: /Flowers/ }).click();
+    await click(writer, "Add to letter");
+    await click(writer, "Open Photobooth Studio");
+    await writer.getByLabel("Upload photobooth photos").setInputFiles({
       name: "postcard.jpg",
       mimeType: "image/jpeg",
       buffer: await postcard(),
     });
-    await button(writer, "Remove photo 1").waitFor();
-    await writer.getByLabel(/I own this audio/).check();
-    await writer.getByLabel("Add a song").setInputFiles({
-      name: "silence.wav",
-      mimeType: "audio/wav",
-      buffer: silence(5 * 1024 * 1024),
-    });
-    await button(writer, "Play song").waitFor();
-    assert.equal(edge.direct, 2);
+    await button(writer, "Remove photo in slot 1").waitFor();
+    await click(writer, "Done");
+    await writer.getByText("Saved", { exact: true }).waitFor();
     const letter = writer.url().split("/").pop();
+    // The recorder uses a microphone. Exercise the signed upload with the
+    // silent fixture directly, then verify playback in the current UI.
+    const withPhoto = await post(writer, "get", { id: letter });
+    const voice = await transfer(writer, withPhoto, silence(5 * 1024 * 1024), "audio/wav");
+    await post(writer, "complete", { ...voice, purpose: "voice" });
+    assert.equal(edge.direct, 2);
     const invalidLogin = {
       email: "ALICE@example.com",
       password: "Incorrect#Password123",
@@ -287,7 +304,7 @@ await cluster(async (admin, runtime, dir, config) => {
     assert.equal(locked.status(), 429);
     assert(Number(locked.headers()["retry-after"]) > 0);
     await writer.reload();
-    await button(writer, "Play song").waitFor();
+    await button(writer, "Play audio").waitFor();
     const draft = await post(writer, "get", { id: letter });
     const consent = async () =>
       (
@@ -299,7 +316,7 @@ await cluster(async (admin, runtime, dir, config) => {
     const originalConsent = await consent();
     assert(originalConsent.accepted_terms_at && originalConsent.terms_version);
     assert.equal(draft.paper, "Lilac");
-    assert.equal(draft.gifts[0].type, "Bouquet");
+    assert.equal(draft.gifts[0].type, "flowers");
     assert.equal(draft.assets.length, 2);
     await post(other, "register", {
       email: "bob@example.com",
@@ -343,8 +360,8 @@ await cluster(async (admin, runtime, dir, config) => {
     await reader.goto(sharedUrl);
     await button(reader, "Open letter").press("Enter");
     await reader.locator("article.Lilac").waitFor();
-    await reader.locator(".polaroid img").waitFor();
-    await button(reader, "Play song").waitFor();
+    await reader.locator(".pb-strip img").waitFor();
+    await button(reader, "Play audio").waitFor();
     const received = await post(reader, "read", { token: shared.token });
     assert.equal(received.psLocked, true);
     assert.equal(received.ps, "");
@@ -373,28 +390,13 @@ await cluster(async (admin, runtime, dir, config) => {
     await post(writer, "get", privateLetter, 404);
     const extra = await post(writer, "new", { kind: "self" }, 201);
     const trash = await post(writer, "get", extra);
-    const transfer = async (d, buffer) => {
-      const ticket = await post(other, "prepare", {
-        id: d.id,
-        updated: d.updated,
-        mime: "image/jpeg",
-        size: buffer.length,
-      });
-      const response = await fetch(ticket.url, {
-        method: "PUT",
-        headers: { "content-type": "image/jpeg" },
-        body: buffer,
-      });
-      assert(response.ok);
-      return { id: d.id, key: ticket.key, updated: d.updated };
-    };
     await post(
       other,
       "complete",
-      await transfer(privateDraft, Buffer.from("invalid")),
+      await transfer(other, privateDraft, Buffer.from("invalid")),
       415,
     );
-    const upload = await transfer(privateDraft, await postcard());
+    const upload = await transfer(other, privateDraft, await postcard());
     await post(writer, "complete", upload, 404);
     const bob = await post(other, "complete", upload);
     await post(

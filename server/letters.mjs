@@ -142,10 +142,41 @@ export async function letters(store, db, req, action) {
       letter.ps = sanitizeMultiLine(letter.ps, limits.ps);
     }
     if (Array.isArray(letter.gifts)) {
-      letter.gifts = letter.gifts.map((g) => ({
-        ...g,
-        note: sanitizeSingleLine(g.note || "", limits.giftNote).trim(),
-      }));
+      letter.gifts = letter.gifts.map((g) => {
+        const nextConfig = g.config && typeof g.config === "object" ? { ...g.config } : g.config;
+        if (g.type === "balloons" && typeof nextConfig?.customName === "string") {
+          nextConfig.customName = sanitizeSingleLine(nextConfig.customName, 32).trim();
+        }
+        if (g.type === "cake" && typeof nextConfig?.inscription === "string") {
+          nextConfig.inscription = sanitizeSingleLine(nextConfig.inscription, 36).trim();
+        }
+        if (g.type === "book") {
+          if (typeof nextConfig?.hiddenQuote === "string") {
+            nextConfig.hiddenQuote = sanitizeMultiLine(nextConfig.hiddenQuote, 240).trim();
+          }
+          if (typeof nextConfig?.author === "string") {
+            nextConfig.author = sanitizeSingleLine(nextConfig.author, 60).trim();
+          }
+        }
+        return {
+          ...g,
+          note: sanitizeSingleLine(g.note || "", limits.giftNote).trim(),
+          config: nextConfig,
+        };
+      });
+    }
+    if (letter.photobooth) {
+      letter.photobooth = {
+        ...letter.photobooth,
+        caption:
+          typeof letter.photobooth.caption === "string"
+            ? sanitizeSingleLine(letter.photobooth.caption, 80).trim()
+            : "",
+        dateText:
+          typeof letter.photobooth.dateText === "string"
+            ? sanitizeSingleLine(letter.photobooth.dateText, 24).trim()
+            : "",
+      };
     }
     const error = unfinished(letter);
     if (error) throw problem(400, error);

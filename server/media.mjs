@@ -6,6 +6,10 @@ export const formats = {
   "audio/wav": "wav",
   "audio/x-wav": "wav",
   "audio/wave": "wav",
+  "audio/webm": "webm",
+  "audio/mp4": "mp4",
+  "audio/x-m4a": "mp4",
+  "audio/ogg": "ogg",
 };
 export function migrate(db) {
   db.exec("PRAGMA foreign_keys = ON");
@@ -125,9 +129,47 @@ function mp3(data) {
   ensure(pos === end && count >= 3);
   return data.subarray(start, end);
 }
+function webmAudio(data) {
+  // EBML header magic 0x1A 0x45 0xDF 0xA3 + webm/matroska DocType inside header
+  ensure(
+    data.length >= 24 &&
+      data[0] === 0x1a &&
+      data[1] === 0x45 &&
+      data[2] === 0xdf &&
+      data[3] === 0xa3,
+  );
+  const head = data.subarray(0, Math.min(96, data.length)).toString("latin1");
+  ensure(head.includes("webm") || head.includes("matroska"));
+  return data;
+}
+function mp4Audio(data) {
+  // ISO Base Media ftyp box at offset 4 with valid audio/mp4 brand
+  ensure(data.length >= 24 && data.toString("latin1", 4, 8) === "ftyp");
+  const boxSize = data.readUInt32BE(0);
+  ensure(boxSize >= 16 && boxSize <= Math.min(data.length, 256));
+  const brand = data.toString("latin1", 8, 12);
+  ensure(
+    ["M4A ", "mp42", "mp41", "isom", "iso5", "iso6", "dash", "qt  "].includes(
+      brand,
+    ),
+  );
+  return data;
+}
+function oggAudio(data) {
+  // Ogg capture pattern "OggS" + stream structure version 0
+  ensure(
+    data.length >= 28 &&
+      data.toString("latin1", 0, 4) === "OggS" &&
+      data[4] === 0,
+  );
+  return data;
+}
 export async function sanitize(bytes, format) {
   if (format === "wav") return ["audio/wav", wave(bytes)];
   if (format === "mp3") return ["audio/mpeg", mp3(bytes)];
+  if (format === "webm") return ["audio/webm", webmAudio(bytes)];
+  if (format === "mp4") return ["audio/mp4", mp4Audio(bytes)];
+  if (format === "ogg") return ["audio/ogg", oggAudio(bytes)];
   const check = {
     jpeg: bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255,
     png: bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a",

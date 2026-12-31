@@ -1,90 +1,54 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import {
+  Camera,
   Check,
+  Mic,
   Music2,
-  Images,
-  Play,
-  Pause,
-  Volume2,
-  VolumeX,
+  Pencil,
   Trash2,
-  Plus,
+  Undo2,
 } from "lucide-react";
-import { gifts, tones, limitsMB } from "../../shared/catalog.mjs";
 import {
-  counterTone,
-  limits,
-  sanitizeSingleLine,
-  truncateCodeUnits,
-} from "../../shared/model.mjs";
+  FLOWER_PREMADE_MAP,
+  GIFT_STUDIOS,
+  GIFT_STUDIO_MAP,
+  MAX_GIFTS,
+  PHOTOBOOTH_FRAME_COLORS,
+  collectGiftAssetKeys,
+  createGiftEntry,
+  normalizeGift,
+  normalizePhotobooth,
+  normalizeVoiceNote,
+  summarizeGiftConfig,
+} from "../../shared/gifts.mjs";
 import { Art } from "../components/Art";
 import { StepBar } from "./Stationery";
 import { Alert } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { isSystemError } from "../api/client";
+import { TactileCard3D } from "./gifts/TactileCard3D";
+import { GiftArtwork3D } from "./gifts/GiftArtwork3D";
+import { InteractiveGiftPreview } from "./gifts/InteractiveGiftPreview";
+import { useAssetUrl } from "./gifts/useAssetUrl";
+import { GiftStudioModal } from "./gifts/GiftStudioModal";
+import {
+  PhotoboothLightbox,
+  PhotoboothStrip,
+  resolvePhotoboothSlots,
+} from "./media/PhotoboothStrip";
+import { PhotoboothStudioModal } from "./media/PhotoboothStudioModal";
+import { VoiceNoteRecorder } from "./media/VoiceNoteRecorder";
+import { VoiceNoteKeepsake } from "./media/VoiceNoteKeepsake";
 
-function Recording({ url }) {
-  const audio = useRef();
-  const [playing, setPlaying] = useState(false),
-    [muted, setMuted] = useState(false),
-    [failed, fail] = useState(false);
-  const [elapsed, time] = useState(0),
-    [duration, total] = useState(0);
-  const clock = (t) =>
-    Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
-  return (
-    <div className="recording">
-      <audio
-        ref={audio}
-        src={url}
-        preload="metadata"
-        onError={() => fail(true)}
-        muted={muted}
-        onPlaying={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-        onTimeUpdate={(e) => time(e.target.currentTime)}
-        onLoadedMetadata={(e) => total(e.target.duration)}
-      />
-      {failed ? (
-        <span role="alert">Your browser couldn’t play this recording.</span>
-      ) : (
-        <>
-          <button
-            aria-label={playing ? "Pause song" : "Play song"}
-            onClick={() =>
-              playing
-                ? audio.current.pause()
-                : audio.current.play().catch(() => fail(true))
-            }
-          >
-            {playing ? <Pause /> : <Play />}
-          </button>
-          <div>
-            <input
-              type="range"
-              aria-label="Song position"
-              value={elapsed}
-              step=".1"
-              min="0"
-              max={duration || 1}
-              onChange={(e) => (audio.current.currentTime = +e.target.value)}
-            />
-            <small>
-              {clock(elapsed)} / {clock(duration || 0)}
-            </small>
-          </div>
-          <button
-            aria-label={muted ? "Unmute song" : "Mute song"}
-            onClick={() => setMuted(!muted)}
-          >
-            {muted ? <VolumeX /> : <Volume2 />}
-          </button>
-        </>
-      )}
-    </div>
-  );
+function formatClock(seconds) {
+  const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
 }
+
+/**
+ * Authenticated binary asset loader used by Memory Scrapbook opening miniature
+ * and backward-compatible attachment views.
+ */
 export function Asset({ asset, id, token, index = 0, miniature = false }) {
   const [url, setURL] = useState(""),
     [failed, fail] = useState(false),
@@ -97,7 +61,7 @@ export function Asset({ asset, id, token, index = 0, miniature = false }) {
     setURL("");
     async function load() {
       const blocks = [];
-      for (let offset = 0; offset < asset.size;) {
+      for (let offset = 0; offset < asset.size; ) {
         const r = await fetch("/api/media", {
           method: "POST",
           headers: { "X-Letter": "1", "Content-Type": "application/json" },
@@ -141,7 +105,11 @@ export function Asset({ asset, id, token, index = 0, miniature = false }) {
     return (
       <div role="alert">
         Attachment unavailable.{" "}
-        <button className="text-link" onClick={() => retry((n) => n + 1)}>
+        <button
+          type="button"
+          className="text-link"
+          onClick={() => retry((n) => n + 1)}
+        >
           Retry
         </button>
       </div>
@@ -155,153 +123,277 @@ export function Asset({ asset, id, token, index = 0, miniature = false }) {
       onError={() => fail(true)}
     />
   ) : (
-    <Recording url={url} />
+    <VoiceNoteKeepsake asset={asset} letterId={id} token={token} assets={[asset]} />
   );
 }
-function Gift({ gift }) {
+
+function Gift({ gift, letterId, token, assets }) {
+  const item = normalizeGift(gift);
+  if (!item) return null;
+  const studio = GIFT_STUDIO_MAP[item.type] || GIFT_STUDIO_MAP.flowers;
+  const premadeLabel =
+    item.type === "flowers" && item.config?.mode === "premade"
+      ? FLOWER_PREMADE_MAP[item.config?.premadeId]?.label
+      : null;
   return (
     <figure className="keepsake">
-      <Art type={gift.type} tone={gift.tone} />
+      <InteractiveGiftPreview
+        type={item.type}
+        config={item.config}
+        note={item.note}
+        variant="keepsake"
+        svgClassName="keepsake-3d-svg"
+        letterId={letterId}
+        token={token}
+        assets={assets}
+      />
       <figcaption>
-        {gift.type}
-        {gift.note && <q dir="auto">{gift.note}</q>}
+        {premadeLabel || studio.label}
+        {item.note && <q dir="auto">{item.note}</q>}
       </figcaption>
     </figure>
   );
 }
+
+function TrayGiftThumb({ gift, letterId, assets }) {
+  const assetKey =
+    gift.type === "necklace"
+      ? gift.config?.photoKey || ""
+      : gift.type === "drawing"
+        ? gift.config?.imageKey || ""
+        : "";
+  const url = useAssetUrl(assetKey, { id: letterId, assets });
+  return (
+    <GiftArtwork3D
+      type={gift.type}
+      config={gift.config}
+      note={gift.note}
+      className="gift-tray-thumb"
+      photoUrl={gift.type === "necklace" ? url : ""}
+      drawingUrl={gift.type === "drawing" ? url : ""}
+    />
+  );
+}
+
+/**
+ * Step 5 Preview & Recipient Keepsakes Section:
+ * Renders all interactive 3D gifts, tactile Photobooth Strip print (with tap-to-enlarge
+ * lightbox), and refined Voice Note keepsake audio card (strictly manual playback).
+ */
 export function Keepsakes({ d, token }) {
-  if (!d.gifts.length && !d.assets.length) return null;
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const items = (d.gifts || []).map((g, i) => normalizeGift(g, i)).filter(Boolean);
+  const giftAssetKeys = collectGiftAssetKeys(items);
+  const visibleAssets = (d.assets || []).filter((m) => !giftAssetKeys.has(m.key));
+  const photoAssets = visibleAssets.filter((m) => m.mime.startsWith("image/"));
+  const audioAsset = visibleAssets.find((m) => m.mime.startsWith("audio/"));
+
+  const photobooth = normalizePhotobooth(d.photobooth);
+  const voiceNote = normalizeVoiceNote(d.voiceNote);
+  const { slots } = resolvePhotoboothSlots(photobooth, photoAssets);
+  const hasPhotoboothPrint = slots.some(Boolean);
+
+  if (!items.length && !hasPhotoboothPrint && !audioAsset) return null;
+
   return (
     <section className="keepsakes" aria-label="Gifts and media">
-      {d.gifts.length > 0 && (
+      {items.length > 0 && (
         <div className="gift-line">
-          {d.gifts.map((g, i) => (
-            <Gift key={i} gift={g} />
+          {items.map((g, i) => (
+            <Gift
+              key={g.id || i}
+              gift={g}
+              letterId={d.id}
+              token={token}
+              assets={d.assets}
+            />
           ))}
         </div>
       )}
-      <div className="memories">
-        {d.assets.map((m, i) => (
-          <div
-            key={m.key}
-            className={m.mime.startsWith("image/") ? "polaroid" : "sound"}
-          >
-            <Asset asset={m} id={d.id} token={token} index={i} />
-          </div>
-        ))}
-      </div>
+
+      {(hasPhotoboothPrint || audioAsset) && (
+        <div className="memories">
+          {hasPhotoboothPrint && (
+            <div className="pb-keepsake-wrap">
+              <PhotoboothStrip
+                photobooth={photobooth}
+                fallbackPhotoAssets={photoAssets}
+                letterId={d.id}
+                token={token}
+                assets={d.assets}
+                variant="print"
+                onInspect={() => setLightboxOpen(true)}
+              />
+            </div>
+          )}
+
+          {audioAsset && (
+            <div className="sound">
+              <VoiceNoteKeepsake
+                asset={audioAsset}
+                letterId={d.id}
+                token={token}
+                assets={d.assets}
+                knownDuration={voiceNote.durationSeconds}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      <PhotoboothLightbox
+        open={lightboxOpen}
+        onClose={() => setLightboxOpen(false)}
+        photobooth={photobooth}
+        fallbackPhotoAssets={photoAssets}
+        letterId={d.id}
+        token={token}
+        assets={d.assets}
+      />
     </section>
   );
 }
-function Uploads({ d, transfer, busy }) {
-  const [rights, setRights] = useState(false),
-    [error, err] = useState(null);
+
+function MediaStudioPanel({ d, change, transfer, busy }) {
+  const [error, err] = useState(null);
+  const [pbOpen, setPbOpen] = useState(false);
   const toast = useToast();
-  const audio = d.assets.some((m) => m.mime.startsWith("audio/"));
-  const photos = d.assets.length - Number(audio);
-  const used = d.assets.reduce((n, m) => n + m.size, 0) / (1024 * 1024);
-  async function send(file, remove) {
-    if (!file && !remove) return;
+
+  const photobooth = normalizePhotobooth(d.photobooth);
+  const voiceNote = normalizeVoiceNote(d.voiceNote);
+  const allAssets = d.assets || [];
+  const giftAssetKeys = collectGiftAssetKeys(d.gifts);
+  const visibleAssets = allAssets.filter((m) => !giftAssetKeys.has(m.key));
+  const photoAssets = visibleAssets.filter((m) => m.mime.startsWith("image/"));
+  const audioAsset = visibleAssets.find((m) => m.mime.startsWith("audio/"));
+
+  const { slots } = resolvePhotoboothSlots(photobooth, photoAssets);
+  const photoCount = slots.filter(Boolean).length;
+
+  const usedBytes = allAssets.reduce((n, m) => n + (m.size || 0), 0);
+  const frameInfo =
+    PHOTOBOOTH_FRAME_COLORS[photobooth.frameColor] ||
+    PHOTOBOOTH_FRAME_COLORS.ivory;
+
+  const layoutTitle =
+    photobooth.layout === 1
+      ? "Single Polaroid"
+      : photobooth.layout === 4 && photobooth.gridMode === "grid"
+        ? "2×2 booth grid"
+        : photobooth.layout === 8
+          ? "8-frame double strip"
+          : `${photobooth.layout}-frame strip`;
+
+  async function uploadPhotoboothBlob(blob) {
     err(null);
     try {
-      if (file) {
-        const maximum = file.type.startsWith("image/")
-          ? limitsMB.photo
-          : limitsMB.audio;
-        if (!file.size || file.size > maximum * 1024 * 1024)
-          throw Error("Choose a nonempty file up to " + maximum + " MB.");
-      }
-      await transfer(file, remove, rights);
-      if (file?.type.startsWith("audio/") || remove?.mime.startsWith("audio/"))
-        setRights(false);
+      return await transfer(blob, null, false, "photobooth");
     } catch (e) {
       if (isSystemError(e)) toast.error(e.message);
-      else err(e);
+      throw e;
     }
   }
+
+  async function detachAsset(asset) {
+    err(null);
+    try {
+      return await transfer(null, asset);
+    } catch (e) {
+      if (isSystemError(e)) toast.error(e.message);
+      throw e;
+    }
+  }
+
+  async function uploadVoiceBlob(blob) {
+    err(null);
+    try {
+      return await transfer(blob, null, true, "voice");
+    } catch (e) {
+      if (isSystemError(e)) toast.error(e.message);
+      throw e;
+    }
+  }
+
   return (
     <section className="uploads extras-panel">
       <div className="extras-panel-head">
-        <h2>Photos & music</h2>
-        <span className="extras-cap-badge">{used.toFixed(1)} / 20 MB</span>
+        <h2>Photos & voice</h2>
       </div>
-      <p className="extras-panel-desc">
-        {used.toFixed(1)} of 20 MB used · 80 MB per account
-      </p>
 
+      {/* Part 1: Photobooth Strip / Frame Studio */}
+      <div className="upload-block is-first">
+        <div className="upload-block-head">
+          <h3>
+            <Camera aria-hidden="true" />
+            <span>Photobooth strip</span>
+          </h3>
+          {photoCount > 0 && (
+            <span
+              className={`extras-cap-badge is-subtle${photoCount >= photobooth.layout ? " is-full" : ""}`}
+            >
+              {photoCount} / {photobooth.layout}
+            </span>
+          )}
+        </div>
+
+        <div className="media-studio-row">
+          <PhotoboothStrip
+            photobooth={photobooth}
+            fallbackPhotoAssets={photoAssets}
+            letterId={d.id}
+            assets={allAssets}
+            variant="mini"
+          />
+          <div className="media-studio-meta">
+            <strong className="media-studio-title">{layoutTitle}</strong>
+            <p className="media-studio-summary">
+              {frameInfo.label}
+              {photobooth.decorations.length > 0
+                ? ` · ${photobooth.decorations.length} ${photobooth.decorations.length === 1 ? "accent" : "accents"}`
+                : ""}
+              {photobooth.caption ? ` · “${photobooth.caption}”` : ""}
+            </p>
+            <button
+              type="button"
+              className="media-studio-trigger"
+              onClick={() => setPbOpen(true)}
+            >
+              <Camera aria-hidden="true" />
+              <span>
+                {photoCount > 0 ? "Customize Photobooth" : "Open Photobooth Studio"}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Part 2: Minimalist One-Tap In-Browser Voice Note Recorder */}
       <div className="upload-block">
         <div className="upload-block-head">
           <h3>
-            <Images aria-hidden="true" />
-            <span>Photos</span>
+            <Mic aria-hidden="true" />
+            <span>Voice note</span>
           </h3>
-          <span
-            className={`extras-cap-badge is-subtle${photos >= 4 ? " is-full" : ""}`}
-          >
-            {photos} / 4
-          </span>
+          {audioAsset && (
+            <span className="extras-cap-badge is-subtle is-full">
+              {voiceNote.durationSeconds > 0
+                ? formatClock(voiceNote.durationSeconds)
+                : "Saved"}
+            </span>
+          )}
         </div>
-        <p className="upload-block-hint">
-          JPEG, PNG or WebP, up to 6 MB and 24 megapixels each.
-        </p>
-        {photos < 4 && (
-          <label className="attach">
-            <Plus aria-hidden="true" />
-            <span>Add a photo</span>
-            <input
-              aria-label="Add a photo"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => {
-                send(e.target.files[0]);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        )}
-      </div>
 
-      <div className="upload-block">
-        <div className="upload-block-head">
-          <h3>
-            <Music2 aria-hidden="true" />
-            <span>A song</span>
-          </h3>
-          <span
-            className={`extras-cap-badge is-subtle${audio ? " is-full" : ""}`}
-          >
-            {audio ? "1 / 1" : "0 / 1"}
-          </span>
-        </div>
-        <p className="upload-block-hint">
-          One MP3 or PCM WAV up to 16 MB. Playback starts only on request.
-        </p>
-        {!audio && (
-          <>
-            <label className="permission">
-              <input
-                type="checkbox"
-                checked={rights}
-                onChange={(e) => setRights(e.target.checked)}
-              />
-              <span>I own this audio or have permission to share it.</span>
-            </label>
-            <label className={"attach" + (!rights ? " inactive" : "")}>
-              <Plus aria-hidden="true" />
-              <span>Add a song</span>
-              <input
-                aria-label="Add a song"
-                type="file"
-                disabled={!rights}
-                accept="audio/mpeg,audio/wav,audio/x-wav,.wav,.mp3"
-                onChange={(e) => {
-                  send(e.target.files[0]);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          </>
-        )}
+        <VoiceNoteRecorder
+          letterId={d.id}
+          voiceNote={voiceNote}
+          audioAsset={audioAsset}
+          assets={allAssets}
+          usedBytes={usedBytes}
+          onUploadVoice={uploadVoiceBlob}
+          onDetachVoice={detachAsset}
+          onChangeVoiceNote={(nextVn) => change({ voiceNote: nextVn })}
+        />
       </div>
 
       {busy && (
@@ -311,246 +403,274 @@ function Uploads({ d, transfer, busy }) {
       )}
       <Alert error={error} onDismiss={() => err(null)} />
 
-      {d.assets.length > 0 && (
-        <div className="attachment-list">
-          {d.assets.map((item, i) => (
-            <div className="attachment" key={item.key}>
-              <div>
-                <Asset asset={item} id={d.id} index={i} />
-              </div>
-              <button
-                type="button"
-                className="extras-icon-btn is-danger"
-                aria-label={
-                  item.mime.startsWith("audio/")
-                    ? "Remove song"
-                    : "Remove photo " + (i + 1)
-                }
-                title={
-                  item.mime.startsWith("audio/")
-                    ? "Remove song"
-                    : "Remove photo " + (i + 1)
-                }
-                onClick={() => send(null, item)}
-              >
-                <Trash2 aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <p className="fine">
-        {d.kind === "self"
-          ? "Attachments stay with your private letter."
-          : "Anyone with the shared link can also access your gifts and attachments."}
-      </p>
+      <PhotoboothStudioModal
+        open={pbOpen}
+        photobooth={photobooth}
+        letterId={d.id}
+        assets={allAssets}
+        fallbackPhotoAssets={photoAssets}
+        usedBytes={usedBytes}
+        onUploadPhoto={uploadPhotoboothBlob}
+        onDetachPhoto={detachAsset}
+        onChangePhotobooth={(nextPb) => change({ photobooth: nextPb })}
+        onClose={() => setPbOpen(false)}
+      />
     </section>
   );
 }
+
+function MusicPanel() {
+  return (
+    <section className="extras-panel" aria-labelledby="music-heading">
+      <div className="extras-panel-head">
+        <h2 id="music-heading">Music</h2>
+        <span className="extras-cap-badge">30 seconds</span>
+      </div>
+      <p className="extras-panel-desc">
+        A song to play as your letter opens.
+      </p>
+      <div className="media-studio-card">
+        <span className="music-record" aria-hidden="true">
+          <Music2 size={16} />
+        </span>
+        <span className="media-studio-title">No song selected</span>
+      </div>
+    </section>
+  );
+}
+
 export function Extras({ d, change, next, back, transfer, busy }) {
-  const [type, choose] = useState(gifts[0]),
-    [tone, tint] = useState("Berry"),
-    [note, setNote] = useState("");
-  const [noteFocused, setNoteFocused] = useState(false);
-  const [editing, setEditing] = useState(-1);
-  function clear() {
-    setEditing(-1);
-    setNote("");
-    choose(gifts[0]);
-    tint("Berry");
+  const giftsList = (d.gifts || [])
+    .map((g, idx) => normalizeGift(g, idx))
+    .filter(Boolean);
+  const atCap = giftsList.length >= MAX_GIFTS;
+
+  const [studioModal, setStudioModal] = useState(null);
+  const [removedUndo, setRemovedUndo] = useState(null);
+
+  function openAddStudio(type) {
+    if (atCap) return;
+    setRemovedUndo(null);
+    setStudioModal({
+      mode: "add",
+      index: -1,
+      gift: createGiftEntry(type),
+    });
   }
-  const cleanNote = sanitizeSingleLine(note, limits.giftNote).trim();
-  const candidate = { type, tone, note: cleanNote };
-  const noteTone = noteFocused
-    ? counterTone(note.length, limits.giftNote)
-    : null;
+
+  function openEditStudio(gift, index) {
+    setRemovedUndo(null);
+    setStudioModal({
+      mode: "edit",
+      index,
+      gift,
+    });
+  }
+
+  function handleSaveGift(entry) {
+    setRemovedUndo(null);
+    if (studioModal?.mode === "edit" && studioModal.index >= 0) {
+      const updated = giftsList.map((item, i) =>
+        i === studioModal.index ? entry : item,
+      );
+      change({ gifts: updated });
+    } else if (giftsList.length < MAX_GIFTS) {
+      change({ gifts: [...giftsList, entry] });
+    }
+    setStudioModal(null);
+  }
+
+  function handleRemoveGift(index) {
+    const target = giftsList[index];
+    if (!target) return;
+    const prevList = [...giftsList];
+    const nextList = giftsList.filter((_, i) => i !== index);
+    setRemovedUndo({
+      label: (GIFT_STUDIO_MAP[target.type] || GIFT_STUDIO_MAP.flowers).label,
+      prevList,
+    });
+    change({ gifts: nextList });
+  }
+
+  function handleUndoRemove() {
+    if (!removedUndo) return;
+    change({ gifts: removedUndo.prevList });
+    setRemovedUndo(null);
+  }
+
+  const countByType = giftsList.reduce((acc, g) => {
+    acc[g.type] = (acc[g.type] || 0) + 1;
+    return acc;
+  }, {});
+
   return (
     <>
       <h1>Gifts & media</h1>
       <div className="extras">
+        {/* Left Panel: 3×3 Interactive Keepsake Gift Studios + Included Gifts Tray */}
         <section className="gift-picker extras-panel">
           <div className="extras-panel-head">
             <h2>Virtual gifts</h2>
             <span
-              className={`extras-cap-badge${d.gifts.length >= 3 ? " is-full" : ""}`}
+              className={`extras-cap-badge${atCap ? " is-full" : ""}`}
             >
-              {d.gifts.length} / 3 included
+              {giftsList.length} / {MAX_GIFTS} included
             </span>
           </div>
-          <p className="extras-panel-desc">
-            Tuck up to three little surprises into your letter.
+          <p className={`extras-panel-desc${atCap ? " is-cap-note" : ""}`}>
+            {atCap
+              ? "Maximum of 3 keepsakes included — edit or remove one below to add another."
+              : "Choose up to three interactive keepsakes to customize and tuck inside your letter."}
           </p>
-          <div className="gift-choices">
-            {gifts.map((g) => {
-              const selected = g === type;
+
+          <div
+            className="gift-studio-grid"
+            role="group"
+            aria-label="Interactive keepsake gift studios"
+          >
+            {GIFT_STUDIOS.map((studio) => {
+              const count = countByType[studio.type] || 0;
               return (
                 <button
-                  key={g}
+                  key={studio.type}
                   type="button"
-                  aria-pressed={selected}
-                  onClick={() => choose(g)}
+                  className={`gift-studio-card${count > 0 ? " has-added" : ""}`}
+                  disabled={atCap}
+                  title={
+                    atCap
+                      ? "3 of 3 gifts included — edit or remove one below to add another"
+                      : `Customize ${studio.label}`
+                  }
+                  onClick={() => openAddStudio(studio.type)}
                 >
-                  {selected && (
-                    <span className="pick-check" aria-hidden="true">
-                      <Check />
+                  {count > 0 && (
+                    <span
+                      className="gift-card-badge"
+                      aria-label={`${count} included`}
+                    >
+                      {count > 1 ? `×${count}` : <Check aria-hidden="true" />}
                     </span>
                   )}
-                  <Art type={g} tone={tone} />
-                  <span className="pick-label">{g}</span>
+                  <TactileCard3D
+                    variant="card"
+                    idleMotion={studio.idleMotion}
+                    disabled={atCap}
+                    className="gift-card-3d"
+                  >
+                    <GiftArtwork3D
+                      type={studio.type}
+                      className="gift-card-svg"
+                    />
+                  </TactileCard3D>
+                  <span className="gift-card-copy">
+                    <span className="gift-card-title">{studio.label}</span>
+                    <span className="gift-card-tagline">{studio.tagline}</span>
+                  </span>
                 </button>
               );
             })}
           </div>
-          <div className="gift-editor">
-            <div className="gift-preview-stage">
-              <Gift gift={candidate} />
-            </div>
-            <div className="gift-editor-controls">
-              <fieldset>
-                <legend>Accent</legend>
-                <div className="gift-tones">
-                  {Object.entries(tones).map(([k, v]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      aria-label={k + " accent"}
-                      aria-pressed={k === tone}
-                      onClick={() => tint(k)}
-                    >
-                      <span style={{ backgroundColor: v }} />
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <label className="gift-note-field">
-                <span className="gift-note-head">
-                  <span>Gift note (optional)</span>
-                  {noteTone && (
-                    <span className={`field-meter is-${noteTone}`}>
-                      {note.length} / {limits.giftNote}
-                    </span>
-                  )}
-                </span>
-                <input
-                  maxLength={limits.giftNote}
-                  placeholder="A little note…"
-                  value={note}
-                  onFocus={() => setNoteFocused(true)}
-                  onBlur={() => setNoteFocused(false)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.preventDefault();
-                  }}
-                  onPaste={(e) => {
-                    const raw = e.clipboardData?.getData("text/plain");
-                    if (typeof raw !== "string") return;
-                    e.preventDefault();
-                    const el = e.currentTarget;
-                    const start = el.selectionStart ?? note.length;
-                    const end = el.selectionEnd ?? note.length;
-                    const before = note.slice(0, start);
-                    const after = note.slice(end);
-                    const cleaned = sanitizeSingleLine(raw, limits.giftNote);
-                    const inserted = truncateCodeUnits(
-                      cleaned,
-                      Math.max(
-                        0,
-                        limits.giftNote - before.length - after.length,
-                      ),
-                    );
-                    const nextVal = before + inserted + after;
-                    setNote(nextVal);
-                    requestAnimationFrame(() => {
-                      if (document.activeElement === el) {
-                        const pos = before.length + inserted.length;
-                        el.setSelectionRange?.(pos, pos);
-                      }
-                    });
-                  }}
-                  onChange={(e) =>
-                    setNote(sanitizeSingleLine(e.target.value, limits.giftNote))
-                  }
-                />
-              </label>
-              <div className="gift-editor-actions">
-                <button
-                  type="button"
-                  className="gift-add-btn"
-                  disabled={d.gifts.length === 3 && editing === -1}
-                  onClick={() => {
-                    change({
-                      gifts:
-                        editing === -1
-                          ? [...d.gifts, candidate]
-                          : d.gifts.map((g, i) =>
-                              i === editing ? candidate : g,
-                            ),
-                    });
-                    clear();
-                  }}
-                >
-                  {editing === -1 ? "Add gift" : "Update gift"}
-                </button>
-                {editing >= 0 && (
-                  <button
-                    type="button"
-                    className="tray-action"
-                    onClick={clear}
-                  >
-                    Cancel
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+
+          {/* Upgraded Included Gifts (X/3) Tray with Edit, Remove & Inline Undo */}
           <div className="gift-bag" aria-live="polite">
             <div className="gift-bag-head">
-              <strong>Included gifts ({d.gifts.length}/3)</strong>
+              <strong>
+                Included gifts ({giftsList.length}/{MAX_GIFTS})
+              </strong>
+              {removedUndo && (
+                <button
+                  type="button"
+                  className="tray-action"
+                  onClick={handleUndoRemove}
+                >
+                  <Undo2 aria-hidden="true" />
+                  <span>Undo remove</span>
+                </button>
+              )}
             </div>
-            {d.gifts.length === 0 ? (
+
+            {giftsList.length === 0 ? (
               <p className="gift-bag-empty">
-                No gifts included yet — choose one above to slip it into your
-                letter.
+                No keepsakes added yet — select any studio above to customize
+                your first gift.
               </p>
             ) : (
-              d.gifts.map((g, i) => (
-                <div className="gift-row" key={i}>
-                  <Art type={g.type} tone={g.tone} />
-                  <span>
-                    {g.type}
-                    {g.note && <small>{g.note}</small>}
-                  </span>
-                  <button
-                    type="button"
-                    className="tray-action gift-edit-btn"
-                    onClick={() => {
-                      choose(g.type);
-                      setNote(g.note);
-                      tint(g.tone);
-                      setEditing(i);
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="extras-icon-btn is-danger"
-                    aria-label={"Remove " + g.type}
-                    title={"Remove " + g.type}
-                    onClick={() => {
-                      change({ gifts: d.gifts.filter((_, j) => i !== j) });
-                      clear();
-                    }}
-                  >
-                    <Trash2 aria-hidden="true" />
-                  </button>
-                </div>
-              ))
+              <div className="gift-tray-list">
+                {giftsList.map((g, i) => {
+                  const studio =
+                    GIFT_STUDIO_MAP[g.type] || GIFT_STUDIO_MAP.flowers;
+                  const summary = summarizeGiftConfig(g);
+                  return (
+                    <div className="gift-tray-card" key={g.id || i}>
+                      <div className="gift-tray-preview" aria-hidden="true">
+                        <TrayGiftThumb
+                          gift={g}
+                          letterId={d.id}
+                          assets={d.assets}
+                        />
+                      </div>
+                      <div className="gift-tray-info">
+                        <span className="gift-tray-name">{studio.label}</span>
+                        {summary && (
+                          <span className="gift-tray-meta">{summary}</span>
+                        )}
+                        {g.note && (
+                          <span className="gift-tray-note" dir="auto">
+                            “{g.note}”
+                          </span>
+                        )}
+                      </div>
+                      <div className="gift-tray-actions">
+                        <button
+                          type="button"
+                          className="extras-icon-btn"
+                          aria-label={`Edit ${studio.label}`}
+                          title={`Edit ${studio.label}`}
+                          onClick={() => openEditStudio(g, i)}
+                        >
+                          <Pencil aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="extras-icon-btn is-danger"
+                          aria-label={`Remove ${studio.label}`}
+                          title={`Remove ${studio.label}`}
+                          onClick={() => handleRemoveGift(i)}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         </section>
-        <Uploads d={d} transfer={transfer} busy={busy} />
+
+        <div className="extras-media-column">
+          <MediaStudioPanel
+            d={d}
+            change={change}
+            transfer={transfer}
+            busy={busy}
+          />
+          <MusicPanel />
+        </div>
       </div>
+
+      <GiftStudioModal
+        open={Boolean(studioModal)}
+        mode={studioModal?.mode || "add"}
+        initialGift={studioModal?.gift || null}
+        atCap={atCap}
+        letterId={d.id}
+        assets={d.assets}
+        onUploadGiftAsset={(blob) => transfer(blob, null, false, "gift")}
+        onSave={handleSaveGift}
+        onClose={() => setStudioModal(null)}
+      />
+
       <StepBar
         back={back}
         backLabel="Stationery"

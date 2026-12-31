@@ -13,9 +13,15 @@ import {
   selectOccasion,
   customize,
   defaults,
+  gifts as legacyGifts,
   styleKeys,
 } from "../shared/catalog.mjs";
 import { validateFields, blankLetter, hydrate } from "../shared/model.mjs";
+import {
+  GIFT_STUDIOS,
+  createGiftEntry,
+  MAX_PHOTOBOOTH_PHOTOS,
+} from "../shared/gifts.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { migrate } from "../server/media.mjs";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -71,6 +77,51 @@ for (const c of collections) {
 }
 console.log(
   "Idempotent schema upgrade, cascade deletion, 40 curated sets across 8 occasions and all pinned finishes passed.",
+);
+assert.equal(GIFT_STUDIOS.length, 9);
+for (const studio of GIFT_STUDIOS) {
+  assert.equal(
+    validateFields({
+      ...initial,
+      gifts: [createGiftEntry(studio.type, { note: "For you" })],
+    }),
+    null,
+    `Default gift studio ${studio.type} should pass validation`,
+  );
+}
+assert.equal(legacyGifts.length, 16);
+for (const legacyType of legacyGifts) {
+  const hydrated = hydrate(
+    JSON.stringify({
+      ...initial,
+      message: "Legacy gift letter.",
+      gifts: [{ type: legacyType, tone: "Lilac", note: "Legacy note" }],
+    }),
+  );
+  assert.equal(hydrated.gifts.length, 1);
+  assert.equal(hydrated.gifts[0].note, "Legacy note");
+  assert.equal(
+    validateFields(hydrated),
+    null,
+    `Legacy gift ${legacyType} must hydrate into valid structured entry`,
+  );
+}
+assert.notEqual(
+  validateFields({
+    ...initial,
+    photobooth: { ...initial.photobooth, layout: 99 },
+  }),
+  null,
+);
+assert.notEqual(
+  validateFields({
+    ...initial,
+    voiceNote: { blobId: "v1", audioUrl: "", durationSeconds: 121, mimeType: "audio/webm" },
+  }),
+  null,
+);
+console.log(
+  "All 9 Gift Studios, 16 legacy gift migrations, photobooth and voice note schemas passed.",
 );
 const axe = readFileSync(
   new URL("../node_modules/axe-core/axe.min.js", import.meta.url),
@@ -269,35 +320,93 @@ await withTestSite(async (browser, base) => {
   assert.equal(await writer.locator("article p").textContent(), message);
   await click(writer, "Birthday");
   await click(writer, "Go to Gifts & media");
-  await click(writer, "Bouquet");
-  await click(writer, "Lilac accent");
-  await writer.getByLabel("Gift note").fill("Wildflowers from the coast");
-  await click(writer, "Add gift");
-  await click(writer, "Teddy bear");
-  await click(writer, "Add gift");
-  await click(writer, "Remove Teddy bear");
-  const attach = writer.getByLabel("Add a photo");
-  await attach.setInputFiles({
-    name: "postcard.jpg",
-    mimeType: "image/jpeg",
-    buffer: photo,
-  });
-  await button(writer, "Remove photo 1").waitFor();
-  assert(await writer.getByLabel("Add a song").isDisabled());
-  await writer.getByLabel(/I own this audio/).check();
-  await writer.getByLabel("Add a song").setInputFiles({
-    name: "silence.wav",
-    mimeType: "audio/wav",
-    buffer: audio,
-  });
-  await button(writer, "Play song").waitFor();
-  await writer.reload();
-  await button(writer, "Play song").waitFor();
-  await check(writer, "03-gifts-and-media");
+  await writer.locator(".gift-studio-grid").waitFor();
+  assert.equal(await writer.locator(".gift-studio-card").count(), 9);
+  await writer
+    .locator(".gift-studio-grid")
+    .getByRole("button", { name: /Flowers/ })
+    .click();
+  const giftDialog = writer.locator("dialog.gift-studio-dialog[open]");
+  await giftDialog.waitFor();
+  await giftDialog.getByRole("button", { name: "Focal Blooms" }).click();
+  await giftDialog
+    .getByRole("button", { name: "Add Stargazer Lily stem" })
+    .click();
+  await giftDialog.getByRole("button", { name: "Soft Linen" }).click();
+  await giftDialog
+    .getByRole("group", { name: "Wrapper color" })
+    .getByRole("button", { name: "Sage", exact: true })
+    .click();
+  await giftDialog
+    .getByLabel(/Little note/)
+    .fill("Wildflowers from the coast");
+  await giftDialog.getByRole("button", { name: "Add to letter" }).click();
+  await writer
+    .locator(".gift-tray-card")
+    .filter({ hasText: "Wildflowers from the coast" })
+    .waitFor();
+  await writer
+    .locator(".gift-studio-grid")
+    .getByRole("button", { name: /Teddy Bear/ })
+    .click();
+  await giftDialog.waitFor();
+  await giftDialog.getByRole("button", { name: "Add to letter" }).click();
+  await button(writer, "Remove Teddy Bear").click();
+  await button(writer, "Undo remove").waitFor();
+  assert.equal(await writer.locator(".gift-tray-card").count(), 1);
+  await writer.locator(".gift-studio-grid").getByRole("button", { name: /Book/ }).click();
+  const dedication = "For a quiet afternoon.";
+  await giftDialog.locator("textarea").fill(dedication);
+  await click(writer, "Add to letter");
+  await button(writer, "Edit Book").waitFor();
+  // Configure Photobooth Strip settings inside the full Photobooth Studio modal
+  await click(writer, "Open Photobooth Studio");
+  const pbDialog = writer.locator("dialog.pb-studio-dialog[open]");
+  await pbDialog.waitFor();
+  await pbDialog.getByRole("button", { name: "8 Double" }).click();
+  await pbDialog.getByRole("button", { name: "Blush Pink" }).click();
+  await pbDialog.getByRole("button", { name: "Classic Booth Frame Marks" }).click();
+  await pbDialog
+    .getByLabel(/Little note on strip/)
+    .fill("Coastline memories");
+  await pbDialog.getByRole("button", { name: "Done" }).click();
+  await button(writer, "Record voice note").waitFor();
+  await saved(writer);
   const id = writer.url().split("/").pop();
   let d = await request(writer, "get", { id });
+  const send = (p, data, type, rights = "yes", letter = d) =>
+    post(p, "upload", data, {
+      "Content-Type": type,
+      "X-Letter-Id": letter.id,
+      "X-Revision": String(letter.updated),
+      "X-Audio-Rights": rights,
+    });
+  const photoUpload = await send(writer, photo, "image/jpeg");
+  assert.equal(photoUpload.status(), 200);
+  d = { ...d, ...(await photoUpload.json()) };
+  const audioUpload = await send(writer, audio, "audio/wav", "yes", d);
+  assert.equal(audioUpload.status(), 200);
+  d = { ...d, ...(await audioUpload.json()) };
+  await writer.reload();
+  await button(writer, "Customize Photobooth").waitFor();
+  await button(writer, "Play audio").waitFor();
+  await check(writer, "03-gifts-and-media");
+  d = await request(writer, "get", { id });
   assert.equal(d.assets.length, 2);
-  assert.equal(d.gifts[0].tone, "Lilac");
+  assert.equal(d.gifts[0].type, "flowers");
+  assert.equal(d.gifts[0].config.mode, "custom");
+  assert.equal(d.gifts[0].config.wrapStyle, "linen");
+  assert.equal(d.gifts[0].config.wrapColor, "sage");
+  assert(
+    d.gifts[0].config.stems.some((s) => s.stemId === "stargazer-lily") &&
+      d.gifts[0].config.stems.some((s) => s.stemId === "blush-peony"),
+  );
+  assert.equal(d.gifts[0].note, "Wildflowers from the coast");
+  assert.equal(d.gifts[1].config.hiddenQuote, dedication);
+  assert.equal(d.photobooth.layout, 8);
+  assert.equal(d.photobooth.frameColor, "blush");
+  assert(d.photobooth.decorations.includes("booth-marks"));
+  assert.equal(d.photobooth.caption, "Coastline memories");
   assert.equal(d.opening, "Party");
   const [imageKey, songKey] = d.assets.map((a) => a.key);
   const binary = await request(writer, "media", { key: imageKey, id });
@@ -315,13 +424,6 @@ await withTestSite(async (browser, base) => {
     await request(other, "media", { key, id }, 404);
     await request(other, "detach", { key, id, updated: d.updated }, 404);
   }
-  const send = (p, data, type, rights = "yes", letter = d) =>
-    post(p, "upload", data, {
-      "Content-Type": type,
-      "X-Letter-Id": letter.id,
-      "X-Revision": String(letter.updated),
-      "X-Audio-Rights": rights,
-    });
   assert.equal((await send(other, photo, "image/jpeg")).status(), 404);
   assert.equal((await send(writer, photo, "image/png")).status(), 415);
   assert.equal(
@@ -330,6 +432,18 @@ await withTestSite(async (browser, base) => {
   );
   assert.equal(
     (await send(writer, Buffer.from("fake"), "audio/mpeg")).status(),
+    415,
+  );
+  assert.equal(
+    (await send(writer, Buffer.from("fake-webm"), "audio/webm")).status(),
+    415,
+  );
+  assert.equal(
+    (await send(writer, Buffer.from("fake-mp4"), "audio/mp4")).status(),
+    415,
+  );
+  assert.equal(
+    (await send(writer, Buffer.from("fake-ogg"), "audio/ogg")).status(),
     415,
   );
   assert.equal((await send(writer, audio, "audio/wav", "no")).status(), 400);
@@ -343,13 +457,25 @@ await withTestSite(async (browser, base) => {
   await request(
     writer,
     "save",
-    { ...d, gifts: [{ type: "Fake", tone: "Berry", note: "Hi" }] },
+    { ...d, gifts: [{ type: "Fake", note: "Hi" }] },
+    400,
+  );
+  await request(
+    writer,
+    "save",
+    { ...d, photobooth: { ...d.photobooth, layout: 99 } },
+    400,
+  );
+  await request(
+    writer,
+    "save",
+    { ...d, voiceNote: { blobId: "v", audioUrl: "", durationSeconds: 200, mimeType: "audio/webm" } },
     400,
   );
   await request(writer, "save", { ...d, opening: "Fake" }, 400);
   await request(writer, "save", { ...d, stamp: "../../x" }, 400);
   console.log(
-    "Birthday draft, pinned choices, gift removal, media permissions, metadata, signature and size checks passed.",
+    "Birthday draft, pinned choices, 9 gift studios, photobooth config, media permissions, metadata, signature and size checks passed.",
   );
   await click(writer, "Opening style");
   await click(writer, "Memory Scrapbook");
@@ -362,7 +488,7 @@ await withTestSite(async (browser, base) => {
   assert.equal((await request(writer, "get", { id })).token, null);
   await click(writer, "Preview");
   await writer.locator(".delivery").waitFor();
-  await writer.locator(".polaroid img").waitFor();
+  await writer.locator(".pb-strip img").waitFor();
   await check(writer, "05-birthday-preview");
   await click(writer, "Create shareable link");
   await click(writer, "Create link");
@@ -372,16 +498,19 @@ await withTestSite(async (browser, base) => {
   await button(reader, "Open letter").waitFor();
   await check(reader, "06-mobile-envelope");
   await button(reader, "Open letter").press("Enter");
-  await reader.locator(".polaroid img").waitFor();
-  await button(reader, "Play song").waitFor();
+  await reader.locator(".pb-strip img").waitFor();
+  await button(reader, "Play audio").waitFor();
   assert(await reader.locator("audio").evaluate((el) => el.paused));
   await check(reader, "07-mobile-letter");
-  await click(reader, "Play song");
-  await button(reader, "Pause song").waitFor();
-  await click(reader, "Mute song");
+  await click(reader, "Open book");
+  await reader.getByRole("region", { name: "Book dedication page" }).getByText(dedication, { exact: false }).waitFor();
+  await click(reader, "Close book");
+  await click(reader, "Play audio");
+  await button(reader, "Pause audio").waitFor();
+  await click(reader, "Mute audio");
   assert(await reader.locator("audio").evaluate((el) => el.muted));
-  await click(reader, "Unmute song");
-  await click(reader, "Pause song");
+  await click(reader, "Unmute audio");
+  await click(reader, "Pause audio");
   await animated.goto(url);
   await button(animated, "Open letter").hover();
   assert.equal(
@@ -403,7 +532,7 @@ await withTestSite(async (browser, base) => {
   assert.equal(access.assets.length, 2);
   for (const key of [imageKey, songKey])
     await request(reader, "media", { key, token });
-  await writer.locator("header nav a").click();
+  await writer.locator("header nav").getByRole("link", { name: "My Letters" }).click();
   await click(writer, "Revoke link");
   await writer
     .getByRole("dialog")
@@ -415,8 +544,16 @@ await withTestSite(async (browser, base) => {
     await request(reader, "media", { key, token }, 404);
   await click(writer, "Edit draft");
   await click(writer, "Go to Gifts & media");
-  await click(writer, "Remove photo 1");
-  await button(writer, "Remove photo 1").waitFor({ state: "detached" });
+  await click(writer, "Customize Photobooth");
+  const pbEditDialog = writer.locator("dialog.pb-studio-dialog[open]");
+  await pbEditDialog.waitFor();
+  await pbEditDialog
+    .getByRole("button", { name: "Remove photo in slot 1" })
+    .click();
+  await pbEditDialog
+    .getByRole("button", { name: "Remove photo in slot 1" })
+    .waitFor({ state: "detached" });
+  await pbEditDialog.getByRole("button", { name: "Done" }).click();
   await request(writer, "media", { id, key: imageKey }, 404);
   d = await request(writer, "get", { id });
   await request(writer, "delete", {
@@ -427,7 +564,7 @@ await withTestSite(async (browser, base) => {
   await request(writer, "media", { id, key: songKey }, 404);
   const extra = await request(writer, "new", { kind: "self" }, 201);
   let limitTest = await request(writer, "get", extra);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < MAX_PHOTOBOOTH_PHOTOS; i++) {
     const response = await send(writer, photo, "image/jpeg", "no", limitTest);
     assert.equal(response.status(), 200);
     limitTest = { ...limitTest, ...(await response.json()) };
@@ -457,9 +594,9 @@ await withTestSite(async (browser, base) => {
     message: "A private test.",
   });
   await writer.goto(base + "#extras/" + extra.id);
-  await click(writer, "Play song");
-  await button(writer, "Pause song").waitFor();
-  await click(writer, "Pause song");
+  await click(writer, "Play audio");
+  await button(writer, "Pause audio").waitFor();
+  await click(writer, "Pause audio");
   const locked = await request(writer, "finish", {
     ...extra,
     ...rev,
@@ -468,7 +605,7 @@ await withTestSite(async (browser, base) => {
   await request(writer, "media", { ...extra, key: record.assets[0].key }, 404);
   await request(writer, "delete", { ...locked, confirmDelete: true });
   console.log(
-    "Four-photo limit, silent MP3 playback and scheduled attachment lock passed.",
+    "Eight-photo photobooth limit, silent MP3 playback and scheduled attachment lock passed.",
   );
   console.log(
     "Isolated receiver, manual silent audio, reduced motion, skip, asset revocation and cleanup passed.",
@@ -543,8 +680,14 @@ await withTestSite(async (browser, base) => {
     }
     await click(other, "Gifts & media");
     if (occasion === "Debut") {
-      await click(other, "Balloons");
-      await click(other, "Add gift");
+      await other
+        .locator(".gift-studio-grid")
+        .getByRole("button", { name: /Balloons/ })
+        .click();
+      await other
+        .locator("dialog.gift-studio-dialog[open]")
+        .getByRole("button", { name: "Add to letter" })
+        .click();
       await check(other, "10-mobile-gifts");
     }
     await click(other, "Opening style");

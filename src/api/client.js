@@ -104,49 +104,129 @@ export function draftWriter(initial, onStatus) {
   return writeDraft;
 }
 
-export async function uploadMedia(file, id, updated, rights) {
+function normalizeUploadMime(raw) {
+  const clean = String(raw || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (clean === "image/jpg") return "image/jpeg";
+  return clean;
+}
+
+function networkUploadError(message) {
+  const err = new Error(
+    message ||
+      "Connection hiccup while uploading your file. Check your connection and try again.",
+  );
+  err.network = true;
+  return err;
+}
+
+async function fetchUploadWithRetry(url, init, retries = 1) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(init.timeoutMs || 60000),
+      });
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+      }
+    }
+  }
+  throw networkUploadError(
+    lastErr?.name === "TimeoutError"
+      ? "Upload timed out. Please try again."
+      : "Couldn’t reach the server to finish this upload. Please try again.",
+  );
+}
+
+export async function uploadMedia(file, id, updated, rights, purpose = "") {
+  const cleanMime = normalizeUploadMime(file?.type);
+  let bytes;
+  try {
+    bytes = await file.arrayBuffer();
+  } catch {
+    throw new Error("Could not read the selected file. Please choose it again.");
+  }
+  const byteSize = bytes.byteLength;
   const target = await api("prepare", {
     id,
     updated,
     rights,
-    mime: file.type,
-    size: file.size,
+    purpose: purpose || undefined,
+    mime: cleanMime,
+    size: byteSize,
   });
   if (!target.local) {
-    const response = await fetch(target.url, {
-      method: "PUT",
-      body: file,
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      redirect: "error",
-      headers: { "Content-Type": file.type },
-      signal: AbortSignal.timeout(120000),
+    const response = await fetchUploadWithRetry(
+      target.url,
+      {
+        method: "PUT",
+        body: bytes,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        redirect: "error",
+        headers: { "Content-Type": cleanMime },
+        timeoutMs: 120000,
+      },
+      1,
+    );
+    if (!response.ok) {
+      const err = new Error("The private upload failed. Please try again.");
+      err.status = response.status;
+      throw err;
+    }
+    return api("complete", {
+      id,
+      updated,
+      key: target.key,
+      purpose: purpose || undefined,
     });
-    if (!response.ok) throw new Error("The private upload failed. Try again.");
-    return api("complete", { id, updated, key: target.key });
   }
-  const response = await fetch("/api/upload", {
-    method: "POST",
-    headers: {
-      "Content-Type": file.type,
-      "X-Letter": "1",
-      "X-Letter-Id": id,
-      "X-Revision": String(updated),
-      "X-Audio-Rights": rights ? "yes" : "no",
+  const headers = {
+    "Content-Type": cleanMime,
+    "X-Letter": "1",
+    "X-Letter-Id": id,
+    "X-Revision": String(updated),
+    "X-Audio-Rights": rights ? "yes" : "no",
+  };
+  if (purpose) headers["X-Asset-Purpose"] = purpose;
+  const response = await fetchUploadWithRetry(
+    "/api/upload",
+    {
+      method: "POST",
+      headers,
+      body: bytes,
+      timeoutMs: 60000,
     },
-    signal: AbortSignal.timeout(60000),
-    body: file,
-  });
-  const result = await response.json();
-  if (!response.ok)
-    throw new Error(result.error || "Could not attach this file.");
+    1,
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) {
+    const err = new Error(
+      result?.error ||
+        (response.status === 413
+          ? "This file is too large to upload. Try a smaller photo."
+          : response.status >= 500
+            ? "The server couldn’t save this file right now. Please try again."
+            : "Could not attach this file. Please try again."),
+    );
+    err.status = response.status;
+    throw err;
+  }
   return result;
 }
 // Guard hash navigation and refresh while a file is being replaced or stored.
 export function trackTransfer(task) {
   unsaved = true;
-  pending = task().finally(() => {
+  const run = task().finally(() => {
     unsaved = false;
   });
-  return pending;
+  // Keep the flush barrier settle-only so a failed upload never poisons Retry or future uploads.
+  pending = run.catch(() => {});
+  return run;
 }

@@ -1,3 +1,5 @@
+import { DEFAULT_PHOTOBOOTH, DEFAULT_VOICE_NOTE } from "./gifts.mjs";
+
 // Values here are stable storage keys. Old letters keep their original finishes.
 export const paperColors = {
   Cream: "#fffbf5",
@@ -381,6 +383,8 @@ export const defaults = {
   pinned: [],
   stickers: [],
   gifts: [],
+  photobooth: { ...DEFAULT_PHOTOBOOTH, decorations: [], photos: [] },
+  voiceNote: { ...DEFAULT_VOICE_NOTE },
   ps: "",
   psMode: "scratch",
   psPin: "",
