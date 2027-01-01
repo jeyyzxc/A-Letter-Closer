@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
-  account,
   button,
   click,
   openMenu,
@@ -109,10 +108,10 @@ const tests = async (browser, base) => {
   const msg =
     "dear-friend <i>Hello</i> & <script>never()</script>\nA new line.";
 
-  await request(reader, "session", {}, 403, { "Sec-Fetch-Site": "cross-site" });
-  await request(reader, "session", {}, 403, { "Sec-Fetch-Site": "same-site" });
-  await request(reader, "session", {}, 403, { Origin: "https://example.org" });
-  await request(reader, "session", {}, 200, { "Sec-Fetch-Site": "same-origin" });
+  await request(reader, "desk", {}, 403, { "Sec-Fetch-Site": "cross-site" });
+  await request(reader, "desk", {}, 403, { "Sec-Fetch-Site": "same-site" });
+  await request(reader, "desk", {}, 403, { Origin: "https://example.org" });
+  await request(reader, "desk", {}, 200, { "Sec-Fetch-Site": "same-origin" });
 
   const landingRequests = [];
   const recordLanding = (r) => landingRequests.push(new URL(r.url()).pathname);
@@ -122,7 +121,7 @@ const tests = async (browser, base) => {
   await desktop.evaluate(() => document.fonts.ready);
   await button(desktop, "Write to someone").click({ trial: true });
   desktop.off("request", recordLanding);
-  assert.deepEqual(landingRequests.filter((path) => path.startsWith("/api/")), ["/api/session"]);
+  assert.deepEqual(landingRequests.filter((path) => path.startsWith("/api/")), ["/api/desk"]);
   assert(!landingRequests.some((path) => /\/assets\/(Compose|Auth|Letters|Schedule|workspace)-/.test(path)));
   const script = landingRequests.find((path) => path.endsWith(".js"));
   const assetResponse = await desktop.request.get(base + script.slice(1));
@@ -160,9 +159,6 @@ const tests = async (browser, base) => {
   await desktop.locator(".brand").click();
   await desktop.waitForURL(base + "#");
   await click(desktop, "Write to someone");
-  await desktop.waitForURL(base + "#login/someone");
-  await button(desktop.locator("form"), "Sign in").waitFor();
-  await account(desktop, "first.user@example.com");
   await desktop.locator("textarea").waitFor();
   await check(desktop);
   const id = desktop.url().split("/").pop();
@@ -418,8 +414,7 @@ const tests = async (browser, base) => {
   assert.equal(received.ps, "");
   assert.equal(received.psPin, undefined);
   await request(reader, "unlock-ps", { token: key, pin: "0000" }, 403);
-  await request(reader, "get", { id }, 401);
-  await request(reader, "list", {}, 401);
+  await request(reader, "get", { id }, 404);
   await request(desktop, "list", {}, 403, { Origin: "https://other.invalid" });
   const receiverRequests = [];
   reader.on("request", (r) => {
@@ -457,8 +452,8 @@ const tests = async (browser, base) => {
   );
 
   await library(desktop);
-  await click(desktop, "Shared");
-  assert.equal(await desktop.locator("#count-shared").textContent(), "1");
+  await click(desktop, "Sent");
+  assert.equal(await desktop.locator("#count-sent").textContent(), "1");
   assert.equal(
     await desktop.locator(".mini-envelope .wax-press").getAttribute("data-seal-design"),
     draft.sealDesign,
@@ -473,7 +468,7 @@ const tests = async (browser, base) => {
     .getByRole("button", { name: "Revoke link" })
     .click();
   await button(desktop, "Edit draft").waitFor();
-  assert.equal(await desktop.locator("#count-shared").textContent(), "0");
+  assert.equal(await desktop.locator("#count-sent").textContent(), "0");
   assert.equal(await desktop.locator("#count-draft").textContent(), "1");
   await click(later, "Open letter");
   await later.getByText(/invalid, revoked/).waitFor();
@@ -491,216 +486,7 @@ const tests = async (browser, base) => {
 
   await mobile.goto(base);
   await button(mobile, "Write to myself").tap();
-  await mobile.waitForURL(base + "#login/self");
-  await button(mobile.locator("form"), "Sign in").waitFor();
-  await mobile.getByRole("link", { name: "Create account" }).tap();
-  await mobile.waitForURL(base + "#register/self");
-  await mobile.locator("#confirm-password").waitFor();
-  assert.equal(await mobile.locator(".auth-art").count(), 0);
-  assert.equal(await mobile.locator(".privacy-note").count(), 0);
-  assert.equal(
-    await mobile.getByRole("button", { name: "Continue with Google" }).innerText(),
-    "",
-  );
-  assert.equal(
-    await mobile
-      .getByRole("button", { name: "Continue with Facebook" })
-      .innerText(),
-    "",
-  );
-  // Persistent visible labels above inputs with helpful example-based placeholders and registration-focused copy
-  assert.equal(
-    await mobile.locator("#email").getAttribute("type"),
-    "email",
-  );
-  assert.equal(
-    await mobile.locator("#email").getAttribute("placeholder"),
-    "e.g., juandelacruz@example.com",
-  );
-  assert.equal(
-    await mobile.locator("#password").getAttribute("placeholder"),
-    "Create a password",
-  );
-  assert.equal(
-    await mobile.locator("#confirm-password").getAttribute("placeholder"),
-    "Re-enter your password",
-  );
-  assert.equal(
-    (await mobile.locator('label[for="email"]').innerText()).trim(),
-    "Email",
-  );
-  assert.match(
-    await mobile.locator(".auth-sub").innerText(),
-    /Create an account/,
-  );
-  // Resting & empty: field title starts inside the input and example placeholder stays hidden
-  const emailInputBox = await mobile.locator("#email").boundingBox();
-  const emailRestingLabelBox = await mobile
-    .locator('label[for="email"]')
-    .boundingBox();
-  assert(
-    emailRestingLabelBox.y >= emailInputBox.y &&
-      emailRestingLabelBox.y + emailRestingLabelBox.height <=
-        emailInputBox.y + emailInputBox.height,
-  );
-  assert.equal(
-    await mobile
-      .locator("#confirm-password")
-      .evaluate((el) => getComputedStyle(el, "::placeholder").opacity),
-    "0",
-  );
-  // Clicking/focusing an empty field moves its title outside above the input and reveals its placeholder text
-  await mobile.locator("#confirm-password").click();
-  const confirmInputBox = await mobile
-    .locator("#confirm-password")
-    .boundingBox();
-  const confirmFloatedLabelBox = await mobile
-    .locator('label[for="confirm-password"]')
-    .boundingBox();
-  assert(
-    confirmFloatedLabelBox.y + confirmFloatedLabelBox.height <=
-      confirmInputBox.y + 1,
-  );
-  assert.equal(
-    await mobile
-      .locator("#confirm-password")
-      .evaluate((el) => getComputedStyle(el, "::placeholder").opacity),
-    "1",
-  );
-  assert.equal(
-    await mobile.locator("#confirm-password").getAttribute("placeholder"),
-    "Re-enter your password",
-  );
-  // Blurring while still empty returns the title inside and hides the placeholder again
-  await mobile.locator("#confirm-password").blur();
-  const confirmReturnedLabelBox = await mobile
-    .locator('label[for="confirm-password"]')
-    .boundingBox();
-  assert(
-    confirmReturnedLabelBox.y >= confirmInputBox.y &&
-      confirmReturnedLabelBox.y + confirmReturnedLabelBox.height <=
-        confirmInputBox.y + confirmInputBox.height,
-  );
-  assert.equal(
-    await mobile
-      .locator("#confirm-password")
-      .evaluate((el) => getComputedStyle(el, "::placeholder").opacity),
-    "0",
-  );
-  // Show-on-focus helper text & password checklist: hidden by default and tip removed
-  assert.equal(await mobile.locator(".pw-tip").count(), 0);
-  assert.equal(await mobile.locator("#email-hint").isVisible(), false);
-  assert.equal(await mobile.locator("#password-rules").isVisible(), false);
-  // Email helper reveals on focus, collapses on empty blur, and persists inline error on invalid blur
-  await mobile.locator("#email").click();
-  assert.equal(await mobile.locator("#email-hint").isVisible(), true);
-  assert.equal(
-    await mobile.locator("#email").getAttribute("aria-describedby"),
-    "email-hint",
-  );
-  await mobile.locator("#email").blur();
-  assert.equal(await mobile.locator("#email-hint").isVisible(), false);
-  assert.equal(await mobile.locator("#email-error").count(), 0);
-  await mobile.locator("#email").fill("not-an-email");
-  await mobile.locator("#email").blur();
-  assert.match(
-    await mobile.locator("#email-error").innerText(),
-    /valid email address/,
-  );
-  await mobile.locator("#email").fill("valid.blur@example.com");
-  await mobile.locator("#email").blur();
-  assert.equal(await mobile.locator("#email-error").count(), 0);
-  assert.equal(await mobile.locator("#email-hint").isVisible(), false);
-  await mobile.locator("#email").fill("");
-  await mobile.locator("#email").blur();
-  // Password checklist reveals on focus, stays open when toggling eye button, collapses on empty or satisfied blur
-  await mobile.locator("#password").click();
-  assert.equal(await mobile.locator("#password-rules").isVisible(), true);
-  assert.equal(
-    await mobile.locator("#password").getAttribute("aria-describedby"),
-    "password-rules",
-  );
-  await mobile.getByRole("button", { name: "Show password" }).click();
-  assert.equal(await mobile.locator("#password-rules").isVisible(), true);
-  await mobile.getByRole("button", { name: "Hide password" }).click();
-  await mobile.locator("#password").blur();
-  assert.equal(await mobile.locator("#password-rules").isVisible(), false);
-  await mobile.locator("#password").fill("Quiet#Morning2026");
-  assert.equal(
-    await mobile.locator("#password-rules .pw-checklist li.met").count(),
-    4,
-  );
-  await mobile.locator("#password").blur();
-  assert.equal(await mobile.locator("#password-rules").isVisible(), false);
-  await mobile.locator("#password").fill("");
-  await mobile.locator("#password").blur();
-  assert.equal(await mobile.locator(".auth-submit .auth-submit-icon").count(), 1);
-  // 1) Inline field validation on Register: empty submit flags inline errors (including required consent), focuses first invalid, no toast & no form alert
-  assert.equal(await mobile.locator("#accept-terms").isChecked(), false);
-  await click(mobile, "Create account");
-  await mobile.locator("#email-error").waitFor();
-  await mobile.locator("#password-error").waitFor();
-  await mobile.locator("#confirm-password-error").waitFor();
-  await mobile.locator("#accept-terms-error").waitFor();
-  assert.equal(
-    await mobile.locator("#email").getAttribute("aria-invalid"),
-    "true",
-  );
-  assert.match(
-    (await mobile.locator("#email").getAttribute("aria-describedby")) || "",
-    /email-error/,
-  );
-  assert.equal(
-    await mobile.locator("#accept-terms").getAttribute("aria-invalid"),
-    "true",
-  );
-  assert.equal(
-    await mobile.locator("#accept-terms").getAttribute("aria-describedby"),
-    "accept-terms-error",
-  );
-  assert.equal(
-    await mobile.evaluate(() => document.activeElement?.id),
-    "email",
-  );
-  assert.equal(await mobile.locator(".auth-form-alert").count(), 0);
-  assert.equal(await mobile.locator(".toast-card").count(), 0);
-  // Invalid email syntax shows inline error immediately on edit after submit
-  await mobile.locator("#email").fill("not-an-email");
-  assert.match(
-    await mobile.locator("#email-error").innerText(),
-    /valid email address/,
-  );
-  // Non-destructive legal modal preserves form inputs while viewing Terms & Privacy
-  await mobile.locator("#email").fill("second.user@example.com");
-  await mobile.locator("#password").fill("Synthetic#Letter2026!");
-  await mobile.locator("#confirm-password").fill("Synthetic#Letter2026!");
-  await mobile
-    .locator(".consent-label")
-    .getByRole("link", { name: "Terms of Service" })
-    .click();
-  await mobile.locator("dialog.legal-dialog[open]").waitFor();
-  assert.equal(await mobile.locator("#accept-terms").isChecked(), false);
-  await mobile
-    .locator("dialog.legal-dialog")
-    .getByRole("tab", { name: "Privacy Policy" })
-    .click();
-  await mobile
-    .locator("dialog.legal-dialog")
-    .getByRole("heading", { name: "Privacy Policy" })
-    .waitFor();
-  await mobile.keyboard.press("Escape");
-  assert.equal(await mobile.locator("dialog.legal-dialog[open]").count(), 0);
-  assert.equal(
-    await mobile.locator("#email").inputValue(),
-    "second.user@example.com",
-  );
-  assert.equal(
-    await mobile.locator("#password").inputValue(),
-    "Synthetic#Letter2026!",
-  );
-  await check(mobile);
-  await account(mobile, "second.user@example.com");
-  await mobile.locator(".toast-card.toast-success").getByText("Account created!").waitFor();
+  await mobile.locator("textarea").waitFor();
   await mobile.locator("textarea").fill("private-text only for me");
   await saved(mobile);
   await mobile.reload();
@@ -744,80 +530,18 @@ const tests = async (browser, base) => {
       404,
     );
   const listing = await request(desktop, "list");
-  assert.equal(listing.length, 1);
-  assert.equal(listing[0].message, undefined);
+  assert.equal(listing.letters.length, 1);
+  assert.equal(listing.letters[0].message, undefined);
   await desktop.goto(mobile.url());
   await desktop.getByText(/deleted or unavailable/).waitFor();
   assert(!(await desktop.locator("body").innerText()).includes("private-text"));
   await library(mobile);
-  await click(mobile, "Private");
+  await click(mobile, "Sent");
   await click(mobile, "View");
   await mobile.locator("article").waitFor();
-  await openMenu(mobile);
-  await mobile
-    .locator("header.header")
-    .getByRole("menuitem", { name: "Sign out", exact: true })
-    .click();
-  await button(mobile, "Write to someone").waitFor();
-  await request(mobile, "get", { id: privateId }, 401);
-  await openMenu(mobile);
-  await click(mobile, "Sign in");
-  assert.equal(
-    await mobile.locator("#email").getAttribute("placeholder"),
-    "Enter your email",
-  );
-  // 2) Form-level alert banner on failed login: generic anti-enumeration error, dismissible, auto-vanishes after 3s, never a toast
-  await mobile.locator("#email").fill("second.user@example.com");
-  await mobile.locator("#password").fill("Wrong#Password2026!");
-  await click(mobile, "Sign in");
-  const authAlert = mobile.locator('.auth-form-alert[role="alert"]');
-  await authAlert.waitFor();
-  assert.match(await authAlert.innerText(), /Incorrect email or password\./);
-  assert.equal(await mobile.locator(".toast-card.toast-error").count(), 0);
-  await check(mobile);
-  await authAlert.getByRole("button", { name: "Dismiss alert" }).click();
-  assert.equal(await authAlert.count(), 0);
-  // Confirm the form alert banner automatically vanishes after 3 seconds
-  await click(mobile, "Sign in");
-  await authAlert.waitFor();
-  await authAlert.waitFor({ state: "detached", timeout: 4500 });
-  // 3) Global network/system error routes to deduplicated corner toast (not form banner)
-  await mobile.route("**/api/login", (r) => r.abort(), { times: 2 });
-  await click(mobile, "Sign in");
-  await mobile
-    .locator(".toast-card.toast-error")
-    .getByText("Connection error. Please try again.")
-    .waitFor();
-  await click(mobile, "Sign in");
-  await mobile.waitForTimeout(120);
-  assert.equal(await mobile.locator(".toast-card.toast-error").count(), 1);
-  assert.equal(await mobile.locator(".auth-form-alert").count(), 0);
-  await mobile
-    .locator(".toast-card.toast-error")
-    .getByRole("button", { name: "Dismiss notification" })
-    .click();
-  assert.equal(await mobile.locator(".toast-card.toast-error").count(), 0);
-  await account(mobile, "second.user@example.com", "Sign in");
-  await mobile
-    .locator(".toast-card.toast-success")
-    .getByText("Signed in successfully.")
-    .waitFor();
-  // Successful Sign in directs straight into creating a letter (#create) on Step 1 (Write a letter)
-  await mobile.getByRole("heading", { name: "Write a letter" }).waitFor();
-  assert.match(mobile.url(), /#create$/);
-  assert.equal(
-    await mobile
-      .locator(".kind-switch")
-      .getByRole("button", { name: "Write to someone" })
-      .getAttribute("aria-pressed"),
-    "true",
-  );
-  await mobile.locator("textarea").waitFor();
-  assert.equal(await mobile.locator(".occasion-bar").count(), 0);
-  await check(mobile);
-  // My Letters remains accessible from the header navigation without creating phantom drafts
+  // My Letters -> Write a letter opens #create cleanly without creating phantom drafts
   await library(mobile);
-  await mobile.getByRole("link", { name: "Write a letter" }).tap();
+  await mobile.locator(".collection-top").getByRole("link", { name: "Write a letter" }).tap();
   const recipientChoice = mobile.getByRole("group", { name: "Who is this letter for" });
   await recipientChoice.waitFor();
   assert.match(mobile.url(), /#create$/);
@@ -853,11 +577,11 @@ const tests = async (browser, base) => {
   );
   await text(mobile, "Letter removed.");
   assert.equal(await mobile.locator("#count-all").textContent(), "0");
-  await mobile.getByText(/haven’t written/).waitFor();
+  await mobile.getByText(/Your desk is quiet/).waitFor();
   await request(mobile, "get", { id: privateId }, 404);
   await check(mobile);
   console.log(
-    "Mobile self flow, concurrent updates, owner isolation, sign-out, sign-in and deletion passed.",
+    "Mobile self flow, concurrent updates, owner isolation and deletion passed.",
   );
 
   const second = await request(desktop, "get", { id });
@@ -885,98 +609,6 @@ const tests = async (browser, base) => {
   await request(reader, "read", { token: shared.token }, 404);
   await request(desktop, "new", { kind: "invalid" }, 400);
   await request(desktop, "new", { kind: "someone", draft: { message: "x".repeat(4001) } }, 400);
-  // Email, password complexity (8+ chars, upper & lower, number, special char), and consent policy checks
-  await request(
-    desktop,
-    "register",
-    { email: "not-an-email", password: "Quiet#Morning2026", acceptedTerms: true },
-    400,
-  );
-  await request(
-    desktop,
-    "register",
-    { email: "user@localhost", password: "Quiet#Morning2026", acceptedTerms: true },
-    400,
-  );
-  await request(
-    desktop,
-    "register",
-    { email: "juan..delacruz@example.com", password: "Quiet#Morning2026", acceptedTerms: true },
-    400,
-  );
-  await request(
-    desktop,
-    "register",
-    { email: "juan dela@example.com", password: "Quiet#Morning2026", acceptedTerms: true },
-    400,
-  );
-  await request(
-    desktop,
-    "register",
-    { email: "guard.short@example.com", password: "Aa1!567", acceptedTerms: true },
-    400,
-  );
-  await request(
-    desktop,
-    "register",
-    { email: "guard.nocase@example.com", password: "lowercase123!", acceptedTerms: true },
-    400,
-  );
-  await request(
-    desktop,
-    "register",
-    { email: "guard.nonum@example.com", password: "NoNumberHere!", acceptedTerms: true },
-    400,
-  );
-  await request(
-    desktop,
-    "register",
-    { email: "guard.nosym@example.com", password: "NoSymbol1234", acceptedTerms: true },
-    400,
-  );
-  await request(
-    desktop,
-    "register",
-    {
-      email: "guard.mismatch@example.com",
-      password: "Quiet#Morning2026",
-      confirmPassword: "Different#Password2026",
-      acceptedTerms: true,
-    },
-    400,
-  );
-  // Backend rejects registration without explicit Terms & Privacy consent
-  await request(
-    reader,
-    "register",
-    {
-      email: "no.consent@example.com",
-      password: "Quiet#Morning2026",
-      confirmPassword: "Quiet#Morning2026",
-      acceptedTerms: false,
-    },
-    400,
-  );
-  // Accepts a valid email + password meeting all 4 rules + consent and supports case-insensitive login
-  await request(
-    reader,
-    "register",
-    {
-      email: "jerome.test@example.com",
-      password: "betatesting0101@J",
-      confirmPassword: "betatesting0101@J",
-      acceptedTerms: true,
-    },
-    200,
-  );
-  await request(reader, "logout", {}, 200);
-  await request(
-    reader,
-    "login",
-    { email: "Jerome.Test@EXAMPLE.COM", password: "betatesting0101@J" },
-    200,
-  );
-  await request(reader, "logout", {}, 200);
   // Standalone Terms of Service and Privacy Policy pages are accessible via footer links
   await desktop.goto(base);
   await desktop.locator("footer.site-footer").getByRole("link", { name: "Terms of Service" }).click();
@@ -985,24 +617,6 @@ const tests = async (browser, base) => {
   await desktop.locator("footer.site-footer").getByRole("link", { name: "Privacy Policy" }).click();
   await desktop.locator(".legal-sheet").getByRole("heading", { name: "Privacy Policy" }).waitFor();
   await check(desktop);
-  // Per-account brute-force lockout after 5 failed attempts on a dedicated target email
-  for (let attempt = 0; attempt < 5; attempt++) {
-    await request(
-      reader,
-      "login",
-      { email: "lockout.target@example.com", password: "Wrong#Password2026!" },
-      401,
-    );
-  }
-  await request(
-    reader,
-    "login",
-    { email: "lockout.target@example.com", password: "Wrong#Password2026!" },
-    429,
-  );
-  await request(reader, "oauth", { provider: "google", intent: "login" }, 501);
-  await request(reader, "oauth", { provider: "facebook", intent: "register" }, 501);
-  await request(reader, "oauth", { provider: "unknown" }, 400);
   await click(mobile, "Write to myself");
   await mobile.locator("textarea").fill("For tomorrow.");
   await click(mobile, "Continue");
@@ -1059,32 +673,17 @@ const tests = async (browser, base) => {
     [1360, "Write to someone", "someone"],
     [375, "Write to myself", "self"],
   ]) {
-    const returning = await page(width);
-    await returning.goto(base);
-    await click(returning, label);
-    await returning.waitForURL(base + "#login/" + kind);
-    await button(returning.locator("form"), "Sign in").waitFor();
-    const signInRequests = [];
-    returning.on("request", (r) => {
-      const path = new URL(r.url()).pathname;
-      if (path.startsWith("/api/")) signInRequests.push(path);
-    });
-    await account(returning, "first.user@example.com", "Sign in");
-    await returning.locator("textarea").waitFor();
-    assert.deepEqual(signInRequests, ["/api/login", "/api/new"]);
-    const draft = await request(returning, "get", {
-      id: returning.url().split("/").pop(),
+    const fresh = await page(width);
+    await fresh.goto(base);
+    await click(fresh, label);
+    await fresh.locator("textarea").waitFor();
+    const draft = await request(fresh, "get", {
+      id: fresh.url().split("/").pop(),
     });
     assert.equal(draft.kind, kind);
-    await returning.goto(base);
-    await button(returning, label).click({ trial: true });
-    await request(returning, "logout");
-    await click(returning, label);
-    await returning.waitForURL(base + "#login/" + kind);
-    await button(returning.locator("form"), "Sign in").waitFor();
-    await returning.close();
+    await fresh.close();
   }
-  console.log("Both writing choices open sign-in and resume the selected letter type.");
+  console.log("Both writing choices open the composer immediately with zero auth wall.");
   const db = join(tmpdir(), "alc-" + randomUUID() + ".sqlite");
   try {
     const persistent = await page(1024);
@@ -1092,7 +691,6 @@ const tests = async (browser, base) => {
     await withServer(db, async (url) => {
       await persistent.goto(url);
       await click(persistent, "Write to myself");
-      await account(persistent, "returning.writer@example.com");
       await persistent
         .locator("textarea")
         .fill("Remember this after a restart.");
@@ -1110,7 +708,7 @@ const tests = async (browser, base) => {
   } finally {
     rmSync(db, { force: true });
   }
-  console.log("Draft and session survived a file-backed SQLite restart.");
+  console.log("Draft and anonymous desk survived a file-backed SQLite restart.");
   assert.deepEqual([...violations], []);
   assert.deepEqual(errors, []);
   console.log(

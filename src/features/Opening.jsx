@@ -185,13 +185,24 @@ export function Reveal({
     if (busy || letter) return;
     wait(true);
     fail(null);
-    // Strict user-gesture playback only: never auto-start soundtrack on envelope open.
+    const isAutoPlayableMusic = (track) =>
+      Boolean(track && (track.kind === "song" || track.kind === "musicBox"));
+    // User gesture ("Open letter" click/swipe): auto-start attached music seamlessly.
+    if (isAutoPlayableMusic(soundtrack)) {
+      audioCtrl.play(soundtrack);
+    }
     try {
       const value = token
         ? await api("read", { token })
         : openPrivate
           ? await openPrivate()
           : design;
+      if (!isAutoPlayableMusic(soundtrack)) {
+        const resolved = resolveLetterSoundtrack(design, value);
+        if (isAutoPlayableMusic(resolved)) {
+          audioCtrl.play(resolved);
+        }
+      }
       const openingKey =
         value?.opening && openingMetaMap[value.opening]
           ? value.opening

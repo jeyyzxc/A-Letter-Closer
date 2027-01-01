@@ -1,4 +1,5 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+export const digest = (text) => createHash("sha256").update(text).digest("hex");
 export const token = () => randomBytes(32).toString("hex");
 export const validId = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
 export const problem = (status, message, field) =>

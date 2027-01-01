@@ -1,14 +1,13 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
-  ChevronDown,
+  ArrowLeft,
   Menu,
   Mail,
-  Settings,
   X,
   LoaderCircle,
   CircleAlert,
 } from "lucide-react";
-import { go, isSystemError } from "../api/client";
+import { isSystemError } from "../api/client";
 import { useModalScrollLock } from "./scrollLock";
 import { useTheme } from "./theme";
 
@@ -175,89 +174,6 @@ export function WriteMyselfIcon() {
   );
 }
 
-export function SignOutIcon() {
-  return (
-    <svg
-      className="nav-auth-icon is-signout"
-      viewBox="0 0 22 22"
-      fill="none"
-      aria-hidden="true"
-    >
-      {/* Warm cotton-tinted open doorway threshold */}
-      <path
-        d="M12.2 6.4 V5.1 C12.2 4.1 11.4 3.3 10.4 3.3 H5.6 C4.4 3.3 3.4 4.3 3.4 5.5 V16.5 C3.4 17.7 4.4 18.7 5.6 18.7 H10.4 C11.4 18.7 12.2 17.9 12.2 16.9 V15.6"
-        fill="var(--auth-door, #f6eae0)"
-        stroke="currentColor"
-        strokeWidth="1.45"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Subtle burgundy wax latch detail */}
-      <circle
-        cx="6.1"
-        cy="11"
-        r="1.2"
-        fill="var(--auth-wax, #8d2438)"
-      />
-      {/* Clean outgoing exit arrow */}
-      <g className="nav-auth-arrow">
-        <path
-          d="M9.8 11 H18.8 M15.4 7.6 L19 11 L15.4 14.4"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </g>
-    </svg>
-  );
-}
-
-function SignInSealIcon() {
-  return (
-    <svg
-      className="nav-auth-icon is-signin"
-      viewBox="0 0 22 22"
-      fill="none"
-      aria-hidden="true"
-    >
-      {/* Hanging burgundy wax seal medallion */}
-      <line
-        x1="11"
-        y1="1.2"
-        x2="11"
-        y2="4.4"
-        stroke="currentColor"
-        strokeOpacity="0.55"
-        strokeWidth="1.05"
-        strokeLinecap="round"
-      />
-      <g className="nav-auth-seal">
-        <path
-          d="M11 3.9 C13.8 3.6 16.5 5 17.6 7.3 C18.7 9.6 18.4 12.6 17.1 15 C15.7 17.3 13.3 18.6 10.6 18.4 C7.7 18.2 5.2 16.7 4.2 14.2 C3.3 11.8 3.8 8.7 5.3 6.6 C6.8 4.4 8.8 4.1 11 3.9 Z"
-          fill="var(--auth-wax, #8d2438)"
-          stroke="var(--auth-wax-ring, #5e1424)"
-          strokeWidth="0.85"
-        />
-        <circle
-          cx="11"
-          cy="11.2"
-          r="4.7"
-          fill="none"
-          stroke="var(--auth-mark, #faf0e6)"
-          strokeOpacity="0.38"
-          strokeWidth="0.75"
-        />
-        <path
-          d="M11 13.7 C11 13.7 8.4 12 8.4 10.4 C8.4 9.5 9.1 8.8 9.9 8.8 C10.45 8.8 10.85 9.1 11 9.7 C11.15 9.1 11.55 8.8 12.1 8.8 C12.9 8.8 13.6 9.5 13.6 10.4 C13.6 12 11 13.7 11 13.7 Z"
-          fill="var(--auth-mark, #faf0e6)"
-          fillOpacity="0.94"
-        />
-      </g>
-    </svg>
-  );
-}
-
 function ThemeModeIcon({ dark }) {
   return (
     <span className={`nav-theme-orb${dark ? " is-dark" : ""}`} aria-hidden="true">
@@ -409,9 +325,8 @@ export function Brand({ entering, onIntroEnd }) {
     </a>
   );
 }
-export function Header({ page, owner, signOut, busy }) {
+export function Header({ page }) {
   const [menu, setMenu] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
   const { isDark, toggleTheme } = useTheme();
   const [brandIntro, setBrandIntro] = useState(
     () =>
@@ -421,10 +336,7 @@ export function Header({ page, owner, signOut, busy }) {
   );
   const [navIntro, setNavIntro] = useState(() => brandIntro);
   const toggle = useRef();
-  const accountBtn = useRef();
-  const accountWrap = useRef();
   const header = useRef();
-  const initial = owner ? owner[0].toUpperCase() : "";
 
   useEffect(() => {
     if (pendingHeaderIntro) pendingHeaderIntro = false;
@@ -446,24 +358,14 @@ export function Header({ page, owner, signOut, busy }) {
   }, []);
 
   useEffect(() => {
-    if (!menu && !accountOpen) return;
+    if (!menu) return;
     function close(e) {
       if (e.key === "Escape") {
-        if (accountOpen) {
-          setAccountOpen(false);
-          accountBtn.current?.focus();
-        } else if (menu) {
-          setMenu(false);
-          toggle.current?.focus();
-        }
+        setMenu(false);
+        toggle.current?.focus();
       }
-      if (e.type === "pointerdown") {
-        if (accountOpen && !accountWrap.current?.contains(e.target)) {
-          setAccountOpen(false);
-        }
-        if (menu && !header.current?.contains(e.target)) {
-          setMenu(false);
-        }
+      if (e.type === "pointerdown" && !header.current?.contains(e.target)) {
+        setMenu(false);
       }
     }
     document.addEventListener("keydown", close);
@@ -472,25 +374,7 @@ export function Header({ page, owner, signOut, busy }) {
       document.removeEventListener("keydown", close);
       document.removeEventListener("pointerdown", close);
     };
-  }, [menu, accountOpen]);
-
-  function onPopoverKeyDown(e) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
-    const items = [...e.currentTarget.querySelectorAll('[role="menuitem"]:not(:disabled)')];
-    if (!items.length) return;
-    e.preventDefault();
-    const index = items.indexOf(document.activeElement);
-    if (e.key === "Home") items[0].focus();
-    else if (e.key === "End") items[items.length - 1].focus();
-    else if (e.key === "ArrowDown") items[(index + 1) % items.length].focus();
-    else items[(index - 1 + items.length) % items.length].focus();
-  }
-
-  function handleSignOut() {
-    setAccountOpen(false);
-    setMenu(false);
-    signOut?.();
-  }
+  }, [menu]);
 
   return (
     <header
@@ -499,7 +383,6 @@ export function Header({ page, owner, signOut, busy }) {
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) {
           setMenu(false);
-          setAccountOpen(false);
         }
       }}
     >
@@ -508,7 +391,6 @@ export function Header({ page, owner, signOut, busy }) {
         onClick={(e) => {
           if (e.target.closest("a")) {
             setMenu(false);
-            setAccountOpen(false);
           }
         }}
       >
@@ -517,9 +399,21 @@ export function Header({ page, owner, signOut, busy }) {
           onIntroEnd={() => setBrandIntro(false)}
         />
         <div className="header-controls">
+          <nav id="nav" className={menu ? "expanded" : ""} aria-label="Main">
+            <a
+              className={`nav-letters stationery-button is-quiet${navIntro ? " nav-intro-1" : ""}`}
+              href="#letters"
+              aria-current={page === "letters" ? "page" : undefined}
+              onAnimationEnd={() => setNavIntro(false)}
+            >
+              <LettersNavIcon />
+              <span className="nav-letters-label">My Letters</span>
+            </a>
+          </nav>
+
           <button
             type="button"
-            className={`stationery-button nav-theme${navIntro ? " nav-intro-1" : ""}`}
+            className={`stationery-button nav-theme${navIntro ? " nav-intro-2" : ""}`}
             aria-label={isDark ? "Switch to light mode" : "Switch to night mode"}
             aria-pressed={isDark}
             title={isDark ? "Light mode" : "Night mode"}
@@ -528,102 +422,6 @@ export function Header({ page, owner, signOut, busy }) {
             <ThemeModeIcon dark={isDark} />
           </button>
 
-          <nav id="nav" className={menu ? "expanded" : ""} aria-label="Main">
-            <a
-              className={`nav-letters stationery-button is-quiet${navIntro ? " nav-intro-1" : ""}`}
-              href={owner ? "#letters" : "#login/letters"}
-              aria-current={page === "letters" ? "page" : undefined}
-            >
-              <LettersNavIcon />
-              <span className="nav-letters-label">My Letters</span>
-            </a>
-
-            {owner ? (
-              <div className="nav-account-wrap" ref={accountWrap}>
-                <button
-                  type="button"
-                  ref={accountBtn}
-                  className={`stationery-button nav-account${accountOpen ? " is-open" : ""}${navIntro ? " nav-intro-2" : ""}`}
-                  aria-haspopup="menu"
-                  aria-expanded={accountOpen}
-                  aria-controls={accountOpen ? "account-menu-popover" : undefined}
-                  aria-current={page === "account" ? "page" : undefined}
-                  onAnimationEnd={() => setNavIntro(false)}
-                  onClick={() => setAccountOpen((open) => !open)}
-                >
-                  <span className="nav-account-avatar" aria-hidden="true">
-                    {initial}
-                  </span>
-                  <span>My Account</span>
-                  <ChevronDown
-                    className={`nav-account-caret${accountOpen ? " is-open" : ""}`}
-                    aria-hidden="true"
-                  />
-                </button>
-
-                {(accountOpen || menu) && (
-                  <div
-                    id="account-menu-popover"
-                    role="menu"
-                    aria-label="My Account"
-                    className={`account-popover${accountOpen ? " is-open" : ""}`}
-                    onKeyDown={onPopoverKeyDown}
-                  >
-                    <span className="account-popover-eyebrow">Currently in</span>
-                    <a
-                      href="#account"
-                      role="menuitem"
-                      className="account-popover-profile"
-                    >
-                      <span className="account-popover-avatar" aria-hidden="true">
-                        {initial}
-                      </span>
-                      <span className="account-popover-identity">
-                        <strong title={owner}>{owner}</strong>
-                        <span className="account-popover-sub">Personal</span>
-                      </span>
-                    </a>
-
-                    <span className="account-popover-rule" aria-hidden="true" />
-
-                    <a
-                      href="#account"
-                      role="menuitem"
-                      className={`account-popover-item${page === "account" ? " is-current" : ""}`}
-                    >
-                      <Settings aria-hidden="true" />
-                      <span>Account settings</span>
-                    </a>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="account-popover-item is-signout"
-                      disabled={busy}
-                      onClick={handleSignOut}
-                    >
-                      <SignOutIcon />
-                      <span>{busy ? "Signing out…" : "Sign out"}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <button
-                type="button"
-                className={`nav-auth stationery-button${navIntro ? " nav-intro-2" : ""}`}
-                disabled={busy}
-                onAnimationEnd={() => setNavIntro(false)}
-                onClick={() => {
-                  setMenu(false);
-                  go("login");
-                }}
-              >
-                <SignInSealIcon />
-                <span>Sign in</span>
-              </button>
-            )}
-          </nav>
-
           <button
             type="button"
             ref={toggle}
@@ -631,10 +429,7 @@ export function Header({ page, owner, signOut, busy }) {
             aria-label="Menu"
             aria-expanded={menu}
             aria-controls="nav"
-            onClick={() => {
-              setAccountOpen(false);
-              setMenu(!menu);
-            }}
+            onClick={() => setMenu(!menu)}
           >
             {menu ? <X /> : <Menu />}
           </button>
@@ -679,10 +474,49 @@ export function Footer() {
       </div>
 
       <div className="footer-inner">
-        <a className="footer-brand" href="#">
-          <img src="/favicon.svg" width="32" height="32" alt="" />
-          <span>A Letter Closer</span>
-        </a>
+        <div className="footer-brand-row">
+          <a className="footer-brand" href="#">
+            <img src="/favicon.svg" width="32" height="32" alt="" />
+            <span>A Letter Closer</span>
+          </a>
+          <span className="footer-tag" aria-label="by jeyyzxc">
+            <svg
+              className="footer-tag-shoulder"
+              viewBox="0 0 20 22"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                className="footer-tag-cord"
+                d="M0.8 11.4 C4 9.7 6.8 10.4 10.2 11"
+                stroke="currentColor"
+                strokeWidth="1.1"
+                strokeLinecap="round"
+              />
+              <path
+                className="footer-tag-nose-fill"
+                d="M20 0.75 H13 L7 9.2 C6.25 10.25 6.25 11.75 7 12.8 L13 21.25 H20 Z"
+              />
+              <path
+                className="footer-tag-nose-stroke"
+                d="M20 0.75 H13 L7 9.2 C6.25 10.25 6.25 11.75 7 12.8 L13 21.25 H20"
+                strokeWidth="1.1"
+                strokeLinejoin="round"
+              />
+              <circle
+                className="footer-tag-hole"
+                cx="12.9"
+                cy="11"
+                r="2.2"
+                strokeWidth="1.05"
+              />
+            </svg>
+            <span className="footer-tag-body">
+              <span className="footer-tag-by">by</span>
+              <strong className="footer-tag-author">jeyyzxc</strong>
+            </span>
+          </span>
+        </div>
         <p className="footer-motto">
           For the hearts you love, including your own.
         </p>
@@ -697,9 +531,30 @@ export function Footer() {
           <a href="#privacy">Privacy Policy</a>
         </nav>
 
-        <p className="footer-copy">© 2026 A Letter Closer</p>
+        <p className="footer-copy">© 2027 A Letter Closer</p>
       </div>
     </footer>
+  );
+}
+
+export function BackButton({
+  label = "Back",
+  onClick,
+  disabled = false,
+  className = "",
+  ...rest
+}) {
+  return (
+    <button
+      type="button"
+      className={`stationery-button back-button ${className}`.trim()}
+      disabled={disabled}
+      onClick={onClick}
+      {...rest}
+    >
+      <ArrowLeft aria-hidden="true" />
+      <span>{label}</span>
+    </button>
   );
 }
 

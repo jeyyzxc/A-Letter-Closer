@@ -2,17 +2,16 @@ import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { hydrate } from "../shared/model.mjs";
 import { problem, validId } from "./common.mjs";
-import { digest } from "./postgres.mjs";
 import {
-  signIn,
-  loginName,
-  accountProfile,
-  updatePassword,
-  closeAccount,
-  age,
+  DESK_AGE,
+  createDesk,
+  hashDeskCode,
+  hashDeskToken,
+  normalizeDeskCode,
+  recordReceivedLetter,
+  restoreDeskByCode,
   throttle,
-  startOAuth,
-} from "./auth.mjs";
+} from "./desk.mjs";
 import { attach, download } from "./attachments.mjs";
 import { letters } from "./letters.mjs";
 import { dispatchDueReminders } from "./notifications.mjs";
@@ -20,9 +19,20 @@ import { lookupItunesTrack, searchItunesTracks } from "./music.mjs";
 
 const localHosts = ["127.0.0.1", "localhost"];
 const denied = () => problem(403, "Request not allowed.");
+
+function clientIp(req, secure) {
+  return (
+    (secure
+      ? req.get("x-vercel-forwarded-for")?.split(",")[0]?.trim()
+      : "") ||
+    req.ip ||
+    "unknown"
+  );
+}
+
 export function application(store, { dist, secure = false, cronSecret } = {}) {
   const app = express();
-  const cookie = secure ? "__Host-alc" : "alc";
+  const cookie = secure ? "__Host-alc_desk" : "alc_desk";
   const opts = { httpOnly: true, sameSite: "lax", secure, path: "/" };
   const pattern = new RegExp("(?:^|;\\s*)" + cookie + "=([a-f0-9]{64})(?:;|$)");
   app.disable("x-powered-by");
@@ -60,15 +70,102 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     next();
   });
   if (dist) {
-    // Vite fingerprints these assets. HTML and all private API responses
-    // retain the default no-store policy.
-    app.use("/assets", express.static(dist + "/assets", {
-      setHeaders: (res) => {
-        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-      },
-    }));
+    app.use(
+      "/assets",
+      express.static(dist + "/assets", {
+        setHeaders: (res) => {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        },
+      }),
+    );
     app.use(express.static(dist, { cacheControl: false }));
   }
+
+  // Direct permanent Time-Capsule & shared letter path: /l/<token> -> /#read/<token>
+  app.get("/l/:token", (req, res) => {
+    const t = req.params.token;
+    if (!validId(t)) return res.redirect(302, "/#read/invalid");
+    res.redirect(302, "/#read/" + t);
+  });
+
+  // Public read endpoint with strict server-side UTC time-lock enforcement
+  app.get("/api/letters/public/:token", async (req, res) => {
+    const site = req.get("sec-fetch-site");
+    if (site && site !== "same-origin" && site !== "none") throw denied();
+    const share = validId(req.params.token) ? req.params.token : "";
+    if (!share)
+      throw problem(
+        404,
+        "This link is invalid, revoked or the letter was deleted.",
+      );
+    const payload = await store.tx({ share, write: false }, async (db) => {
+      const row = await db.get(
+        "SELECT id,status,body,open_at,is_time_capsule FROM letters WHERE token=? AND status IN ('shared','private')",
+        share,
+      );
+      if (!row)
+        throw problem(
+          404,
+          "This link is invalid, revoked or the letter was deleted.",
+        );
+      const data = hydrate(row.body);
+      const openAtMs = row.open_at
+        ? Date.parse(row.open_at)
+        : Number(data.opensAt || 0);
+      const isTimeCapsule =
+        row.status === "private" && data.kind === "self" && openAtMs > 0;
+      const isShared = row.status === "shared" && data.kind === "someone";
+      if (!isShared && !isTimeCapsule)
+        throw problem(
+          404,
+          "This link is invalid, revoked or the letter was deleted.",
+        );
+
+      const now = Date.now();
+      if (isTimeCapsule && openAtMs > now) {
+        return {
+          locked: true,
+          isTimeCapsule: true,
+          openAt: new Date(openAtMs).toISOString(),
+          opensAt: openAtMs,
+          serverNow: now,
+          recipientName: data.to || "Myself",
+          senderName: data.sender || "",
+          envelopeStyle: {
+            envelope: data.envelope,
+            seal: data.seal,
+            sealDesign: data.sealDesign,
+            opening: data.opening,
+          },
+        };
+      }
+
+      const psLocked = data.psMode === "pin" && Boolean(data.ps?.trim());
+      const {
+        psPin,
+        ps,
+        notifyOrigin,
+        reminderSentAt,
+        reminderClaimedAt,
+        reminderAttempts,
+        reminderNextTryAt,
+        ...letter
+      } = data;
+      return {
+        locked: false,
+        isTimeCapsule,
+        ...(isTimeCapsule && {
+          openAt: new Date(openAtMs).toISOString(),
+          opensAt: openAtMs,
+        }),
+        ...letter,
+        psLocked,
+        ps: psLocked ? "" : ps,
+        assets: await db.assets(row.id),
+      };
+    });
+    res.json(payload);
+  });
   if (store.cloud) {
     app.get("/api/maintenance", async (req, res) => {
       if (!cronSecret || req.get("authorization") !== "Bearer " + cronSecret)
@@ -79,7 +176,9 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       const origin =
         process.env.APP_URL ||
         process.env.PUBLIC_APP_URL ||
-        (req.get("host") ? (secure ? "https://" : "http://") + req.get("host") : "");
+        (req.get("host")
+          ? (secure ? "https://" : "http://") + req.get("host")
+          : "");
       const reminders = await dispatchDueReminders(store, {
         appUrl: origin,
       }).catch((err) => {
@@ -95,7 +194,6 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         check = "STORAGE";
         await store.storage.check();
       } catch (error) {
-        // No raw driver errors, request data, credentials or object paths.
         if (check === "POSTGRES" && error.code === "28P01") check = "DB_AUTH";
         if (check === "STORAGE" && error.$metadata?.httpStatusCode === 403)
           check = "S3_AUTH";
@@ -106,19 +204,27 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     });
   } else {
     app.use(
-      ["/api/login", "/api/register", "/api/oauth", "/api/password", "/api/delete-account"],
+      "/api/desk-restore",
       rateLimit({
-        limit: 30,
+        limit: 12,
         windowMs: 60000,
-        message: { error: "Please wait a minute before trying again." },
+        message: { error: "Too many restore attempts. Please wait a minute." },
       }),
     );
     app.use(
       ["/api/new", "/api/finish"],
       rateLimit({
-        limit: 60,
+        limit: 45,
         windowMs: 60000,
         message: { error: "Too many letter requests. Please pause a moment." },
+      }),
+    );
+    app.use(
+      ["/api/prepare", "/api/upload", "/api/complete"],
+      rateLimit({
+        limit: 60,
+        windowMs: 60000,
+        message: { error: "Too many media uploads. Please pause a moment." },
       }),
     );
     app.use(
@@ -150,14 +256,12 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       express.raw({ type: () => true, inflate: false, limit: "25mb" }),
     );
   }
+
   app.get("/api/music/search", async (req, res) => {
     const site = req.get("sec-fetch-site");
     if (site && site !== "same-origin" && site !== "none") throw denied();
     if (store.cloud) {
-      const ip = secure
-        ? req.get("x-vercel-forwarded-for")?.split(",")[0] || req.ip
-        : req.ip;
-      await throttle(store, ip, "music", 30);
+      await throttle(store, clientIp(req, secure), "music", 30);
     }
     const q = typeof req.query.q === "string" ? req.query.q : "";
     try {
@@ -170,19 +274,18 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       });
     }
   });
+
   app.get("/api/music/lookup", async (req, res) => {
     const site = req.get("sec-fetch-site");
     if (site && site !== "same-origin" && site !== "none") throw denied();
     if (store.cloud) {
-      const ip = secure
-        ? req.get("x-vercel-forwarded-for")?.split(",")[0] || req.ip
-        : req.ip;
-      await throttle(store, ip, "music", 30);
+      await throttle(store, clientIp(req, secure), "music", 30);
     }
     const id = typeof req.query.id === "string" ? req.query.id : "";
     try {
       const { track } = await lookupItunesTrack(id);
-      if (!track) return res.status(404).json({ error: "Track unavailable.", track: null });
+      if (!track)
+        return res.status(404).json({ error: "Track unavailable.", track: null });
       res.json({ track });
     } catch (err) {
       res.status(err?.status || 503).json({
@@ -191,98 +294,294 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       });
     }
   });
+
   app.use(express.json({ limit: "64kb", inflate: false }));
+
   app.post("/api/:action", async (req, res) => {
-    const { action } = req.params,
-      body = req.body;
+    const { action } = req.params;
+    const body = req.body;
     if (!body || Array.isArray(body) || typeof body !== "object")
       throw problem(400, "Missing request data.");
-    const auth = ["register", "login"].includes(action);
-    if (action === "oauth") {
-      const origin = (secure ? "https://" : "http://") + req.get("host");
-      const flow = startOAuth(body, origin);
-      return res.json({ authorizeUrl: flow.authorizeUrl });
-    }
+
+    const allowedActions = new Set([
+      "desk",
+      "desk-restore",
+      "list",
+      "new",
+      "get",
+      "save",
+      "save-qr",
+      "finish",
+      "revoke",
+      "edit",
+      "open",
+      "delete",
+      "remove-received",
+      "seal",
+      "read",
+      "unlock-ps",
+      "media",
+      "prepare",
+      "upload",
+      "complete",
+      "detach",
+    ]);
+    if (!allowedActions.has(action))
+      throw problem(404, "Endpoint not found.");
+
+    const ip = clientIp(req, secure);
     const share =
       ["read", "seal", "media", "unlock-ps"].includes(action) &&
       validId(body.token)
         ? body.token
         : "";
-    const session = req.headers.cookie?.match(pattern)?.[1];
-    if (action === "session" && !session) return res.json({ owner: null });
-    const ctx = {
-      session: session ? digest(session) : "",
-      login: auth ? loginName(body, { register: action === "register" }) : "",
-      share,
-      write:
-        !auth &&
-        !["session", "account", "get", "read", "seal", "list", "media", "unlock-ps"].includes(
-          action,
-        ),
-    };
-    if (
-      store.cloud &&
-      (auth ||
-        action === "unlock-ps" ||
-        action === "password" ||
-        action === "delete-account" ||
-        action === "prepare" ||
-        action === "new" ||
-        action === "finish")
-    ) {
-      const ip = secure
-        ? req.get("x-vercel-forwarded-for")?.split(",")[0] || req.ip
-        : req.ip;
-      if (action === "unlock-ps") {
-        await throttle(store, ip, "ps-ip", 20);
-        if (share) await throttle(store, share, "ps-link", 8);
-      } else {
-        const bucket =
-          action === "prepare"
-            ? "media"
-            : action === "new" || action === "finish"
-              ? "write"
-              : "auth";
-        const cap = bucket === "write" ? 60 : 30;
-        await throttle(store, ip, bucket, cap);
+    const rawCookieToken = req.headers.cookie?.match(pattern)?.[1] || "";
+    const backupCodeRaw = !rawCookieToken ? req.get("x-desk-backup") || "" : "";
+    const restoreCodeNorm =
+      action === "desk-restore"
+        ? normalizeDeskCode(body.code)
+        : backupCodeRaw
+          ? normalizeDeskCode(backupCodeRaw)
+          : null;
+
+    // Quiet anti-spam guardrails (always run outside store.tx to prevent nested pool checkouts)
+    const deskThrottleKey = rawCookieToken ? hashDeskToken(rawCookieToken) : ip;
+    if (action === "unlock-ps") {
+      if (store.cloud) {
+        await throttle(store, ip, "ps-ip", 20, 60000, "Too many PIN attempts. Try again in a minute.");
       }
+      if (share) {
+        await throttle(store, share, "ps-link", 8, 60000, "Too many PIN attempts. Try again in a minute.");
+      }
+    } else if (action === "desk-restore") {
+      await throttle(
+        store,
+        ip,
+        "desk-restore",
+        10,
+        60000,
+        "Too many restore attempts. Please wait a minute.",
+      );
+    } else if (["new", "finish"].includes(action)) {
+      if (store.cloud) {
+        await throttle(
+          store,
+          ip,
+          "publish-ip",
+          40,
+          60000,
+          "Too many letter requests. Please pause a moment.",
+        );
+      }
+      await throttle(
+        store,
+        deskThrottleKey,
+        "publish-desk",
+        30,
+        60000,
+        "You’ve created or sealed several letters quickly. Please pause a moment.",
+      );
+    } else if (["prepare", "upload", "complete"].includes(action)) {
+      if (store.cloud) {
+        await throttle(
+          store,
+          ip,
+          "media-ip",
+          45,
+          60000,
+          "Too many media uploads. Please pause a moment.",
+        );
+      }
+      await throttle(
+        store,
+        deskThrottleKey,
+        "media-desk",
+        40,
+        60000,
+        "Too many media uploads in a short moment. Please pause briefly.",
+      );
     }
-    const withSession = body.withSession === true && ["get", "list", "seal", "new", "account"].includes(action);
+
+    const needsNewDeskCheck =
+      !rawCookieToken &&
+      !restoreCodeNorm &&
+      action !== "desk-restore" &&
+      !(action === "media" && Boolean(share));
+    if (needsNewDeskCheck) {
+      const deskLimit =
+        process.env.NODE_ENV === "test" ? 120 : store.cloud ? 25 : 80;
+      await throttle(
+        store,
+        ip,
+        "desk-create",
+        deskLimit,
+        10 * 60 * 1000,
+        "Too many new desks created recently. Please wait a few minutes.",
+      );
+    }
+
+    const ctx = {
+      deskTokenHash: rawCookieToken ? hashDeskToken(rawCookieToken) : "",
+      deskCodeHash: restoreCodeNorm ? hashDeskCode(restoreCodeNorm) : "",
+      share,
+      write: !["desk", "get", "read", "seal", "list", "media", "unlock-ps"].includes(action),
+    };
+
+    const withDesk =
+      body.withDesk === true &&
+      ["get", "list", "seal", "new"].includes(action);
+
+    let mintedToken = null;
+    let resolvedDeskId = null;
+
     const result = await store.tx(ctx, async (db) => {
-      const page = (data) => withSession ? { owner: db.owner || null, data } : data;
-      if (auth)
-        return signIn(db, ctx, body.password, action === "register", {
-          termsVersion: body.termsVersion,
-        });
-      if (action === "session") return { owner: db.owner || null };
-      if (action === "logout") {
-        await db.run("DELETE FROM sessions WHERE hash=?", ctx.session);
-        return {};
+      // Auto-provision anonymous desk on first visitor request (except anonymous share media fetch)
+      const needsDesk =
+        action !== "desk-restore" && !(action === "media" && Boolean(share));
+
+      if (needsDesk && !db.deskId) {
+        // First try silent backup recovery if the browser sent a backup code after cookie eviction
+        let recovered = null;
+        if (restoreCodeNorm) {
+          recovered = await restoreDeskByCode(db, restoreCodeNorm, {
+            silent: true,
+          });
+        }
+        if (recovered) {
+          await db.setDesk({ id: recovered.id, code: recovered.code });
+          mintedToken = recovered.rawToken;
+        } else {
+          const created = await createDesk(db);
+          await db.setDesk({ id: created.id, code: created.code });
+          mintedToken = created.rawToken;
+        }
       }
+
+      resolvedDeskId = db.deskId;
+
+      const deskPayload = () =>
+        db.deskId ? { id: db.deskId, code: db.deskCode } : null;
+      const page = (data) =>
+        withDesk ? { desk: deskPayload(), data } : data;
+
+      if (action === "desk") {
+        return { desk: deskPayload() };
+      }
+
+      if (action === "desk-restore") {
+        const restored = await restoreDeskByCode(db, body.code, {
+          currentDeskId: db.deskId,
+        });
+        if (restored.rawToken) mintedToken = restored.rawToken;
+        await db.setDesk({ id: restored.id, code: restored.code });
+        return {
+          desk: { id: restored.id, code: restored.code },
+          restored: Boolean(restored.restored),
+          alreadyActive: Boolean(restored.alreadyActive),
+        };
+      }
+
       if (action === "media") return download(db, body);
+
       if (action === "seal" || action === "read" || action === "unlock-ps") {
         const row =
           share &&
           (await db.get(
-            "SELECT id,body FROM letters WHERE token=? AND status='shared'",
+            "SELECT id,desk_id,owner,status,body,open_at,is_time_capsule,updated FROM letters WHERE token=? AND status IN ('shared','private')",
             share,
           ));
-        if (!row || JSON.parse(row.body).kind !== "someone")
+        if (!row)
           throw problem(
             404,
             "This link is invalid, revoked or the letter was deleted.",
           );
         const data = hydrate(row.body);
+        const openAtMs = row.open_at
+          ? Date.parse(row.open_at)
+          : Number(data.opensAt || 0);
+        const isTimeCapsule =
+          row.status === "private" && data.kind === "self" && openAtMs > 0;
+        const isShared = row.status === "shared" && data.kind === "someone";
+        if (!isShared && !isTimeCapsule)
+          throw problem(
+            404,
+            "This link is invalid, revoked or the letter was deleted.",
+          );
+
+        // Automatically record shared letters opened from a different desk into this visitor's Received shelf
+        const senderDesk = row.desk_id || row.owner;
+        if (
+          isShared &&
+          (action === "seal" || action === "read") &&
+          db.deskId &&
+          senderDesk &&
+          senderDesk !== db.deskId
+        ) {
+          await recordReceivedLetter(db, {
+            deskId: db.deskId,
+            letterId: row.id,
+          });
+        }
+
+        const now = Date.now();
+        // Strict server-side UTC time-lock enforcement for sealed Time Capsules
+        if (isTimeCapsule && openAtMs > now) {
+          if (action === "seal") {
+            return page({
+              locked: true,
+              sealed: true,
+              isTimeCapsule: true,
+              openAt: new Date(openAtMs).toISOString(),
+              opensAt: openAtMs,
+              serverNow: now,
+              recipientName: data.to || "Myself",
+              senderName: data.sender || "",
+              opening: data.opening,
+              envelope: data.envelope,
+              seal: data.seal,
+              sealDesign: data.sealDesign,
+            });
+          }
+          throw problem(
+            403,
+            "This letter is still sealed until its scheduled opening time.",
+          );
+        }
+
         const { opening, envelope, seal, sealDesign } = data;
         if (action === "seal") {
-          const sealedPayload = { sealed: true, opening, envelope, seal, sealDesign };
+          const sealedPayload = {
+            sealed: true,
+            opening,
+            envelope,
+            seal,
+            sealDesign,
+            ...(isTimeCapsule && {
+              locked: false,
+              isTimeCapsule: true,
+              openAt: new Date(openAtMs).toISOString(),
+              opensAt: openAtMs,
+            }),
+          };
           if (data.soundtrack)
-            return page({ ...sealedPayload, paper: data.paper, soundtrack: data.soundtrack });
+            return page({
+              ...sealedPayload,
+              paper: data.paper,
+              soundtrack: data.soundtrack,
+            });
           if (data.musicId)
-            return page({ ...sealedPayload, paper: data.paper, musicId: data.musicId });
+            return page({
+              ...sealedPayload,
+              paper: data.paper,
+              musicId: data.musicId,
+            });
           const allAssets = await db.assets(row.id);
-          const audioAsset = allAssets.find((m) => m.mime?.startsWith("audio/"));
-          const musicBoxGift = (data.gifts || []).find((g) => g?.type === "musicBox");
+          const audioAsset = allAssets.find((m) =>
+            m.mime?.startsWith("audio/"),
+          );
+          const musicBoxGift = (data.gifts || []).find(
+            (g) => g?.type === "musicBox",
+          );
           if (audioAsset || musicBoxGift) {
             sealedPayload.paper = data.paper;
             sealedPayload.turntable = musicBoxGift
@@ -300,6 +599,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
           }
           return page(sealedPayload);
         }
+
         const psLocked = data.psMode === "pin" && Boolean(data.ps?.trim());
         if (action === "unlock-ps") {
           if (!psLocked || !/^\d{4}$/.test(data.psPin))
@@ -308,8 +608,32 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
             throw problem(403, "Incorrect PIN. Try again.");
           return { ps: data.ps };
         }
-        // Recipients only receive a PIN-protected note after server verification.
-        const { psPin, ps, ...letter } = data;
+        // If the desk owner opens their unlocked time capsule via direct link, mark openedAt cleanly
+        if (
+          isTimeCapsule &&
+          !data.openedAt &&
+          db.deskId &&
+          senderDesk === db.deskId
+        ) {
+          data.openedAt = now;
+          await db.run(
+            "UPDATE letters SET body=?, updated=? WHERE id=? AND desk_id=?",
+            JSON.stringify(data),
+            Math.max(now, Number(row.updated) + 1),
+            row.id,
+            db.deskId,
+          );
+        }
+        const {
+          psPin,
+          ps,
+          notifyOrigin,
+          reminderSentAt,
+          reminderClaimedAt,
+          reminderAttempts,
+          reminderNextTryAt,
+          ...letter
+        } = data;
         return {
           ...letter,
           psLocked,
@@ -317,24 +641,19 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
           assets: await db.assets(row.id),
         };
       }
-      if (!db.owner || (body.account && body.account !== db.owner))
-        throw problem(401, "Your session changed. Please sign in again.");
-      if (action === "account") return page(await accountProfile(db));
-      if (action === "password") return updatePassword(db, body, ctx.session);
-      if (action === "delete-account") return closeAccount(store, db, body);
+
+      if (!db.deskId)
+        throw problem(503, "Unable to initialize your desk. Please refresh.");
       if (["prepare", "upload", "complete", "detach"].includes(action))
         return attach(store, db, req, action);
       const data = await letters(store, db, req, action);
       return page(data);
     });
-    if (auth) {
-      if (!result) throw problem(401, "Incorrect email or password.");
-      res.cookie(cookie, result.key, { ...opts, maxAge: age });
-      return res.json({ owner: result.owner });
+
+    if (mintedToken) {
+      res.cookie(cookie, mintedToken, { ...opts, maxAge: DESK_AGE });
     }
-    if (!result && (action === "password" || action === "delete-account")) {
-      throw problem(403, "Your current password is incorrect.", "currentPassword");
-    }
+
     if (action === "media") {
       const bytes =
         result.bytes ||
@@ -345,14 +664,13 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         ));
       return res.set("Content-Type", result.mime).send(bytes);
     }
-    if (["logout", "delete-account"].includes(action))
-      res.clearCookie(cookie, opts);
+
     if (store.cloud) {
       if (action === "complete")
         await store.storage
           .remove("incoming/" + body.key)
           .catch(() => console.warn("Staging cleanup queued."));
-      if (["delete", "delete-account", "detach", "prepare"].includes(action)) {
+      if (["delete", "detach", "prepare"].includes(action)) {
         try {
           await store.sweep(action === "prepare" ? 3 : 15);
         } catch {
@@ -360,13 +678,18 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         }
       }
     }
+
+    void resolvedDeskId;
     res.status(action === "new" ? 201 : 200).json(result);
   });
+
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     if (error.display) {
       if (error.retryAfter) res.set("Retry-After", String(error.retryAfter));
-      return res.status(error.status).json({ error: error.message, field: error.field });
+      return res
+        .status(error.status)
+        .json({ error: error.message, field: error.field });
     }
     if (
       error.type === "entity.too.large" ||

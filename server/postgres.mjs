@@ -1,7 +1,8 @@
 import pg from "pg";
-import { createHash } from "node:crypto";
+import { digest } from "./common.mjs";
+import { decryptDeskCode, touchDeskIfStale } from "./desk.mjs";
 
-export const digest = (text) => createHash("sha256").update(text).digest("hex");
+export { digest };
 
 // Parsing errors from URL may contain the entire connection string.
 // Only propagate fixed labels to the deployment logs.
@@ -21,8 +22,6 @@ export function poolFor(url, env = process.env, role = "alc_app") {
   if (role === "alc_app" && host && login) {
     if (!/^aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com$/.test(host))
       throw new PoolConfigError("DB_HOST_CONFIG");
-    // Escape delimiters before attaching the host. Retain existing %XX
-    // escapes, including encoded slashes in a password.
     const encoded = encodeURIComponent(login[2]).replace(
       /%25([0-9a-f]{2})/gi,
       "%$1",
@@ -82,6 +81,9 @@ function operations(client) {
         "revision",
         "opensAt",
         "size",
+        "firstOpenedAt",
+        "lastOpenedAt",
+        "last_seen_at",
       ])
         if (row[k] != null) row[k] = Number(row[k]);
     return { changes: result.rowCount, rows: result.rows };
@@ -98,12 +100,12 @@ function operations(client) {
         "SELECT key,mime,size FROM attachments WHERE letter=? ORDER BY position",
         id,
       ),
-    lock: async (owner) => {
-      await get("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", owner);
+    lock: async (deskId) => {
+      await get("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", deskId);
     },
-    list: (owner) =>
+    list: (deskId) =>
       all(
-        `SELECT id,status,created,updated,fields.kind,fields."to",paper,envelope,seal,"sealDesign",
+        `SELECT id,status,token AS "shareToken",is_time_capsule AS "isTimeCapsule",open_at AS "openAt",created,updated,fields.kind,fields."to",paper,envelope,seal,"sealDesign",
        gifts->0 IS NOT NULL AS "hasGifts",
        btrim(coalesce(ps, '')) <> '' AS "hasPs",
        EXISTS(SELECT 1 FROM attachments WHERE letter=letters.id AND mime LIKE 'image/%') AS "hasPhotos",
@@ -113,8 +115,37 @@ function operations(client) {
          kind text, "to" text, paper text, envelope text, seal text, "sealDesign" text,
          gifts jsonb, ps text, "opensAt" bigint, "openedAt" bigint
        )
-       WHERE owner=? ORDER BY updated DESC`,
-        owner,
+       WHERE desk_id=? ORDER BY updated DESC`,
+        deskId,
+      ),
+    listReceived: (deskId) =>
+      all(
+        `SELECT r.id AS "receivedId",
+       r.first_opened_at AS "firstOpenedAt",
+       r.last_opened_at AS "lastOpenedAt",
+       l.id,
+       l.token AS "shareToken",
+       l.created,
+       l.updated,
+       fields.sender,
+       fields."to",
+       fields.paper,
+       fields.envelope,
+       fields.seal,
+       fields."sealDesign",
+       fields.gifts->0 IS NOT NULL AS "hasGifts",
+       btrim(coalesce(fields.ps, '')) <> '' AS "hasPs",
+       EXISTS(SELECT 1 FROM attachments WHERE letter=l.id AND mime LIKE 'image/%') AS "hasPhotos",
+       EXISTS(SELECT 1 FROM attachments WHERE letter=l.id AND mime LIKE 'audio/%') AS "hasAudio"
+       FROM received_letters r
+       JOIN letters l ON l.id = r.letter_id
+       CROSS JOIN LATERAL jsonb_to_record(l.body::jsonb) AS fields(
+         sender text, "to" text, paper text, envelope text, seal text, "sealDesign" text,
+         gifts jsonb, ps text
+       )
+       WHERE r.desk_id=? AND r.hidden_at IS NULL AND l.status='shared' AND l.token IS NOT NULL
+       ORDER BY r.last_opened_at DESC`,
+        deskId,
       ),
   };
 }
@@ -128,30 +159,51 @@ export function postgres(pool, storage, stage = "development") {
       const db = operations(client);
       const ready = await db.get(
         `SELECT current_user AS role, alc.storage_ready() AS private, (SELECT stage FROM alc.environment) AS stage,
-       set_config('alc.session',?,true),set_config('alc.login',?,true),
-       set_config('alc.share',?,true),set_config('alc.owner','',true)`,
-        ctx.session || "",
-        ctx.login || "",
+       set_config('alc.desk_token',?,true),set_config('alc.desk_code',?,true),
+       set_config('alc.share',?,true),set_config('alc.desk','',true),set_config('alc.owner','',true)`,
+        ctx.deskTokenHash || "",
+        ctx.deskCodeHash || "",
         ctx.share || "",
       );
       if (ready.role !== "alc_app" || ready.stage !== stage || !ready.private)
         throw Error("Invalid storage configuration");
-      if (ctx.session) {
+
+      db.setDesk = async (next) => {
+        db.deskId = next.id;
+        db.owner = next.id;
+        db.deskCode = next.code;
+        await db.get(
+          "SELECT set_config('alc.desk',?,true), set_config('alc.owner',?,true)",
+          next.id,
+          next.id,
+        );
+      };
+
+      if (ctx.deskTokenHash) {
         const find = async () =>
-          (
-            await db.get(
-              "SELECT owner FROM sessions WHERE hash=? AND expires>?",
-              ctx.session,
-              Date.now(),
-            )
-          )?.owner;
-        db.owner = await find();
-        if (db.owner && ctx.write) {
-          await db.lock(db.owner);
-          db.owner = await find();
+          (await db.get(
+            `SELECT d.id, d.recovery_code_cipher, d.last_seen_at
+             FROM desk_tokens t
+             JOIN desks d ON d.id = t.desk_id
+             WHERE t.token_hash = ?`,
+            ctx.deskTokenHash,
+          )) ||
+          (await db.get(
+            "SELECT id, recovery_code_cipher, last_seen_at FROM desks WHERE desk_token_hash = ?",
+            ctx.deskTokenHash,
+          ));
+        let desk = await find();
+        if (desk && ctx.write) {
+          await db.lock(desk.id);
+          desk = await find();
         }
-        if (db.owner)
-          await db.get("SELECT set_config('alc.owner',?,true)", db.owner);
+        if (desk) {
+          await db.setDesk({
+            id: desk.id,
+            code: decryptDeskCode(desk.recovery_code_cipher, desk.id),
+          });
+          await touchDeskIfStale(db, desk.id, desk.last_seen_at);
+        }
       }
       const result = await fn(db);
       await client.query("COMMIT");
@@ -167,7 +219,6 @@ export function postgres(pool, storage, stage = "development") {
       client.release(destroy);
     }
   }
-  // Only due paths may be removed. A failed Storage call leaves work queued.
   async function sweep(limit = 10) {
     const rows = await tx({}, (db) =>
       db.all(

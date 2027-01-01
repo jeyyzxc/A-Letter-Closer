@@ -10,7 +10,7 @@ import {
 const MB = 1024 * 1024;
 const denied = () => problem(404, "This attachment is no longer available.");
 const full = () =>
-  problem(413, "Storage full. Allow 20 MB per letter and 80 MB per account.");
+  problem(413, "Storage full. Allow 20 MB per letter and 80 MB per desk.");
 const damaged = () =>
   problem(
     415,
@@ -25,23 +25,28 @@ export async function download(db, body) {
     token !== undefined
       ? validId(token) &&
         (await db.get(
-          "SELECT id,body FROM letters WHERE token=? AND status='shared'",
+          "SELECT id,body,status,open_at FROM letters WHERE token=? AND status IN ('shared','private')",
           token,
         ))
-      : db.owner &&
+      : db.deskId &&
         validId(id) &&
         (await db.get(
-          "SELECT id,body FROM letters WHERE id=? AND owner=?",
+          "SELECT id,body,status,open_at FROM letters WHERE id=? AND desk_id=?",
           id,
-          db.owner,
+          db.deskId,
         ));
   if (!row) throw denied();
   const d = JSON.parse(row.body);
-  if (
-    (token !== undefined && d.kind !== "someone") ||
-    (d.opensAt && !d.openedAt)
-  )
+  const openAtMs = row.open_at ? Date.parse(row.open_at) : Number(d.opensAt || 0);
+  if (token !== undefined) {
+    const validShared = row.status === "shared" && d.kind === "someone";
+    const validTimeCapsule =
+      row.status === "private" && d.kind === "self" && openAtMs > 0;
+    if (!validShared && !validTimeCapsule) throw denied();
+    if (validTimeCapsule && openAtMs > Date.now()) throw denied();
+  } else if (openAtMs > 0 && !d.openedAt && openAtMs > Date.now()) {
     throw denied();
+  }
   const asset = await db.get(
     db.cloud
       ? "SELECT mime,size FROM attachments WHERE key=? AND letter=?"
@@ -92,9 +97,9 @@ async function quota(db, id, mime, size, purpose = "") {
       );
   } else {
     const letterRow = await db.get(
-      "SELECT body FROM letters WHERE id=? AND owner=?",
+      "SELECT body FROM letters WHERE id=? AND desk_id=?",
       id,
-      db.owner,
+      db.deskId,
     );
     let giftKeys = new Set();
     try {
@@ -122,8 +127,8 @@ async function quota(db, id, mime, size, purpose = "") {
   const total = await db.get(
     "SELECT COALESCE(sum(" +
       (db.cloud ? "size" : "length(bytes)") +
-      "),0) AS size FROM attachments JOIN letters ON letters.id=attachments.letter WHERE owner=?",
-    db.owner,
+      "),0) AS size FROM attachments JOIN letters ON letters.id=attachments.letter WHERE desk_id=?",
+    db.deskId,
   );
   if (
     total.size + size > limitsMB.account * MB ||
@@ -135,9 +140,9 @@ async function checkDraft(db, id, revision) {
   const row =
     validId(id) &&
     (await db.get(
-      "SELECT status,updated FROM letters WHERE id=? AND owner=?",
+      "SELECT status,updated FROM letters WHERE id=? AND desk_id=?",
       id,
-      db.owner,
+      db.deskId,
     ));
   if (!row) throw denied();
   if (row.status !== "draft" || row.updated !== revision) throw conflict();
@@ -170,8 +175,8 @@ export async function attach(store, db, req, action) {
     const now = Date.now(),
       upload = token();
     const held = await db.get(
-      "SELECT COUNT(*) AS n FROM uploads JOIN letters ON id=letter WHERE owner=? AND expires>?",
-      db.owner,
+      "SELECT COUNT(*) AS n FROM uploads JOIN letters ON id=letter WHERE desk_id=? AND expires>?",
+      db.deskId,
       now,
     );
     if (+held.n >= 5)
@@ -250,10 +255,10 @@ export async function attach(store, db, req, action) {
   if (
     !(
       await db.run(
-        "UPDATE letters SET updated=? WHERE id=? AND owner=? AND updated=?",
+        "UPDATE letters SET updated=? WHERE id=? AND desk_id=? AND updated=?",
         version,
         id,
-        db.owner,
+        db.deskId,
         updated,
       )
     ).changes

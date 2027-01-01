@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "A Letter Closer, a private digital stationery desk",
   "scripts": {
-    "test": "node tests/core.test.mjs && node tests/account.test.mjs && node tests/features.test.mjs",
+    "test": "node tests/core.test.mjs && node tests/desk.test.mjs && node tests/features.test.mjs",
     "build": "vite build",
     "dev": "node --watch server/index.mjs",
     "start": "node server/index.mjs",

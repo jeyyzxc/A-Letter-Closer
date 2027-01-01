@@ -1,7 +1,6 @@
 import {
   withTestSite,
   click,
-  account,
   button,
   openMenu,
 } from "./helpers/browser.mjs";
@@ -215,8 +214,7 @@ await withTestSite(async (browser, base) => {
     animated = await page(1100, false);
   await writer.goto(base);
   await click(writer, "Write to someone");
-  await account(writer, "luna@example.com");
-  // Step 1 starts straight on writing (no occasion container here; occasion lives inside Step 2 Stationery)
+  // Step 1 starts straight on writing with zero login wall
   await writer.getByPlaceholder("Recipient name").fill("Mira");
   await writer.getByPlaceholder("Your name").fill("Luna");
   const message =
@@ -414,11 +412,7 @@ await withTestSite(async (browser, base) => {
   assert.equal(meta.format, "webp");
   assert(!meta.exif);
   assert.equal(binary.headers()["content-type"], "image/webp");
-  await request(other, "register", {
-    email: "cal@example.com",
-    password: "Synthetic#Letter2026!",
-    acceptedTerms: true,
-  });
+  await request(other, "desk", {});
   for (const key of [imageKey, songKey]) {
     await request(reader, "media", { key, id }, 404);
     await request(other, "media", { key, id }, 404);

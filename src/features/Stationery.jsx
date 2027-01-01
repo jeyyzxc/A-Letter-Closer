@@ -16,8 +16,8 @@ import {
   Search,
   RotateCcw,
   Undo2,
+  X,
   ArrowRight,
-  ArrowLeft,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -27,6 +27,7 @@ import {
   Rotate3d,
 } from "lucide-react";
 import { useToast } from "../components/Toast";
+import { BackButton } from "../components/ui";
 import { api } from "../api/client";
 import {
   DEFAULT_OCCASION,
@@ -432,10 +433,16 @@ export function Paper({ letter: d, preview = false, shareToken }) {
       ro = new ResizeObserver(syncScrollFades);
       ro.observe(el);
     }
+    let mo;
+    if (typeof MutationObserver === "function") {
+      mo = new MutationObserver(() => requestAnimationFrame(syncScrollFades));
+      mo.observe(el, { childList: true, subtree: true });
+    }
     window.addEventListener("resize", syncScrollFades);
     return () => {
       cancelAnimationFrame(raf);
       ro?.disconnect();
+      mo?.disconnect();
       window.removeEventListener("resize", syncScrollFades);
     };
   }, [
@@ -628,14 +635,11 @@ export function StepBar({ back, backLabel, next, nextLabel, children }) {
   return (
     <div className="bar actions-row">
       {back ? (
-        <button className="back" onClick={back}>
-          <ArrowLeft />
-          {backLabel}
-        </button>
+        <BackButton label={backLabel} onClick={back} className="back" />
       ) : (
         <span>{children}</span>
       )}
-      <button className="primary" onClick={next}>
+      <button type="button" className="primary" onClick={next}>
         {nextLabel}
         <ArrowRight />
       </button>
@@ -1471,8 +1475,8 @@ export function Stationery({ d, change, back, next }) {
               {resetUndoSnapshot ? "Undo" : "Reset stationery"}
             </button>
           </div>
-          <label className="search">
-            <Search />
+          <div className="search">
+            <Search aria-hidden="true" />
             <input
               type="search"
               maxLength={limits.search}
@@ -1486,7 +1490,17 @@ export function Stationery({ d, change, back, next }) {
                 setQuery(sanitizeSingleLine(e.target.value, limits.search))
               }
             />
-          </label>
+            {query && (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="Clear search"
+                onClick={() => setQuery("")}
+              >
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </div>
           <div className="tabs" role="group" aria-label="Stationery categories">
             {Object.keys(groups).map((k) => (
               <button

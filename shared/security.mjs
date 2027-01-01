@@ -1,8 +1,9 @@
 // Practical email & passphrase-friendly password validation rules
 // Shared identically between server enforcement and real-time client feedback.
 
-export const LEGAL_VERSION = "2026-12-25";
-export const LEGAL_LAST_UPDATED = "December 25, 2026";
+export const LEGAL_VERSION = "2027-01-01";
+export const LEGAL_LAST_UPDATED = "January 1, 2027";
+export const LEGAL_CONTACT_EMAIL = "jeromesanchezregoya@gmail.com";
 
 export const AUTH_POLICY = {
   emailMax: 254,

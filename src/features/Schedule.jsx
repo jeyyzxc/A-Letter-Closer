@@ -3,15 +3,29 @@ import { createPortal } from "react-dom";
 import {
   CalendarDays,
   CalendarClock,
+  CalendarPlus,
   BookHeart,
+  Check,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  Mail,
+  Clock3,
+  Copy,
+  Download,
+  ExternalLink,
 } from "lucide-react";
 import { Envelope } from "../components/Art";
 import { Reveal } from "./Opening";
+import { StationeryDialog } from "../components/ui";
+import { useToast } from "../components/Toast";
 import { api, go } from "../api/client";
+import {
+  buildGoogleCalendarUrl,
+  buildTimeCapsuleUrl,
+  downloadIcsReminder,
+  formatCountdown,
+  formatSealedDateTime,
+} from "../utils/calendarReminder";
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const MONTHS_LONG = [
@@ -868,10 +882,230 @@ export function Schedule({ value, change, error, inputRef }) {
   );
 }
 
-export function TimeCapsule({ letter, owner }) {
-  const now = useClock([letter.opensAt]);
-  const ready = letter.opensAt <= now;
-  const hasEmail = typeof owner === "string" && owner.includes("@");
+export function CalendarReminderActions({
+  openAt,
+  token,
+  title,
+  showCopy = true,
+  showFootnote = true,
+  compact = false,
+}) {
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef(0);
+  const toast = useToast();
+
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+
+  const letterUrl = buildTimeCapsuleUrl(token);
+  const googleUrl = buildGoogleCalendarUrl({ openAt, letterUrl, title });
+
+  function handleDownloadIcs() {
+    const ok = downloadIcsReminder({ openAt, letterUrl, title, token });
+    if (ok) toast.success("Calendar reminder downloaded.");
+    else toast.error("Could not create calendar file.");
+  }
+
+  async function handleCopyLink() {
+    try {
+      await navigator.clipboard.writeText(letterUrl);
+      setCopied(true);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 2400);
+      toast.success("Letter link copied.");
+    } catch {
+      toast.error("Could not copy automatically. Please copy the link manually.");
+    }
+  }
+
+  return (
+    <div className={`tc-reminder-block${compact ? " is-compact" : ""}`}>
+      <div className="tc-cal-actions">
+        <a
+          className="stationery-button primary tc-cal-btn"
+          href={googleUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <CalendarPlus aria-hidden="true" />
+          <span>Google Calendar</span>
+          <ExternalLink className="tc-cal-ext" aria-hidden="true" />
+        </a>
+        <button
+          type="button"
+          className="stationery-button tc-cal-btn"
+          onClick={handleDownloadIcs}
+        >
+          <Download aria-hidden="true" />
+          <span>Apple / Outlook (.ics)</span>
+        </button>
+      </div>
+
+      {showCopy && (
+        <div className="tc-link-row">
+          <button
+            type="button"
+            className="tc-copy-link-btn"
+            aria-live="polite"
+            onClick={handleCopyLink}
+          >
+            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+            <span>{copied ? "Copied" : "Copy letter link"}</span>
+          </button>
+        </div>
+      )}
+
+      {showFootnote && (
+        <p className="step5-privacy-note tc-cal-footnote">
+          Your calendar event includes the direct link—just tap it when the time
+          arrives.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function useLiveCountdown(targetMs, serverNow) {
+  const offsetRef = useRef(
+    Number.isFinite(serverNow) ? serverNow - Date.now() : 0,
+  );
+  const [now, setNow] = useState(() => Date.now() + offsetRef.current);
+
+  useEffect(() => {
+    if (Number.isFinite(serverNow)) {
+      offsetRef.current = serverNow - Date.now();
+    }
+  }, [serverNow]);
+
+  useEffect(() => {
+    if (!Number.isFinite(targetMs)) return;
+    let timer = 0;
+    const tick = () => {
+      const current = Date.now() + offsetRef.current;
+      setNow(current);
+      const remaining = targetMs - current;
+      if (remaining <= 0) return;
+      const step = remaining <= 3600_000 ? 1000 : 15000;
+      timer = window.setTimeout(tick, Math.min(step, remaining + 80));
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [targetMs]);
+
+  return now;
+}
+
+export function TimeCapsuleWaitingStage({ token, design, onUnlocked }) {
+  const openAtMs = design.openAt
+    ? Date.parse(design.openAt)
+    : Number(design.opensAt || 0);
+  const now = useLiveCountdown(openAtMs, design.serverNow);
+  const [calModalOpen, setCalModalOpen] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const checkingRef = useRef(false);
+
+  const sealedLabel = formatSealedDateTime(openAtMs);
+  const countdownText = formatCountdown(openAtMs, now);
+  const due = openAtMs > 0 && now >= openAtMs;
+
+  useEffect(() => {
+    if (!due || !token || checkingRef.current) return;
+    let cancelled = false;
+    checkingRef.current = true;
+    setUnlocking(true);
+
+    async function pollUnlock() {
+      for (let attempt = 0; attempt < 8 && !cancelled; attempt++) {
+        try {
+          const res = await api("seal", { token, withDesk: true });
+          const next = res.data !== undefined ? res.data : res;
+          if (!next.locked) {
+            if (!cancelled) onUnlocked?.(next);
+            return;
+          }
+        } catch {
+          /* Retry gently if a transient network glitch occurs right at unlock */
+        }
+        await new Promise((r) => setTimeout(r, 900));
+      }
+      if (!cancelled) {
+        checkingRef.current = false;
+        setUnlocking(false);
+      }
+    }
+
+    pollUnlock();
+    return () => {
+      cancelled = true;
+    };
+  }, [due, token, onUnlocked]);
+
+  return (
+    <section
+      className="tc-waiting-stage"
+      aria-labelledby="tc-waiting-title"
+    >
+      <div className="tc-waiting-inner">
+        <div className="tc-waiting-envelope" aria-hidden="true">
+          <Envelope d={design} />
+        </div>
+
+        <h1 id="tc-waiting-title" tabIndex={-1} className="tc-waiting-heading">
+          Sealed until {sealedLabel}
+        </h1>
+
+        <p className="tc-waiting-countdown" role="status" aria-live="off">
+          <Clock3 aria-hidden="true" />
+          <span>{unlocking ? "Opening your letter…" : countdownText}</span>
+        </p>
+
+        <div className="tc-waiting-actions">
+          {token && (
+            <button
+              type="button"
+              className="stationery-button tc-waiting-cal-btn"
+              onClick={() => setCalModalOpen(true)}
+            >
+              <CalendarPlus aria-hidden="true" />
+              <span>Add to Calendar</span>
+            </button>
+          )}
+          <a
+            href="#letters"
+            className="stationery-button is-quiet tc-waiting-letters"
+          >
+            <BookHeart aria-hidden="true" />
+            <span>My Letters</span>
+          </a>
+        </div>
+      </div>
+
+      {calModalOpen && token && (
+        <StationeryDialog
+          title="Add to Calendar"
+          cancel={() => setCalModalOpen(false)}
+          className="tc-cal-dialog"
+        >
+          <p className="tc-cal-dialog-sub">
+            Sealed until <strong>{sealedLabel}</strong>
+          </p>
+          <CalendarReminderActions
+            openAt={openAtMs}
+            token={token}
+            title={design.recipientName}
+            compact
+          />
+        </StationeryDialog>
+      )}
+    </section>
+  );
+}
+
+export function TimeCapsule({ letter }) {
+  const openAtMs = letter.openAt
+    ? Date.parse(letter.openAt)
+    : Number(letter.opensAt || 0);
+  const now = useLiveCountdown(openAtMs);
+  const ready = openAtMs <= now;
   if (ready)
     return (
       <Reveal
@@ -883,28 +1117,12 @@ export function TimeCapsule({ letter, owner }) {
       />
     );
   return (
-    <section className="receiver time-capsule-view">
-      <h1 tabIndex={-1} id="result-title">
-        Sealed for your future self
-      </h1>
-      <Envelope d={letter} />
-      <p className="time-capsule-date">
-        <CalendarDays aria-hidden="true" />
-        <span>Sealed until {showDate(letter.opensAt)}</span>
-      </p>
-      {hasEmail && (
-        <p className="time-capsule-mail">
-          <Mail aria-hidden="true" />
-          <span>
-            We’ll send a direct link to <strong>{owner}</strong> when your
-            letter unlocks.
-          </span>
-        </p>
-      )}
-      <a href="#letters" className="button">
-        <BookHeart aria-hidden="true" />
-        My Letters
-      </a>
-    </section>
+    <TimeCapsuleWaitingStage
+      token={letter.token}
+      design={letter}
+      onUnlocked={() => {
+        /* useLiveCountdown naturally flips ready -> true and mounts Reveal */
+      }}
+    />
   );
 }

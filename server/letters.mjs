@@ -12,6 +12,7 @@ import {
 import { normalizeQrCard, validateQrCardConfig } from "../shared/gifts.mjs";
 import { problem, conflict, token, validId } from "./common.mjs";
 import { defaults, selectOccasion } from "../shared/catalog.mjs";
+import { removeReceivedLetter } from "./desk.mjs";
 
 function applyDraft(letter, changes) {
   const fields = { ...letter, ...changes };
@@ -24,24 +25,27 @@ function applyDraft(letter, changes) {
   if (letter.kind === "self") letter.to = "Myself";
 }
 
-async function unpack(db, { id, body, status, token, created, updated }) {
+async function unpack(db, { id, body, status, token, open_at, is_time_capsule, created, updated }) {
   const data = hydrate(body);
-  if (status === "private" && data.opensAt && !data.openedAt)
+  const openAtMs = open_at ? Date.parse(open_at) : Number(data.opensAt || 0);
+  if (status === "private" && openAtMs && !data.openedAt)
     return {
       id,
       status,
+      token: token || null,
       created,
       updated,
       kind: "self",
       sealed: true,
+      isTimeCapsule: Boolean(is_time_capsule || openAtMs),
+      openAt: new Date(openAtMs).toISOString(),
+      opensAt: openAtMs,
       envelope: data.envelope,
       seal: data.seal,
       sealDesign: data.sealDesign,
       opening: data.opening,
-      opensAt: data.opensAt,
-      reminderSent: Number(data.reminderSentAt) > 0,
-      ...(data.soundtrack && data.opensAt <= Date.now() && { soundtrack: data.soundtrack }),
-      ...(data.musicId && data.opensAt <= Date.now() && { musicId: data.musicId }),
+      ...(data.soundtrack && openAtMs <= Date.now() && { soundtrack: data.soundtrack }),
+      ...(data.musicId && openAtMs <= Date.now() && { musicId: data.musicId }),
     };
   const {
     notifyOrigin,
@@ -56,6 +60,8 @@ async function unpack(db, { id, body, status, token, created, updated }) {
     id,
     status,
     token,
+    isTimeCapsule: Boolean(is_time_capsule || data.opensAt),
+    openAt: open_at || (data.opensAt ? new Date(data.opensAt).toISOString() : null),
     created,
     updated,
     assets: await db.assets(id),
@@ -64,11 +70,19 @@ async function unpack(db, { id, body, status, token, created, updated }) {
 
 export async function letters(store, db, req, action) {
   const { id, updated } = req.body;
-  const owner = db.owner;
+  const deskId = db.deskId;
   if (action === "list") {
-    const rows = await db.list(owner);
-    return rows.map((row) => ({
+    const [ownedRows, receivedRows] = await Promise.all([
+      db.list(deskId),
+      db.listReceived(deskId),
+    ]);
+    const own = ownedRows.map((row) => ({
       ...row,
+      shareToken: row.shareToken || null,
+      isTimeCapsule: Boolean(row.isTimeCapsule || row.opensAt),
+      openAt:
+        row.openAt ||
+        (row.opensAt ? new Date(Number(row.opensAt)).toISOString() : null),
       envelope: row.envelope ?? defaults.envelope,
       seal: row.seal ?? defaults.seal,
       sealDesign: row.sealDesign ?? defaults.sealDesign,
@@ -77,9 +91,25 @@ export async function letters(store, db, req, action) {
       hasPhotos: !row.opensAt && Boolean(row.hasPhotos),
       hasAudio: !row.opensAt && Boolean(row.hasAudio),
     }));
+    const received = receivedRows.map((row) => ({
+      ...row,
+      received: true,
+      status: "received",
+      envelope: row.envelope ?? defaults.envelope,
+      seal: row.seal ?? defaults.seal,
+      sealDesign: row.sealDesign ?? defaults.sealDesign,
+      hasGifts: Boolean(row.hasGifts),
+      hasPs: Boolean(row.hasPs),
+      hasPhotos: Boolean(row.hasPhotos),
+      hasAudio: Boolean(row.hasAudio),
+    }));
+    return { letters: own, received };
+  }
+  if (action === "remove-received") {
+    return removeReceivedLetter(db, { deskId, id: req.body.id });
   }
   if (action === "new") {
-    const { kind, occasion, draft, withSession } = req.body;
+    const { kind, occasion, draft, withDesk } = req.body;
     if (!["someone", "self"].includes(kind))
       throw problem(400, "Choose a recipient type.");
     const letter = blankLetter(kind);
@@ -90,35 +120,44 @@ export async function letters(store, db, req, action) {
       applyDraft(letter, draft);
     }
     const existing = await db.get(
-      "SELECT COUNT(*) AS n FROM letters WHERE owner=?",
-      owner,
+      "SELECT COUNT(*) AS n FROM letters WHERE desk_id=?",
+      deskId,
     );
     if (Number(existing?.n || 0) >= MAX_LETTERS_PER_ACCOUNT)
       throw problem(
         429,
-        `You can keep up to ${MAX_LETTERS_PER_ACCOUNT} letters per account. Delete an older letter to write a new one.`,
+        `You can keep up to ${MAX_LETTERS_PER_ACCOUNT} letters on your desk. Delete an older letter to write a new one.`,
       );
     const id = token(),
       now = Date.now();
     await db.run(
-      "INSERT INTO letters VALUES(?,?,?,'draft',NULL,?,?)",
+      "INSERT INTO letters(id,owner,desk_id,body,status,token,created,updated) VALUES(?,?,?,?,'draft',NULL,?,?)",
       id,
-      owner,
+      deskId,
+      deskId,
       JSON.stringify(letter),
       now,
       now,
     );
-    if (withSession === true)
-      return { ...letter, id, created: now, updated: now, status: "draft", token: null, assets: [] };
+    if (withDesk === true)
+      return {
+        ...letter,
+        id,
+        created: now,
+        updated: now,
+        status: "draft",
+        token: null,
+        assets: [],
+      };
     return { id };
   }
   const find = () =>
-    db.get("SELECT * FROM letters WHERE id=? AND owner=?", id, owner);
+    db.get("SELECT * FROM letters WHERE id=? AND desk_id=?", id, deskId);
   const row = validId(id) && (await find());
   if (!row) throw problem(404, "Letter deleted or unavailable.");
   if (action === "get") return unpack(db, row);
   if (updated !== row.updated) throw conflict();
-  const match = [id, owner, row.updated];
+  const match = [id, deskId, row.updated];
   if (action === "delete") {
     if (req.body.confirmDelete !== true)
       throw problem(400, "Confirm before deleting this letter.");
@@ -126,7 +165,7 @@ export async function letters(store, db, req, action) {
     if (
       !(
         await db.run(
-          "DELETE FROM letters WHERE id=? AND owner=? AND updated=?",
+          "DELETE FROM letters WHERE id=? AND desk_id=? AND updated=?",
           ...match,
         )
       ).changes
@@ -136,16 +175,24 @@ export async function letters(store, db, req, action) {
   }
   const letter = hydrate(row.body);
   let status = row.status,
-    shareKey = null;
+    shareKey = row.token || null,
+    isTimeCapsule = Boolean(row.is_time_capsule),
+    openAtIso = row.open_at || null;
   if (action === "revoke" && status === "shared") {
     await store.storage?.record("share", row.token);
     status = "draft";
+    shareKey = null;
+    isTimeCapsule = false;
+    openAtIso = null;
   } else if (
     action === "edit" &&
     status === "private" &&
     (!letter.opensAt || letter.openedAt)
   ) {
     status = "draft";
+    shareKey = null;
+    isTimeCapsule = false;
+    openAtIso = null;
     delete letter.opensAt;
     delete letter.openedAt;
     delete letter.notifyOrigin;
@@ -154,13 +201,14 @@ export async function letters(store, db, req, action) {
     delete letter.reminderAttempts;
     delete letter.reminderNextTryAt;
   } else if (status === "draft" && action === "save") {
-    // Older tabs can still submit text without dropping any new fields.
+    shareKey = null;
     applyDraft(letter, req.body);
   } else if (status === "shared" && action === "save-qr") {
     const nextQr = req.body.qrCard;
     if (
       !validateQrCardConfig(nextQr, {
-        hasUnsafeCtrl: (s) => /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u202A-\u202E\u2066-\u2069]/.test(s),
+        hasUnsafeCtrl: (s) =>
+          /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u202A-\u202E\u2066-\u2069]/.test(s),
         hasLineBreak: (s) => /[\r\n\u2028\u2029]/.test(s),
       })
     )
@@ -168,7 +216,6 @@ export async function letters(store, db, req, action) {
     letter.qrCard = normalizeQrCard(nextQr);
     shareKey = row.token;
   } else if (status === "draft" && action === "finish") {
-    // Trim edge whitespace on single-line fields and normalize multi-line endings before sealing
     for (const key of SINGLE_LINE_FIELDS) {
       if (typeof letter[key] === "string") {
         letter[key] = sanitizeSingleLine(letter[key], limits[key]).trim();
@@ -183,7 +230,8 @@ export async function letters(store, db, req, action) {
     }
     if (Array.isArray(letter.gifts)) {
       letter.gifts = letter.gifts.map((g) => {
-        const nextConfig = g.config && typeof g.config === "object" ? { ...g.config } : g.config;
+        const nextConfig =
+          g.config && typeof g.config === "object" ? { ...g.config } : g.config;
         if (g.type === "balloons" && typeof nextConfig?.customName === "string") {
           nextConfig.customName = sanitizeSingleLine(nextConfig.customName, 32).trim();
         }
@@ -237,28 +285,22 @@ export async function letters(store, db, req, action) {
         )
           throw problem(400, "Choose a date and time in the future.");
         letter.opensAt = opensAt;
-        const envOrigin = process.env.APP_URL || process.env.PUBLIC_APP_URL;
-        const rawOrigin =
-          envOrigin ||
-          ((req.secure || req.get("x-forwarded-proto") === "https"
-            ? "https://"
-            : "http://") +
-            (req.get("host") || ""));
-        try {
-          const parsed = new URL(rawOrigin);
-          if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-            letter.notifyOrigin = parsed.origin;
-          }
-        } catch {
-          /* Fallback origin will be resolved during reminder dispatch. */
-        }
+        isTimeCapsule = true;
+        openAtIso = new Date(opensAt).toISOString();
+        shareKey = token();
         delete letter.reminderSentAt;
         delete letter.reminderClaimedAt;
         delete letter.reminderAttempts;
         delete letter.reminderNextTryAt;
+      } else {
+        isTimeCapsule = false;
+        openAtIso = null;
+        shareKey = null;
       }
     } else if (req.body.confirmShare === true) {
       status = "shared";
+      isTimeCapsule = false;
+      openAtIso = null;
       shareKey = token();
     } else throw problem(400, "Confirm before creating a link.");
   } else if (
@@ -276,11 +318,13 @@ export async function letters(store, db, req, action) {
   if (
     !(
       await db.run(
-        `UPDATE letters SET body=?, status=?, token=?, updated=?
-      WHERE id=? AND owner=? AND updated=?`,
+        `UPDATE letters SET body=?, status=?, token=?, is_time_capsule=?, open_at=?, updated=?
+      WHERE id=? AND desk_id=? AND updated=?`,
         JSON.stringify(letter),
         status,
         shareKey,
+        db.cloud ? isTimeCapsule : isTimeCapsule ? 1 : 0,
+        openAtIso,
         version,
         ...match,
       )

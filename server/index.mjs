@@ -4,7 +4,6 @@ import { application } from "./app.mjs";
 import { production } from "./production.mjs";
 import { postgres, poolFor } from "./postgres.mjs";
 import { connection } from "./storage.mjs";
-import { startReminderPoller } from "./notifications.mjs";
 
 const envFile = fileURLToPath(new URL("../.env", import.meta.url));
 if (process.env.NODE_ENV !== "test" && existsSync(envFile)) {
@@ -33,20 +32,10 @@ const app = hosted
     : ((activeStore = (await import("./local.mjs")).local()),
       application(activeStore, { dist }));
 const port = Number(env.PORT || 4175);
-let stopReminders = null;
 const server = app.listen(port, "127.0.0.1", () => {
   const listeningPort = server.address().port;
   const localUrl = "http://127.0.0.1:" + listeningPort;
   console.log("Ready at " + localUrl);
-  if (activeStore && env.NODE_ENV !== "test") {
-    stopReminders = startReminderPoller(activeStore, {
-      appUrl: env.APP_URL || env.PUBLIC_APP_URL || localUrl,
-    });
-  }
-});
-server.on("close", () => {
-  stopReminders?.();
-  stopReminders = null;
 });
 // Keep idle sockets open longer than browser keep-alive pools so multi-photo
 // canvas compression pauses never trigger mid-upload ECONNRESET / Failed to fetch.

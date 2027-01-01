@@ -83,6 +83,10 @@ export function SongCredit({ track, compact = false }) {
 }
 
 function ArtworkPlayButton({ track, player, size = "md", showRing = false }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [track.artworkUrl]);
   const key = track.id || `itunes-${track.trackId}`;
   const current = player.id === key;
   const playing = current && player.playing;
@@ -108,7 +112,7 @@ function ArtworkPlayButton({ track, player, size = "md", showRing = false }) {
         player.toggle(track);
       }}
     >
-      {track.artworkUrl ? (
+      {track.artworkUrl && !imgFailed ? (
         <img
           src={track.artworkUrl}
           alt=""
@@ -116,6 +120,7 @@ function ArtworkPlayButton({ track, player, size = "md", showRing = false }) {
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
         />
       ) : (
         <span className="song-art-fallback" aria-hidden="true">

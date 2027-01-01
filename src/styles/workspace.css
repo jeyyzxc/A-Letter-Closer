@@ -377,17 +377,7 @@ textarea:focus {
   box-shadow:
     0 18px 40px #5c273416,
     0 2px 7px #5c27340d;
-  transition:
-    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.38s ease;
-}
-@media (hover: hover) {
-  .stage-open:hover .auth.auth-letter-card {
-    transform: translateY(-3px);
-    box-shadow:
-      0 22px 46px #5c27341c,
-      0 5px 12px #5c273410;
-  }
+  transition: box-shadow 0.28s ease;
 }
 .auth.auth-letter-card::before {
   content: "";
@@ -406,7 +396,7 @@ textarea:focus {
   top: 11px;
   left: 11px;
   right: 11px;
-  bottom: 192px;
+  bottom: 118px;
   border: 1px solid #f0e2d8;
   border-bottom: 0;
   border-radius: 3px 3px 0 0;
@@ -526,7 +516,7 @@ textarea:focus {
   text-align: left;
 }
 .auth-field + .auth-field {
-  margin-top: 8px;
+  margin-top: 12px;
 }
 .auth-control {
   position: relative;
@@ -759,7 +749,7 @@ textarea:focus {
 /* Understated inline password strength & requirements */
 .pw-rules {
   margin-top: 0;
-  padding-top: 10px;
+  padding: 10px 0 4px;
 }
 .pw-meter {
   display: flex;
@@ -858,23 +848,53 @@ textarea:focus {
   padding: 4px 0;
 }
 .auth .consent-row input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
   width: 20px;
   height: 20px;
   min-width: 20px;
   margin: 1px 0 0;
   padding: 0;
   border-radius: 5px;
-  accent-color: #6b2f3f;
+  border: 1.5px solid #cab3a9;
+  background: #ffffff;
+  display: inline-grid;
+  place-content: center;
   cursor: pointer;
   flex-shrink: 0;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.auth .consent-row input[type="checkbox"]::after {
+  content: "";
+  width: 11px;
+  height: 11px;
+  background: #fffaf5;
+  transform: scale(0);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  clip-path: polygon(14% 52%, 0% 66%, 40% 100%, 100% 24%, 86% 12%, 40% 72%);
+}
+.auth .consent-row input[type="checkbox"]:checked {
+  background: #6b2f3f;
+  border-color: #6b2f3f;
+}
+.auth .consent-row input[type="checkbox"]:checked::after {
+  transform: scale(1);
+}
+@media (hover: hover) {
+  .auth .consent-row input[type="checkbox"]:not(:checked):hover {
+    border-color: #8f5c69;
+  }
 }
 .auth .consent-row input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--berry);
   outline-offset: 2px;
 }
 .consent-field.is-invalid .consent-row input[type="checkbox"] {
-  outline: 2px solid #b53449;
-  outline-offset: 1px;
+  border-color: #b53449;
+  box-shadow: 0 0 0 2px rgba(181, 52, 73, 0.16);
 }
 .auth label.consent-label {
   display: inline;
@@ -3008,23 +3028,15 @@ button.ps-pin-unlock {
   .bar .primary {
     flex-shrink: 0;
   }
-  .bar .back {
-    padding-left: 0;
-    text-align: left;
-  }
   .bar button svg {
     flex-shrink: 0;
   }
-  .bar.actions-row button,
-  .bar.editor-action-bar button {
+  .bar.actions-row button:not(.back-button),
+  .bar.editor-action-bar button:not(.back-button) {
     font-size: 15px;
     padding: 12px 16px;
     gap: 8px;
     min-height: 50px;
-  }
-  .bar.actions-row .back {
-    padding-left: 0;
-    padding-right: 0;
   }
   .workspace :is(input, textarea, button, [tabindex]):focus {
     scroll-margin-block: 16px 100px;
@@ -3042,14 +3054,6 @@ button.ps-pin-unlock {
     box-shadow: none;
     backdrop-filter: none;
   }
-}
-.back {
-  border-color: transparent;
-  padding-left: 0;
-}
-.back:hover {
-  text-decoration: underline;
-  background: transparent;
 }
 .display {
   display: grid;
@@ -3792,7 +3796,7 @@ article.Sky,
    Terms of Service & Privacy Policy Pages and Modal Dialog
    ========================================================= */
 .legal-page {
-  width: min(92%, 740px);
+  width: min(calc(100% - 2 * var(--phone-gutter)), 680px);
   margin: 28px auto 64px;
 }
 .legal-topbar {
@@ -3802,9 +3806,6 @@ article.Sky,
   flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 14px;
-}
-.legal-back {
-  padding-left: 0;
 }
 .legal-sheet {
   position: relative;
@@ -3843,30 +3844,30 @@ article.Sky,
   margin: 0;
 }
 .legal-prose {
-  max-width: 65ch;
+  max-width: 680px;
   font-size: 15.5px;
-  line-height: 1.72;
+  line-height: 1.74;
   color: #4c333b;
   text-align: left;
 }
 .legal-prose .legal-lead {
   font-size: 16px;
   color: #462a33;
-  margin: 0 0 22px;
+  margin: 0 0 24px;
 }
 .legal-section + .legal-section {
-  margin-top: 24px;
-  padding-top: 20px;
+  margin-top: 26px;
+  padding-top: 22px;
   border-top: 1px solid #f0e3db;
 }
 .legal-prose h2 {
-  font: 600 24px/1.2 var(--serif);
+  font: 600 24px/1.22 var(--serif);
   letter-spacing: -0.02em;
   color: var(--ink);
-  margin: 0 0 9px;
+  margin: 0 0 10px;
 }
 .legal-prose p {
-  margin: 0 0 11px;
+  margin: 0 0 12px;
   color: #4c333b;
 }
 .legal-prose p:last-child {
@@ -3877,7 +3878,7 @@ article.Sky,
   padding-left: 20px;
 }
 .legal-prose li {
-  margin: 6px 0;
+  margin: 7px 0;
 }
 .legal-prose code {
   font-size: 0.9em;
@@ -3886,9 +3887,25 @@ article.Sky,
   background: #f5ebe3;
   color: #5b2837;
 }
-.legal-contact {
+a.legal-contact {
   font-weight: 600;
   color: #6b2f3f;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(107, 47, 63, 0.36);
+  overflow-wrap: anywhere;
+  transition: color 150ms ease, text-decoration-color 150ms ease;
+}
+a.legal-contact:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+@media (hover: hover) {
+  a.legal-contact:hover {
+    color: #4d1b29;
+    text-decoration-color: #4d1b29;
+  }
 }
 
 /* Scrollable Accessible Legal Modal Dialog (preserves signup inputs) */

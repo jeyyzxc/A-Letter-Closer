@@ -173,13 +173,12 @@ export function useSongPlayer(trackProgress = false) {
     [release, trackProgress],
   );
 
-  const toggle = useCallback(
+  const play = useCallback(
     (input) => {
       const playable = resolvePlayable(input);
       if (!playable) return;
       const el = audio.current;
       if (el?.dataset.song === playable.key && !el.paused) {
-        el.pause();
         return;
       }
       claimAudioFocus(source);
@@ -205,5 +204,19 @@ export function useSongPlayer(trackProgress = false) {
     [source, startPlayback],
   );
 
-  return { ...state, toggle, stop };
+  const toggle = useCallback(
+    (input) => {
+      const playable = resolvePlayable(input);
+      if (!playable) return;
+      const el = audio.current;
+      if (el?.dataset.song === playable.key && !el.paused) {
+        el.pause();
+        return;
+      }
+      play(input);
+    },
+    [play],
+  );
+
+  return { ...state, play, toggle, stop };
 }

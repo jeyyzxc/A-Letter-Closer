@@ -4,13 +4,32 @@ export const go = (route) => {
 
 export const editorPages = ["write", "style", "extras", "opening", "preview"];
 
+const DESK_BACKUP_KEY = "alc-desk-code";
+
+export function getSavedDeskCode() {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(DESK_BACKUP_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveDeskCode(code) {
+  if (typeof window === "undefined" || !code) return;
+  try {
+    window.localStorage.setItem(DESK_BACKUP_KEY, code);
+  } catch {
+    /* Storage may be unavailable in restricted contexts. */
+  }
+}
+
 export function loadData(path) {
   const [page, id] = path.split("/");
-  if (page === "read") return api("seal", { token: id, withSession: true });
-  if (page === "letters") return api("list", { withSession: true });
-  if (page === "account") return api("account", { withSession: true });
-  if (editorPages.includes(page)) return api("get", { id, withSession: true });
-  return api("session");
+  if (page === "read") return api("seal", { token: id, withDesk: true });
+  if (page === "letters") return api("list", { withDesk: true });
+  if (editorPages.includes(page)) return api("get", { id, withDesk: true });
+  return api("desk");
 }
 
 export function isSystemError(error) {
@@ -24,17 +43,20 @@ export function isSystemError(error) {
 }
 
 export async function api(action, values = {}) {
+  const headers = { "Content-Type": "application/json", "X-Letter": "1" };
+  if (action !== "desk-restore") {
+    const backup = getSavedDeskCode();
+    if (backup) headers["X-Desk-Backup"] = backup;
+  }
   let response;
   try {
     response = await fetch("/api/" + action, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Letter": "1" },
+      headers,
       body: JSON.stringify(values),
       keepalive: action === "save" && JSON.stringify(values).length < 15000,
       signal: AbortSignal.timeout(
-        ["complete", "delete", "detach", "delete-account"].includes(action)
-          ? 60000
-          : 15000,
+        ["complete", "delete", "detach"].includes(action) ? 60000 : 15000,
       ),
     });
   } catch {
@@ -53,6 +75,9 @@ export async function api(action, values = {}) {
     error.status = response.status;
     error.field = result?.field;
     throw error;
+  }
+  if (result?.desk?.code) {
+    saveDeskCode(result.desk.code);
   }
   return result;
 }
@@ -196,6 +221,8 @@ export async function uploadMedia(file, id, updated, rights, purpose = "") {
     "X-Revision": String(updated),
     "X-Audio-Rights": rights ? "yes" : "no",
   };
+  const backup = getSavedDeskCode();
+  if (backup) headers["X-Desk-Backup"] = backup;
   if (purpose) headers["X-Asset-Purpose"] = purpose;
   const response = await fetchUploadWithRetry(
     "/api/upload",
@@ -222,13 +249,13 @@ export async function uploadMedia(file, id, updated, rights, purpose = "") {
   }
   return result;
 }
+
 // Guard hash navigation and refresh while a file is being replaced or stored.
 export function trackTransfer(task) {
   unsaved = true;
   const run = task().finally(() => {
     unsaved = false;
   });
-  // Keep the flush barrier settle-only so a failed upload never poisons Retry or future uploads.
   pending = run.catch(() => {});
   return run;
 }

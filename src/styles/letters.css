@@ -23,11 +23,28 @@
 .collection-top > div {
   min-width: 0;
 }
+.collection-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
 .collection-top .stationery-button {
   --control-height: 44px;
   --control-padding: 20px;
   --control-size: 14px;
   flex: none;
+}
+.collection-top .desk-backup-trigger {
+  --control-padding: 16px;
+  border-color: #dfd0c6;
+  background: #fffdf9;
+  color: #5b3340;
+}
+.collection-top .desk-backup-trigger > svg {
+  width: 15px;
+  height: 15px;
+  color: #824b5b;
 }
 .empty-actions .stationery-button {
   --control-height: 44px;
@@ -221,6 +238,118 @@
   background: #f7e6e8;
   border-color: #ead0d4;
 }
+.letter-status.is-received {
+  color: #4f3a60;
+  background: #f1ebf6;
+  border-color: #dfd4ea;
+}
+.letter-recipient-sub {
+  color: #6b4e56;
+  font-weight: 500;
+}
+
+/* Minimalist Backup Desk Modal */
+dialog.desk-backup-dialog {
+  width: min(448px, calc(100vw - 28px));
+  padding: 24px 26px 26px;
+}
+dialog.desk-backup-dialog .stationery-dialog-head {
+  margin-bottom: 16px;
+}
+.desk-modal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.desk-modal-label {
+  font: 600 12.5px/1.2 var(--sans);
+  letter-spacing: 0.03em;
+  color: #6b4b54;
+}
+.desk-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 10px;
+  border: 1px solid #e4d4c9;
+  background: #faf3ea;
+}
+.desk-code-value {
+  font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: #4b1f2e;
+  user-select: all;
+  white-space: nowrap;
+}
+.desk-copy-btn {
+  border-color: #dccac0;
+  background: #fffdf9;
+  color: #5a2b39;
+  flex-shrink: 0;
+}
+.desk-modal-note {
+  margin: 0;
+  font: 400 13px/1.45 var(--sans);
+  color: #6e525a;
+}
+.desk-modal-rule {
+  border: 0;
+  height: 1px;
+  background: #eadad0;
+  margin: 18px 0;
+}
+.desk-restore-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.desk-restore-input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid #dccac0;
+  background: #fffdf9;
+  color: var(--ink);
+  font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.desk-restore-input::placeholder {
+  color: #9e858c;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+.desk-restore-input:focus {
+  outline: none;
+  border-color: var(--wine);
+  box-shadow: 0 0 0 3px rgba(112, 61, 75, 0.14);
+}
+.desk-restore-input[aria-invalid="true"] {
+  border-color: #a93247;
+}
+.desk-restore-btn {
+  --control-height: 40px;
+  --control-padding: 16px;
+  flex-shrink: 0;
+}
+.desk-modal-feedback {
+  margin: 2px 0 0;
+  font: 500 13px/1.4 var(--sans);
+}
+.desk-modal-feedback.is-error {
+  color: #8f2238;
+}
+.desk-modal-feedback.is-ok {
+  color: #3a5a48;
+}
 
 /* Status-Aware Cohesive Card Actions */
 .letter-actions,
@@ -235,7 +364,8 @@
   color: #592232;
 }
 .letter-actions .stationery-button.letter-edit:not(.is-primary-outline),
-.letter-actions .stationery-button.letter-revoke {
+.letter-actions .stationery-button.letter-revoke,
+.letter-actions .stationery-button.letter-cal {
   border-color: #e4d5ca;
   background: #fffdf9;
   color: #613d46;
@@ -374,16 +504,26 @@
     margin: 26px auto 44px;
   }
   .collection-top {
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
+  }
+  .collection-top-actions {
+    gap: 8px;
   }
   .collection-top p {
     font-size: 13px;
   }
   .collection-top .stationery-button {
     --control-height: 42px;
-    --control-padding: 15px;
+    --control-padding: 14px;
     --control-size: 13.5px;
+  }
+  .desk-restore-row {
+    flex-direction: column;
+  }
+  .desk-restore-btn {
+    width: 100%;
   }
   .filters {
     justify-content: space-between;
@@ -461,11 +601,17 @@
   .collection-top {
     flex-direction: column;
     align-items: stretch;
-    gap: 16px;
+    gap: 14px;
+  }
+  .collection-top-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
   .collection-top .stationery-button {
     --control-height: 44px;
-    --control-size: 14px;
+    --control-padding: 10px;
+    --control-size: 13.5px;
   }
 }
 @media (max-width: 374px) {

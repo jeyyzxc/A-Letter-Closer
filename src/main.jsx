@@ -42,12 +42,10 @@ if (location.hash === "#how") {
 window.scrollTo(0, 0);
 
 const route = () => location.hash.slice(1);
-const authPage = (page) => ["register", "login"].includes(page);
 const legalPage = (page) => ["terms", "privacy"].includes(page);
+const legacyAuthPages = new Set(["login", "register", "account"]);
 
 function loadPage(page) {
-  if (authPage(page)) return import("./components/Auth");
-  if (page === "account") return import("./components/AccountPrivacy");
   if (legalPage(page)) return import("./features/Legal");
   if (page === "letters" || page === "read")
     return import("./features/Letters");
@@ -58,15 +56,12 @@ function loadPage(page) {
 const titles = {
   create: "Write a letter",
   letters: "My Letters",
-  account: "Account",
   read: "You have a letter",
   extras: "Gifts & media",
   opening: "Opening style",
   write: "Write",
   style: "Personalize",
   preview: "Preview",
-  login: "Sign in",
-  register: "Create account",
   terms: "Terms of Service",
   privacy: "Privacy Policy",
 };
@@ -103,7 +98,7 @@ function draftContent(draft) {
 
 function App({ bootstrap }) {
   const [view, setView] = useState({ path: route(), loading: true });
-  const [owner, setOwner] = useState(null);
+  const [desk, setDesk] = useState(null);
   const toast = useToast();
   const { busy, run, error, clearError } = useAction({
     onSystemError: (msg) => toast.error(msg),
@@ -116,23 +111,19 @@ function App({ bootstrap }) {
   current.current = view;
   const main = useRef();
   const generation = useRef(0);
-  const pendingOccasion = useRef(null);
-  const previousPath = useRef(null);
   const firstRequest = useRef(bootstrap);
 
-  async function createLetter(kind, account, occasion, step = "write", draft) {
+  async function createLetter(kind, occasion, step = "write", draft) {
     const result = await api("new", {
       kind,
-      account,
       occasion,
       draft,
-      withSession: true,
+      withDesk: true,
     });
-    const path = step + "/" + result.data.id;
-    // Reuse this authenticated response only for the immediate navigation.
-    // Refreshing, revisiting or switching accounts always reads from storage.
-    firstRequest.current = { path, initial: { value: result } };
-    go(path);
+    if (result.desk) setDesk(result.desk);
+    const nextPath = step + "/" + result.data.id;
+    firstRequest.current = { path: nextPath, initial: { value: result } };
+    go(nextPath);
   }
 
   async function leaveDraft() {
@@ -143,6 +134,7 @@ function App({ bootstrap }) {
     discardUnsaved();
     return true;
   }
+
   async function navigate() {
     const request = ++generation.current;
     let path = route();
@@ -154,25 +146,26 @@ function App({ bootstrap }) {
       page = "";
       id = undefined;
     }
+    if (legacyAuthPages.has(page)) {
+      if (page === "account") {
+        go("letters");
+        return;
+      }
+      const target = path.slice(page.length + 1);
+      if (target === "letters" || target === "create" || editorPages.includes(target.split("/")[0])) {
+        go(target);
+      } else {
+        go("");
+      }
+      return;
+    }
     if (!(await leaveDraft())) {
       history.replaceState(null, "", "#" + current.current.path);
       return;
     }
     if (request !== generation.current) return;
-    const prevPath = current.current.path;
-    const prevPage = prevPath.split("/")[0];
-    if (
-      page === "account" &&
-      prevPage !== "account" &&
-      !authPage(prevPage) &&
-      !current.current.loading
-    ) {
-      previousPath.current = prevPath;
-    }
     setView({ path, loading: true });
     try {
-      // Start the page code and its data together. Protected reads already
-      // validate the session, so they can return the header identity too.
       const first = firstRequest.current;
       firstRequest.current = null;
       const [result, components] = await Promise.all([
@@ -181,38 +174,32 @@ function App({ bootstrap }) {
       ]);
       if (request !== generation.current) return;
       if (result.error) throw result.error;
-      const { owner: user, data } = result.value || result;
-      setOwner(user);
-      if (authPage(page)) {
-        if (user) return go("create");
-      } else if (page && page !== "read" && !legalPage(page)) {
-        if (!user) return go(page === "create" ? "login" : "login/" + path);
+      const payload = result.value || result;
+      if (payload.desk) setDesk(payload.desk);
+      const viewData = payload.data !== undefined ? payload.data : payload;
+
+      if (page && page !== "read" && !legalPage(page)) {
         if (page === "create") {
           /* Ready to write immediately before persisting a draft */
         } else if (page === "occasion") {
           return go(id ? "write/" + id : "create");
         } else if (editorPages.includes(page)) {
-          if (data.status !== "draft" && page !== "preview")
+          if (viewData.status !== "draft" && page !== "preview")
             return go("preview/" + id);
           if (
             page !== "write" &&
-            data.status === "draft" &&
-            Boolean(unfinished(data))
+            viewData.status === "draft" &&
+            Boolean(unfinished(viewData))
           )
             return go("write/" + id);
-        } else if (page !== "letters" && page !== "account") return go("");
+        } else if (page !== "letters") {
+          return go("");
+        }
       }
-      setView({ path, data, components, loading: false });
-    } catch (error) {
+      setView({ path, data: viewData, components, loading: false });
+    } catch (err) {
       if (request !== generation.current) return;
-      if (
-        error.status === 401 &&
-        (page === "letters" || page === "account" || editorPages.includes(page))
-      ) {
-        setOwner(null);
-        return go("login/" + path);
-      }
-      setView({ path, error, loading: false });
+      setView({ path, error: err, loading: false });
     }
   }
 
@@ -236,6 +223,7 @@ function App({ bootstrap }) {
       window.removeEventListener("beforeunload", unload);
     };
   }, []);
+
   useEffect(() => {
     if (loading) return;
     document.title = titles[page]
@@ -243,51 +231,32 @@ function App({ bootstrap }) {
       : "A Letter Closer";
     main.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
-    async function checkOwner() {
+    async function checkDesk() {
       if (document.visibilityState !== "visible" || route() !== path) return;
       try {
-        const result = await api("session");
-        if (result.owner !== owner && path === route()) {
+        const result = await api("desk");
+        if (
+          result.desk?.id &&
+          desk?.id &&
+          result.desk.id !== desk.id &&
+          path === route()
+        ) {
           discardUnsaved();
+          setDesk(result.desk);
           navigate();
         }
       } catch {
         /* Keep an offline draft available for retry. */
       }
     }
-    document.addEventListener("visibilitychange", checkOwner);
-    return () => document.removeEventListener("visibilitychange", checkOwner);
-  }, [view, owner]);
-  function signOut() {
-    run(async () => {
-      if (!(await leaveDraft())) return;
-      await api("logout");
-      previousPath.current = null;
-      setOwner(null);
-      toast.success("Signed out.");
-      if (route()) go("");
-      else navigate();
-    });
-  }
-  function leaveAccount() {
-    const target = previousPath.current;
-    previousPath.current = null;
-    if (target !== null) go(target);
-    else go("letters");
-  }
+    document.addEventListener("visibilitychange", checkDesk);
+    return () => document.removeEventListener("visibilitychange", checkDesk);
+  }, [view, desk]);
+
   async function start(kind, occasion = null) {
-    if (owner) {
-      try {
-        return await createLetter(kind, owner, occasion);
-      } catch (error) {
-        // The session may have ended while the landing page was open.
-        if (error.status !== 401) throw error;
-        setOwner(null);
-      }
-    }
-    pendingOccasion.current = occasion;
-    go("login/" + kind);
+    await createLetter(kind, occasion);
   }
+
   function content() {
     if (view.error)
       return (
@@ -306,32 +275,14 @@ function App({ bootstrap }) {
           onDismissError={clearError}
         />
       );
-    if (loading || (page === "account" && !owner)) return <Loading />;
+    if (loading) return <Loading />;
     if (legalPage(page)) return <view.components.LegalPage doc={page} />;
-    if (authPage(page)) {
-      const target = path.slice(page.length + 1) || "create";
-      return (
-        <view.components.Auth
-          register={page === "register"}
-          target={target}
-          complete={async (account) => {
-            const occasion = pendingOccasion.current;
-            pendingOccasion.current = null;
-            if (["someone", "self"].includes(target))
-              await createLetter(target, account, occasion);
-            else go(target);
-            setOwner(account);
-          }}
-        />
-      );
-    }
     if (page === "create")
       return (
         <view.components.CreateLetter
           onStart={(draft, step) =>
             createLetter(
               draft.kind,
-              owner,
               draft.occasion,
               step,
               draftContent(draft),
@@ -341,32 +292,21 @@ function App({ bootstrap }) {
       );
     if (page === "read")
       return <view.components.Receiver token={id} design={data} />;
-    if (page === "account")
-      return (
-        <view.components.AccountPrivacy
-          owner={owner}
-          initial={data}
-          onBack={leaveAccount}
-          signOut={signOut}
-          signingOut={busy}
-          onDeleted={() => {
-            discardUnsaved();
-            previousPath.current = null;
-            setOwner(null);
-            go("");
-          }}
-        />
-      );
     if (page === "letters")
       return (
         <view.components.Collection
           initial={data}
-          owner={owner}
+          desk={desk}
+          onDeskChange={(nextDesk) => {
+            if (nextDesk) setDesk(nextDesk);
+            navigate();
+          }}
           start={start}
         />
       );
-    return <view.components.Compose initial={data} page={page} owner={owner} />;
+    return <view.components.Compose initial={data} page={page} />;
   }
+
   return (
     <>
       <a
@@ -379,7 +319,7 @@ function App({ bootstrap }) {
       >
         Skip to content
       </a>
-      <Header key={"header-" + path} {...{ page, owner, signOut, busy }} />
+      <Header key={"header-" + path} page={page} />
       <main key={path} id="main" ref={main} tabIndex={-1}>
         {!home && <Alert error={error} onDismiss={clearError} />}
         {content()}
@@ -391,6 +331,7 @@ function App({ bootstrap }) {
     </>
   );
 }
+
 export function mount(bootstrap) {
   createRoot(document.getElementById("root")).render(
     <ToastProvider>

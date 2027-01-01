@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import {
   Check,
   ChevronDown,
+  Clock3,
   CloudCheck,
   CircleAlert,
   LoaderCircle,
@@ -27,7 +28,17 @@ import {
   Share2,
   SlidersHorizontal,
 } from "lucide-react";
-import { Schedule, TimeCapsule, showDate } from "./Schedule";
+import {
+  CalendarReminderActions,
+  Schedule,
+  TimeCapsule,
+  showDate,
+  useLiveCountdown,
+} from "./Schedule";
+import {
+  formatCountdown,
+  formatSealedDateTime,
+} from "../utils/calendarReminder";
 import { signMarks, signStyles } from "../../shared/catalog.mjs";
 import {
   blankLetter,
@@ -2344,7 +2355,7 @@ function Editor({ d, change, submit, headerExtra = null }) {
   );
 }
 
-function Preview({ initial, owner }) {
+function Preview({ initial }) {
   const [letter, setLetter] = useState(initial);
   const letterRef = useRef(initial);
   letterRef.current = letter;
@@ -2631,7 +2642,67 @@ function Preview({ initial, owner }) {
     const timer = setTimeout(() => setQrFeedback(""), 3000);
     return () => clearTimeout(timer);
   }, [qrFeedback]);
-  if (letter.sealed) return <TimeCapsule letter={letter} owner={owner} />;
+  const sealedOpenMs = letter.sealed
+    ? letter.openAt
+      ? Date.parse(letter.openAt)
+      : Number(letter.opensAt || 0)
+    : 0;
+  const sealedNow = useLiveCountdown(sealedOpenMs || undefined);
+  const sealedReady = Boolean(letter.sealed && sealedOpenMs > 0 && sealedNow >= sealedOpenMs);
+
+  if (sealedReady) return <TimeCapsule letter={letter} />;
+
+  if (letter.sealed) {
+    const sealedLabel = formatSealedDateTime(sealedOpenMs);
+    const countdownText = formatCountdown(sealedOpenMs, sealedNow);
+    return (
+      <>
+        <h1 id="result-title" tabIndex={-1}>
+          Sealed for your future self
+        </h1>
+        <div className="display preview step5-layout">
+          <div className="finished step5-preview-col">
+            <div className="step5-sealed-stage">
+              <div className="step5-sealed-envelope" aria-hidden="true">
+                <Envelope d={letter} />
+              </div>
+              <p className="step5-sealed-countdown" role="status" aria-live="off">
+                <Clock3 aria-hidden="true" />
+                <span>{countdownText}</span>
+              </p>
+            </div>
+          </div>
+
+          <div
+            className="delivery step5-delivery-card is-sealed-capsule"
+            role="region"
+            aria-label="Time capsule reminder"
+          >
+            <div className="step5-env-head is-compact">
+              <h2 className="step5-recipient-title tc-sealed-heading">
+                Sealed until {sealedLabel}
+              </h2>
+            </div>
+
+            <div className="step5-self-panel">
+              <CalendarReminderActions
+                openAt={sealedOpenMs}
+                token={letter.token}
+                title="For myself"
+              />
+              <a
+                className="stationery-button is-quiet full tc-letters-link"
+                href="#letters"
+              >
+                <BookHeart aria-hidden="true" />
+                <span>My Letters</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
   function submit(e) {
     e.preventDefault();
     clearError();
@@ -2668,7 +2739,7 @@ function Preview({ initial, owner }) {
         {/* Left Column: Authentic Letter Sheet & Compact Keepsakes Showcase */}
         <div className="finished step5-preview-col">
           <div className="step5-paper-wrap">
-            <Paper letter={letter} />
+            <Paper letter={letter} preview />
           </div>
           <Keepsakes d={letter} compact />
         </div>
@@ -2735,9 +2806,7 @@ function Preview({ initial, owner }) {
               )}
               <p className="step5-privacy-note">
                 {date !== null
-                  ? typeof owner === "string" && owner.includes("@")
-                    ? "Stays sealed in My Letters until this date. We’ll email you when it opens."
-                    : "Stays sealed in My Letters until this date."
+                  ? "Stays sealed in My Letters until this date."
                   : "Private in My Letters."}
               </p>
             </div>
@@ -2915,10 +2984,9 @@ function Preview({ initial, owner }) {
           cancel={() => setConfirming(false)}
           accept={finish}
         >
-          You won’t be able to read this letter until {showDate(opensAt)}.{" "}
-          {typeof owner === "string" && owner.includes("@")
-            ? `When the time arrives, we’ll email ${owner} with a direct link to open it.`
-            : "Only you can open it."}
+          You won’t be able to read this letter until {showDate(opensAt)}. After
+          sealing, you can add a calendar reminder with the direct link to open
+          it.
         </Confirm>
       )}
       {confirming && !self && (
@@ -2929,16 +2997,16 @@ function Preview({ initial, owner }) {
           accept={finish}
         >
           Anyone with this link can read your letter and access its gifts and
-          media without signing in.{" "}
+          media.{" "}
           {letter.psMode === "pin" && letter.ps?.trim() && "Only the P.S. requires a PIN. "}
-          You can revoke access in My Letters. Nothing will be sent automatically.
+          You can revoke access anytime in My Letters. Nothing will be sent automatically.
         </Confirm>
       )}
     </>
   );
 }
 
-export function Compose({ page, initial, owner }) {
+export function Compose({ page, initial }) {
   const [d, setData] = useState(initial);
   const dRef = useRef(initial);
   dRef.current = d;
@@ -2993,7 +3061,7 @@ export function Compose({ page, initial, owner }) {
   if (page === "preview" || initial.status !== "draft")
     return (
       <div className="workspace">
-        <Preview initial={initial} owner={owner} />
+        <Preview initial={initial} />
       </div>
     );
   const step = routes.indexOf(page);

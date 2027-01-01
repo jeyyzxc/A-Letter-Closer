@@ -4,7 +4,10 @@
   "installCommand": "npm ci --include=optional",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "functions": { "api/*.js": { "maxDuration": 60 } },
+  "functions": { "api/**/*.js": { "maxDuration": 60 } },
+  "redirects": [
+    { "source": "/l/:token", "destination": "/#read/:token", "permanent": false }
+  ],
   "crons": [{ "path": "/api/maintenance", "schedule": "13 3 * * *" }],
   "headers": [
     {
