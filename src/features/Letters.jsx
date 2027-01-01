@@ -473,8 +473,8 @@ function DeskBackupModal({ desk, onClose, onRestored }) {
           </button>
         </div>
         <p className="desk-modal-note">
-          Save this code to restore your sent and received letters on another
-          device.
+          Keep this code private. You’ll need it to restore your desk on another
+          device or after clearing cookies.
         </p>
       </div>
 

@@ -1,6 +1,22 @@
 # Verification report
 
-## Node.js 26 compatibility
+## Anonymous desks and production checks, 1 January 2027
+
+The homepage and My Letters both returned HTTP 503 because the deployed application expected desk tables absent from the database. A local PostgreSQL run with the required schema also reproduced a row policy rejection when creating the first desk. The insert now retries unique collisions without requesting read access to the proposed row. See [PostgreSQL INSERT privileges](https://www.postgresql.org/docs/current/sql-insert.html).
+
+| Control | Evidence |
+| --- | --- |
+| Schema and integrity | The first six migration checksums matched. Upgrades through 011 checked existing letter bodies, IDs, timestamps, owners, links and legacy user records within the database transaction. Legacy owners remain separate from new anonymous desks. |
+| Live functionality | Health, desk creation and list returned HTTP 200. Reloading My Letters worked in a new browser session. |
+| Database access | RLS enabled on all 12 application tables. Browser roles lack schema access. The app role cannot read legacy credentials. Backup access excludes sessions and device token hashes. Both Storage buckets are private. |
+| Local regression tests | Node.js 26.15.1 passed the build, browser suites and PostgreSQL rehearsal with synthetic records. Tests cover isolation, explicit desk restoration, cookie removal, revocation, private media, release times, tamper rejection and recovery with no active device sessions. |
+| Dependencies | `npm audit` reported zero known findings at review time. Repeat on every release. |
+
+The review used selected [OWASP ASVS](https://asvs.owasp.org/), [session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) controls. Formal certification, external penetration testing, staff MFA and live disaster recovery remain outside the verified scope. The migration history table has no browser or runtime access policy by design. See [Supabase's policy notice](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy).
+
+**Recovery readiness** requires an independently stored snapshot and a restore drill. No application backup witness was present at review time. Provider-managed snapshots have separate settings. See the [backup runbook](SECURITY-RECOVERY.md) before relying on scheduled backups.
+
+## Earlier Node.js 26 compatibility check
 
 On Windows with Node.js 26.15.1 and npm 11.21.3, a clean `npm ci --include=optional`, `npm run build`, `npm test` and `npm run test:production` passed. Both Vercel API entry points loaded on that runtime. The production rehearsal used disposable PostgreSQL and simulated storage. The live Vercel runtime still needs verification after deployment.
 

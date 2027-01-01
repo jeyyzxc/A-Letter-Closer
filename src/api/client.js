@@ -4,23 +4,17 @@ export const go = (route) => {
 
 export const editorPages = ["write", "style", "extras", "opening", "preview"];
 
-const DESK_BACKUP_KEY = "alc-desk-code";
+// Older releases saved a recovery code in localStorage. Give an existing
+// visitor one chance to reconnect before removing that copy. Never write
+// a code back to browser storage.
+const LEGACY_DESK_KEY = "alc-desk-code";
 
-export function getSavedDeskCode() {
+function legacyDeskCode() {
   if (typeof window === "undefined") return "";
   try {
-    return window.localStorage.getItem(DESK_BACKUP_KEY) || "";
+    return window.localStorage.getItem(LEGACY_DESK_KEY) || "";
   } catch {
     return "";
-  }
-}
-
-export function saveDeskCode(code) {
-  if (typeof window === "undefined" || !code) return;
-  try {
-    window.localStorage.setItem(DESK_BACKUP_KEY, code);
-  } catch {
-    /* Storage may be unavailable in restricted contexts. */
   }
 }
 
@@ -44,10 +38,8 @@ export function isSystemError(error) {
 
 export async function api(action, values = {}) {
   const headers = { "Content-Type": "application/json", "X-Letter": "1" };
-  if (action !== "desk-restore") {
-    const backup = getSavedDeskCode();
-    if (backup) headers["X-Desk-Backup"] = backup;
-  }
+  const backup = action === "desk" || values.withDesk ? legacyDeskCode() : "";
+  if (backup) headers["X-Desk-Backup"] = backup;
   let response;
   try {
     response = await fetch("/api/" + action, {
@@ -76,8 +68,12 @@ export async function api(action, values = {}) {
     error.field = result?.field;
     throw error;
   }
-  if (result?.desk?.code) {
-    saveDeskCode(result.desk.code);
+  if (result?.desk?.code && (backup || action === "desk-restore")) {
+    try {
+      window.localStorage.removeItem(LEGACY_DESK_KEY);
+    } catch {
+      /* The browser may block storage access. */
+    }
   }
   return result;
 }
@@ -221,8 +217,6 @@ export async function uploadMedia(file, id, updated, rights, purpose = "") {
     "X-Revision": String(updated),
     "X-Audio-Rights": rights ? "yes" : "no",
   };
-  const backup = getSavedDeskCode();
-  if (backup) headers["X-Desk-Backup"] = backup;
   if (purpose) headers["X-Asset-Purpose"] = purpose;
   const response = await fetchUploadWithRetry(
     "/api/upload",

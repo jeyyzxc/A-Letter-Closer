@@ -16,7 +16,7 @@ Open [A Letter Closer](http://127.0.0.1:4175/). The server binds only to 127.0.0
 
 ## Hosting and recovery
 
-The production API is stateless. It uses Supabase PostgreSQL for accounts, sessions, letters and attachment metadata, plus two private Supabase Storage buckets for media and recovery markers. Saved content has no expiry. Deletion and revocation are owner-controlled. Hosted credentials and a deployment are required before cloud persistence is active.
+The production API uses Supabase PostgreSQL for anonymous desks, letters and attachment metadata. Two private storage buckets hold media and recovery markers. The current schema requires migrations through `011_desk_permissions.sql`.
 
 - [Vercel, GitHub and Supabase setup](docs/DEPLOYMENT.md)
 - [Storage audit, retention, security, backup and restore](docs/SECURITY-RECOVERY.md)
@@ -26,12 +26,12 @@ Run `npm run test:production` after the build for a disposable PostgreSQL cluste
 
 ## Write and share
 
-- Choose **Write to someone** or **Write to myself**. If you're signed out, sign in or follow **Create account**. The editor opens with your choice preserved. Keep your password safe. There is no automated email delivery or password recovery.
+- Choose **Write to someone** or **Write to myself**. The editor opens without signing in. Your browser connects to a private desk using an HTTP-only cookie.
 - Drafts save as you write. Wait for **Saved** before closing the tab. A stale tab cannot overwrite a newer revision. Copy unsaved text before reloading a conflicting draft.
 - Personalize the paper, ink, font and stamp. Preview the result, then explicitly confirm sharing or save privately. For future letters choose a local date and time. My Letters shows an in-app reminder when the letter is ready. No email or background notification is sent.
 - Anyone with an active shared link can read the letter without registering. Open the link in an independent browser on the same computer to try it locally. In My Letters, **Revoke link** returns a shared letter to drafts for editing and disables that link. Deleting a letter also disables access. Neither action can retrieve an existing copy.
 - Use **Edit letter** for an opened private letter. Time capsules retain the original seal until opened.
-- Open **Account** in the navigation to create or change your password. Saving keeps this session active and signs you out elsewhere. **Delete account** opens a separate confirmation dialog. Enter your current password or, if you have no password, type `DELETE` to confirm.
+- Open **My Letters → Backup desk** and save the Desk Code privately. Anyone with that code can access your desk. Use **Restore** on another device or after clearing cookies.
 
 ## Occasions and gifts
 
@@ -62,7 +62,7 @@ The feature tests use a fictional illustrated postcard, silent WAV and silent MP
 | --- | --- |
 | src, public, shared | React editor and recipient UI, local assets, catalog and validation |
 | api/[action].js, vercel.json | Hosted API entry, headers and maintenance schedule |
-| server/app.mjs, auth.mjs, letters.mjs | Express routes, sessions and owner actions |
+| server/app.mjs, desk.mjs, letters.mjs | Express routes, private desks and owner actions |
 | server/attachments.mjs, media.mjs | Upload validation, media access and normalization |
 | server/production.mjs, postgres.mjs, storage.mjs | Runtime checks, transaction scopes and private objects |
 | server/index.mjs, local.mjs | Local preview and SQLite adapter |

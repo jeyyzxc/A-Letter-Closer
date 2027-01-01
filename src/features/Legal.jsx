@@ -200,8 +200,8 @@ export function PrivacyBody() {
           <li>
             <strong>Anonymous Desk identifier:</strong> A randomly generated
             desk token (stored securely as an HTTP-only cookie in your browser
-            and saved in hashed form on our server) and an optional hashed Desk
-            Code so you can restore your letters across devices.
+            and saved in hashed form on our server) and a Desk Code so you can
+            restore your letters across devices.
           </li>
           <li>
             <strong>Your letters &amp; media:</strong> Drafts, saved and sealed
@@ -274,8 +274,9 @@ export function PrivacyBody() {
       <section className="legal-section">
         <h2>5. Data Storage, Security &amp; Retention</h2>
         <p>
-          Your Anonymous Desk token and Desk Code are protected using one-way
-          cryptographic hashing on our server. Letters and attachments are
+          Our server stores hashes of your desk token and Desk Code. It also
+          stores an encrypted copy of your Desk Code so you can view it from
+          your connected desk. Letters and attachments are
           stored in our application database and private storage, scoped to your
           Anonymous Desk and any private share links or QR codes you explicitly
           create. When you delete a letter or revoke a link, it is removed

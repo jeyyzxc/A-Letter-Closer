@@ -48,11 +48,13 @@ SELECT file, applied FROM alc.migrations ORDER BY file;
 SELECT stage, alc.storage_ready() FROM alc.environment;
 ```
 
-Expect seven files, the correct stage and `true`. The app uses email and password authentication with PostgreSQL storing the password verifiers. No Supabase Auth accounts, mail service or browser SDK are needed.
+Expect eleven files through `011_desk_permissions.sql`, the correct stage and `true`. The app uses anonymous desks. Browser roles do not have direct access to the `alc` schema.
 
-**Upgrading an existing installation for Account & Privacy**
+**Upgrading an existing installation for anonymous desks**
 
-Run the migration command in step 5 for that environment **before deploying this build**. Verify that `007_account_passwords.sql` appears in the migration list. Existing role passwords stay unchanged. The migration keeps the original account salt stable for deletion tracking during recovery. New password hashes use a separate random salt. Legacy hashes upgrade on successful sign-in. Roll back application code only to a release that understands the separate password salt. Earlier releases cannot verify the new hashes.
+Pause traffic during an upgrade from the account-based app. Apply the ordered migrations from step 5 and deploy the matching server together. Migration 009 adds desks and the Received shelf, 010 adds time capsules and 011 requires the server to bind the desk before issuing a device token. Legacy letters retain their original owner. Never assign old accounts to new visitors based on browser state.
+
+Before restoring traffic, check `GET /api/health`, open the homepage, navigate to My Letters and reload. A `DB_SCHEMA` health response means a required relation or column is missing. Compare `alc.migrations` with the checked-out SQL files. Redeploying Vercel does not migrate PostgreSQL. Keep admin credentials off Vercel.
 
 ## 3. Set runtime secrets
 

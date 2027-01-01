@@ -226,12 +226,21 @@ try {
       await pageA.locator(".letter-list").waitFor();
       assert.equal(await pageA.locator("#count-all").innerText(), "2");
 
-      // Safe backup sync: clearing cookies transparently re-issues HttpOnly cookie from backup
+      // Migrate old browsers once without leaving a reusable code on disk.
+      assert.equal(await pageC.evaluate(() => localStorage.getItem("alc-desk-code")), null);
+      await pageC.evaluate((code) => localStorage.setItem("alc-desk-code", code), codeA);
       await ctxC.clearCookies();
       await pageC.reload();
       await pageC.locator(".letter-list").waitFor();
       assert.equal(await pageC.locator("#count-all").innerText(), "2");
       assert.ok((await ctxC.cookies()).some((c) => c.name === "alc_desk" && c.httpOnly));
+      assert.equal(await pageC.evaluate(() => localStorage.getItem("alc-desk-code")), null);
+
+      // After migration, clearing cookies disconnects this device.
+      await ctxC.clearCookies();
+      await pageC.reload();
+      await pageC.locator(".collection-empty").waitFor();
+      assert.equal(await pageC.locator("#count-all").innerText(), "0");
 
       // Restoring Desk Code B immediately shows Received (1)
       await click(pageC, "Backup desk");
