@@ -103,10 +103,17 @@ function operations(client) {
     },
     list: (owner) =>
       all(
-        `SELECT id,status,created,updated,body::json->>'kind' AS kind,
-       body::json->>'to' AS "to",body::json->>'paper' AS paper,
-       CASE WHEN body::json->>'openedAt' IS NULL THEN body::json->>'opensAt' END AS "opensAt"
-       FROM letters WHERE owner=? ORDER BY updated DESC`,
+        `SELECT id,status,created,updated,fields.kind,fields."to",paper,envelope,seal,"sealDesign",
+       gifts->0 IS NOT NULL AS "hasGifts",
+       btrim(coalesce(ps, '')) <> '' AS "hasPs",
+       EXISTS(SELECT 1 FROM attachments WHERE letter=letters.id AND mime LIKE 'image/%') AS "hasPhotos",
+       EXISTS(SELECT 1 FROM attachments WHERE letter=letters.id AND mime LIKE 'audio/%') AS "hasAudio",
+       CASE WHEN "openedAt" IS NULL THEN "opensAt" END AS "opensAt"
+       FROM letters CROSS JOIN LATERAL jsonb_to_record(body::jsonb) AS fields(
+         kind text, "to" text, paper text, envelope text, seal text, "sealDesign" text,
+         gifts jsonb, ps text, "opensAt" bigint, "openedAt" bigint
+       )
+       WHERE owner=? ORDER BY updated DESC`,
         owner,
       ),
   };

@@ -6,6 +6,7 @@ import {
   AUTH_POLICY,
   LEGAL_VERSION,
   normalizeEmail,
+  passwordErrors,
   validateEmail,
   validateNewPassword,
 } from "../shared/security.mjs";
@@ -13,7 +14,9 @@ import {
 const derive = promisify(scrypt);
 const SCRYPT_V2_PREFIX = "s2:";
 const SCRYPT_V2_OPTS = { N: 16384, r: 8, p: 2, maxmem: 64 * 1024 * 1024 };
-const DUMMY_SALT = SCRYPT_V2_PREFIX + "0".repeat(64);
+const SCRYPT_PREFIX = "s3:";
+const SCRYPT_OPTS = { ...SCRYPT_V2_OPTS, p: 5 };
+const DUMMY_SALT = SCRYPT_PREFIX + "0".repeat(64);
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 const LOCKOUT_TIERS_MS = [60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000];
 
@@ -23,10 +26,41 @@ const failedLogins = new Map();
 export const age = 7 * 24 * 60 * 60 * 1000;
 
 async function deriveKey(password, salt) {
+  if (salt.startsWith(SCRYPT_PREFIX)) {
+    return derive(password, salt.slice(SCRYPT_PREFIX.length), 64, SCRYPT_OPTS);
+  }
   if (typeof salt === "string" && salt.startsWith(SCRYPT_V2_PREFIX)) {
-    return derive(password, salt.slice(SCRYPT_V2_PREFIX.length), 64, SCRYPT_V2_OPTS);
+    return derive(
+      password,
+      salt.slice(SCRYPT_V2_PREFIX.length),
+      64,
+      SCRYPT_V2_OPTS,
+    );
   }
   return derive(password, salt, 64);
+}
+
+async function matchesPassword(user, password) {
+  const salt = user?.password && (user.password_salt || user.salt);
+  const hash = await deriveKey(password, salt || DUMMY_SALT);
+  return (
+    Boolean(salt) &&
+    user.password.length === hash.length &&
+    timingSafeEqual(hash, user.password)
+  );
+}
+
+async function storePassword(db, owner, password) {
+  const salt = SCRYPT_PREFIX + token();
+  const hash = await deriveKey(password, salt);
+  const result = await db.run(
+    "UPDATE users SET password_salt=?, password=? WHERE name=?",
+    salt,
+    hash,
+    owner,
+  );
+  if (!result.changes)
+    throw problem(409, "Your account changed. Please sign in again.");
 }
 
 const loginKey = (owner) => digest("login-failures:" + owner);
@@ -34,7 +68,7 @@ const loginKey = (owner) => digest("login-failures:" + owner);
 async function checkAccountLockout(db, owner, now) {
   const entry = db.cloud
     ? await db.get(
-        'SELECT hits, until_ms AS expires FROM throttle WHERE key=? AND until_ms>?',
+        "SELECT hits, until_ms AS expires FROM throttle WHERE key=? AND until_ms>?",
         loginKey(owner),
         now,
       )
@@ -82,7 +116,8 @@ async function recordFailedLogin(db, owner, hits) {
 }
 
 async function clearFailedLogins(db, owner) {
-  if (db.cloud) await db.run("DELETE FROM throttle WHERE key=?", loginKey(owner));
+  if (db.cloud)
+    await db.run("DELETE FROM throttle WHERE key=?", loginKey(owner));
   else failedLogins.delete(owner);
 }
 
@@ -155,7 +190,7 @@ export async function signIn(db, ctx, password, register, options = {}) {
   const user = await db.get("SELECT * FROM users WHERE name=?", owner);
 
   if (register) {
-    const salt = SCRYPT_V2_PREFIX + token();
+    const salt = SCRYPT_PREFIX + token();
     const hash = await deriveKey(password, salt);
     const version =
       typeof options.termsVersion === "string" &&
@@ -166,8 +201,9 @@ export async function signIn(db, ctx, password, register, options = {}) {
     if (
       !(
         await db.run(
-          "INSERT INTO users(name,salt,password,accepted_terms_at,terms_version) VALUES(?,?,?,?,?) ON CONFLICT(name) DO NOTHING",
+          "INSERT INTO users(name,salt,password_salt,password,accepted_terms_at,terms_version) VALUES(?,?,?,?,?,?) ON CONFLICT(name) DO NOTHING",
           owner,
+          token(),
           salt,
           hash,
           now,
@@ -181,30 +217,18 @@ export async function signIn(db, ctx, password, register, options = {}) {
       );
     }
   } else {
-    // Always run scrypt with consistent parameters to mitigate timing-based email enumeration
-    const salt = user?.salt || DUMMY_SALT;
-    const hash = await deriveKey(password, salt);
-    const valid =
-      Boolean(user) &&
-      user.password?.length === hash.length &&
-      timingSafeEqual(hash, user.password);
-
-    if (!valid) {
+    // Missing credentials still take the current scrypt path.
+    if (!(await matchesPassword(user, password))) {
       await recordFailedLogin(db, owner, failures + 1);
       // The caller sends the 401 after committing the failed attempt.
       return null;
     }
 
     // Upgrade legacy hashes to the current scrypt parameters.
-    if (!user.salt.startsWith(SCRYPT_V2_PREFIX)) {
-      const upgradedSalt = SCRYPT_V2_PREFIX + token();
-      const upgradedHash = await deriveKey(password, upgradedSalt);
-      await db.run(
-        "UPDATE users SET salt=?, password=? WHERE name=?",
-        upgradedSalt,
-        upgradedHash,
-        owner,
-      );
+    if (!user.password_salt) {
+      if (db.cloud)
+        await db.get("SELECT set_config('alc.owner',?,true)", owner);
+      await storePassword(db, owner, password);
     }
   }
 
@@ -233,21 +257,72 @@ export async function signIn(db, ctx, password, register, options = {}) {
   return { owner, key };
 }
 
-export async function closeAccount(store, db, body) {
-  const { password, confirmDelete, account } = body;
-  if (
-    confirmDelete !== true ||
-    account !== db.owner ||
-    typeof password !== "string" ||
-    password.length > AUTH_POLICY.passwordMax
-  )
-    throw problem(400, "Confirm deletion and enter your password.");
+async function accountUser(db, account) {
+  if (!db.owner || account !== db.owner)
+    throw problem(401, "Your session changed. Please sign in again.");
   const user = await db.get("SELECT * FROM users WHERE name=?", db.owner);
-  if (
-    !user ||
-    !timingSafeEqual(await deriveKey(password, user.salt), user.password)
-  )
-    throw problem(403, "Incorrect password. Your account is unchanged.");
+  if (!user) throw problem(401, "Please sign in again.");
+  return user;
+}
+
+export async function accountProfile(db) {
+  const user = await db.get(
+    "SELECT password IS NOT NULL AS configured FROM users WHERE name=?",
+    db.owner,
+  );
+  if (!user) throw problem(401, "Please sign in again.");
+  return { hasPassword: Boolean(user.configured) };
+}
+
+// Return false on a failed verification so the transaction can commit the
+// attempt counter before the request handler reports the error.
+async function verifyCurrent(db, user, password) {
+  const failures = await checkAccountLockout(db, db.owner, Date.now());
+  if (await matchesPassword(user, password)) return true;
+  await recordFailedLogin(db, db.owner, failures + 1);
+  return false;
+}
+
+export async function updatePassword(db, body, session) {
+  const user = await accountUser(db, body.account);
+  const hasPassword = user.password != null;
+  if (hasPassword && !Object.hasOwn(body, "currentPassword"))
+    throw problem(
+      409,
+      "A password is already set. Refresh this page to change it.",
+    );
+  const errors = passwordErrors(body, hasPassword);
+  const field = Object.keys(errors)[0];
+  if (field) throw problem(400, errors[field], field);
+  if (hasPassword && !(await verifyCurrent(db, user, body.currentPassword)))
+    return null;
+  await storePassword(db, db.owner, body.newPassword);
+  await clearFailedLogins(db, db.owner);
+  if (db.cloud) await db.run("SELECT alc.end_other_sessions()");
+  else
+    await db.run(
+      "DELETE FROM sessions WHERE owner=? AND hash<>?",
+      db.owner,
+      session,
+    );
+  return { hasPassword: true };
+}
+
+export async function closeAccount(store, db, body) {
+  const { password, confirmDelete, account, confirmation } = body;
+  const user = await accountUser(db, account);
+  if (confirmDelete !== true) throw problem(400, "Confirm account deletion.");
+  if (user.password != null) {
+    if (
+      typeof password !== "string" ||
+      !password ||
+      password.length > AUTH_POLICY.passwordMax
+    )
+      throw problem(400, "Enter your current password.", "currentPassword");
+    if (!(await verifyCurrent(db, user, password))) return null;
+  } else if (confirmation !== "DELETE") {
+    throw problem(400, "Type DELETE to confirm.", "confirmation");
+  }
   // Per-account salt distinguishes a new account that reuses a previous name.
   await store.storage?.record("account", user.salt);
   if (!db.cloud) {

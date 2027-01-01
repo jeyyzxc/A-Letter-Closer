@@ -407,7 +407,7 @@ await withTestSite(async (browser, base) => {
   assert.equal(d.photobooth.frameColor, "blush");
   assert(d.photobooth.decorations.includes("booth-marks"));
   assert.equal(d.photobooth.caption, "Coastline memories");
-  assert.equal(d.opening, "Party");
+  assert.equal(d.opening, "Fireworks");
   const [imageKey, songKey] = d.assets.map((a) => a.key);
   const binary = await request(writer, "media", { key: imageKey, id });
   const meta = await sharp(await binary.body()).metadata();
@@ -478,10 +478,23 @@ await withTestSite(async (browser, base) => {
     "Birthday draft, pinned choices, 9 gift studios, photobooth config, media permissions, metadata, signature and size checks passed.",
   );
   await click(writer, "Opening style");
-  await click(writer, "Memory Scrapbook");
+  const sakura = button(writer, "Dancing Sakura Petal Heart");
+  const openingPreview = writer.getByRole("dialog", { name: "Opening preview" });
+  await sakura.click();
+  await click(writer, "Rose Petal Cascade");
+  await sakura.click();
+  assert.equal(await openingPreview.isVisible(), false);
   await saved(writer);
   await check(writer, "04-opening-styles");
-  await click(writer, "Test opening");
+  await sakura.click();
+  await button(openingPreview, "Open letter").waitFor();
+  assert.equal(await openingPreview.locator(".opening-fx-overlay, article").count(), 0);
+  await click(writer, "Open letter");
+  await openingPreview.locator("article").waitFor();
+  await writer.keyboard.press("Escape");
+  await sakura.click();
+  assert.equal(await openingPreview.isVisible(), false);
+  await click(writer, "Preview opening");
   await click(writer, "Open letter");
   await writer.getByRole("dialog").locator("article").waitFor();
   await writer.keyboard.press("Escape");
@@ -502,6 +515,7 @@ await withTestSite(async (browser, base) => {
   await button(reader, "Play audio").waitFor();
   assert(await reader.locator("audio").evaluate((el) => el.paused));
   await check(reader, "07-mobile-letter");
+  await reader.locator(".kbox-trigger").click();
   await click(reader, "Open book");
   await reader.getByRole("region", { name: "Book dedication page" }).getByText(dedication, { exact: false }).waitFor();
   await click(reader, "Close book");
@@ -524,7 +538,7 @@ await withTestSite(async (browser, base) => {
   await animated.locator("article").waitFor();
   const access = await request(reader, "read", { token });
   assert.equal(access.message, message);
-  assert.equal(access.opening, "Album");
+  assert.equal(access.opening, "Sakura");
   assert.deepEqual(access.stickers, ["Butterfly"]);
   assert.deepEqual(access.gifts, d.gifts);
   assert.equal(access.seal, "Copper");
@@ -611,14 +625,14 @@ await withTestSite(async (browser, base) => {
     "Isolated receiver, manual silent audio, reduced motion, skip, asset revocation and cleanup passed.",
   );
   for (const [occasion, style] of [
-    ["Anniversary", "Album"],
-    ["Wedding", "Ribbon"],
-    ["Valentine’s Day", "Ribbon"],
-    ["Christmas", "Ribbon"],
-    ["New Year", "Stars"],
-    ["Graduation", "Party"],
-    ["Debut", "Ribbon"],
-    ["Birthday", "Party"],
+    ["Anniversary", "Butterflies"],
+    ["Wedding", "Classic"],
+    ["Valentine’s Day", "Sakura"],
+    ["Christmas", "Snow"],
+    ["New Year", "Aurora"],
+    ["Graduation", "Lanterns"],
+    ["Debut", "Wildflowers"],
+    ["Birthday", "Fireworks"],
     ["No occasion", "Classic"],
   ]) {
     await other.goto(base);
@@ -700,7 +714,7 @@ await withTestSite(async (browser, base) => {
     await click(other, "Preview");
     await other.locator(".delivery").waitFor();
     if (self) {
-      await click(other, "Save privately");
+      await click(other, "Save to My Letters");
       await other.getByText("Saved privately").waitFor();
     } else {
       await click(other, "Create shareable link");
@@ -709,7 +723,7 @@ await withTestSite(async (browser, base) => {
       await animated.goto(link);
       if (occasion === "New Year")
         await animated.locator('.open [data-seal-design="Crescent"]').waitFor();
-      if (occasion === "Christmas") {
+      if (occasion === "Wedding") {
         const rect = await button(animated, "Open letter").boundingBox();
         await animated.mouse.move(rect.x + 50, rect.y + 100);
         await animated.mouse.down();

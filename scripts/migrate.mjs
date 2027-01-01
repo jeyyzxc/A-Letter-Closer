@@ -74,7 +74,7 @@ export async function migrate(pool, stage) {
 }
 
 const columns = {
-  users: "name,salt,password,accepted_terms_at,terms_version",
+  users: "name,salt,password,password_salt,accepted_terms_at,terms_version",
   sessions: "hash,owner,expires",
   letters: "id,owner,body,status,token,created,updated",
   attachments: "key,letter,mime,size",
@@ -99,7 +99,7 @@ export async function records(client, includeSessions = true) {
     ).rows;
   }
   for (const u of rows.users) {
-    u.password = u.password.toString("hex");
+    if (u.password != null) u.password = u.password.toString("hex");
     if (u.accepted_terms_at != null)
       u.accepted_terms_at = Number(u.accepted_terms_at);
   }
@@ -130,13 +130,13 @@ export async function sqliteSnapshot(path) {
     );
     for (const [table, fields] of Object.entries(columns)) {
       if (table === "attachments") continue;
-      // Pre-consent SQLite databases have neither of the optional fields.
+      // Older SQLite databases predate the extra salt and consent fields.
       const projection =
         table === "users"
           ? fields
               .split(",")
               .map((name) =>
-                ["accepted_terms_at", "terms_version"].includes(name) &&
+                ["password_salt", "accepted_terms_at", "terms_version"].includes(name) &&
                 !userFields.has(name)
                   ? "NULL AS " + name
                   : name,
@@ -147,8 +147,9 @@ export async function sqliteSnapshot(path) {
         .prepare("SELECT " + projection + " FROM " + table + " ORDER BY 1")
         .all();
     }
-    for (const u of rows.users)
-      u.password = Buffer.from(u.password).toString("hex");
+    for (const u of rows.users) {
+      if (u.password != null) u.password = Buffer.from(u.password).toString("hex");
+    }
     const assets = db
       .prepare(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='attachments'",
@@ -219,7 +220,9 @@ export async function install(pool, storage, { rows, read }) {
         await client.query(
           sql,
           names.map((name) =>
-            name === "password" ? Buffer.from(row[name], "hex") : row[name],
+            name === "password" && row[name] != null
+              ? Buffer.from(row[name], "hex")
+              : row[name],
           ),
         );
         if (table === "attachments") {

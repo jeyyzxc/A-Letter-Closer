@@ -9,8 +9,9 @@ import {
   hydrate,
   limits,
 } from "../shared/model.mjs";
+import { normalizeQrCard, validateQrCardConfig } from "../shared/gifts.mjs";
 import { problem, conflict, token, validId } from "./common.mjs";
-import { selectOccasion } from "../shared/catalog.mjs";
+import { defaults, selectOccasion } from "../shared/catalog.mjs";
 
 function applyDraft(letter, changes) {
   const fields = { ...letter, ...changes };
@@ -38,9 +39,20 @@ async function unpack(db, { id, body, status, token, created, updated }) {
       sealDesign: data.sealDesign,
       opening: data.opening,
       opensAt: data.opensAt,
+      reminderSent: Number(data.reminderSentAt) > 0,
+      ...(data.soundtrack && data.opensAt <= Date.now() && { soundtrack: data.soundtrack }),
+      ...(data.musicId && data.opensAt <= Date.now() && { musicId: data.musicId }),
     };
+  const {
+    notifyOrigin,
+    reminderSentAt,
+    reminderClaimedAt,
+    reminderAttempts,
+    reminderNextTryAt,
+    ...cleanData
+  } = data;
   return {
-    ...data,
+    ...cleanData,
     id,
     status,
     token,
@@ -53,7 +65,19 @@ async function unpack(db, { id, body, status, token, created, updated }) {
 export async function letters(store, db, req, action) {
   const { id, updated } = req.body;
   const owner = db.owner;
-  if (action === "list") return db.list(owner);
+  if (action === "list") {
+    const rows = await db.list(owner);
+    return rows.map((row) => ({
+      ...row,
+      envelope: row.envelope ?? defaults.envelope,
+      seal: row.seal ?? defaults.seal,
+      sealDesign: row.sealDesign ?? defaults.sealDesign,
+      hasGifts: !row.opensAt && Boolean(row.hasGifts),
+      hasPs: !row.opensAt && Boolean(row.hasPs),
+      hasPhotos: !row.opensAt && Boolean(row.hasPhotos),
+      hasAudio: !row.opensAt && Boolean(row.hasAudio),
+    }));
+  }
   if (action === "new") {
     const { kind, occasion, draft, withSession } = req.body;
     if (!["someone", "self"].includes(kind))
@@ -124,9 +148,25 @@ export async function letters(store, db, req, action) {
     status = "draft";
     delete letter.opensAt;
     delete letter.openedAt;
+    delete letter.notifyOrigin;
+    delete letter.reminderSentAt;
+    delete letter.reminderClaimedAt;
+    delete letter.reminderAttempts;
+    delete letter.reminderNextTryAt;
   } else if (status === "draft" && action === "save") {
     // Older tabs can still submit text without dropping any new fields.
     applyDraft(letter, req.body);
+  } else if (status === "shared" && action === "save-qr") {
+    const nextQr = req.body.qrCard;
+    if (
+      !validateQrCardConfig(nextQr, {
+        hasUnsafeCtrl: (s) => /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u202A-\u202E\u2066-\u2069]/.test(s),
+        hasLineBreak: (s) => /[\r\n\u2028\u2029]/.test(s),
+      })
+    )
+      throw problem(400, "Check your QR keepsake card settings.");
+    letter.qrCard = normalizeQrCard(nextQr);
+    shareKey = row.token;
   } else if (status === "draft" && action === "finish") {
     // Trim edge whitespace on single-line fields and normalize multi-line endings before sealing
     for (const key of SINGLE_LINE_FIELDS) {
@@ -178,6 +218,12 @@ export async function letters(store, db, req, action) {
             : "",
       };
     }
+    if (letter.qrCard) {
+      letter.qrCard = {
+        ...normalizeQrCard(letter.qrCard),
+        caption: sanitizeSingleLine(letter.qrCard.caption || "", 48).trim(),
+      };
+    }
     const error = unfinished(letter);
     if (error) throw problem(400, error);
     if (letter.kind === "self") {
@@ -191,6 +237,25 @@ export async function letters(store, db, req, action) {
         )
           throw problem(400, "Choose a date and time in the future.");
         letter.opensAt = opensAt;
+        const envOrigin = process.env.APP_URL || process.env.PUBLIC_APP_URL;
+        const rawOrigin =
+          envOrigin ||
+          ((req.secure || req.get("x-forwarded-proto") === "https"
+            ? "https://"
+            : "http://") +
+            (req.get("host") || ""));
+        try {
+          const parsed = new URL(rawOrigin);
+          if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+            letter.notifyOrigin = parsed.origin;
+          }
+        } catch {
+          /* Fallback origin will be resolved during reminder dispatch. */
+        }
+        delete letter.reminderSentAt;
+        delete letter.reminderClaimedAt;
+        delete letter.reminderAttempts;
+        delete letter.reminderNextTryAt;
       }
     } else if (req.body.confirmShare === true) {
       status = "shared";
@@ -222,5 +287,9 @@ export async function letters(store, db, req, action) {
     ).changes
   )
     throw conflict();
-  return action === "save" ? { updated: version } : unpack(db, await find());
+  return action === "save"
+    ? { updated: version }
+    : action === "save-qr"
+      ? { updated: version, qrCard: letter.qrCard }
+      : unpack(db, await find());
 }

@@ -166,7 +166,7 @@ await withTestSite(async (browser, base) => {
   await click(p, "Paper");
   await click(p, "Sage");
   await click(p, "Go to Preview");
-  await click(p, "Save privately");
+  await click(p, "Save to My Letters");
   await p.getByText("Saved privately").waitFor();
   await stage("Keep a private letter");
   await p.locator("nav a").click();

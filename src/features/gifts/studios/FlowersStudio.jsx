@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Check, Minus, Plus, Shuffle, Trash2 } from "lucide-react";
 import {
   FLOWER_CATEGORIES,
+  FLOWER_PETITE_WRAPS,
   FLOWER_PREMADE_BOUQUETS,
   FLOWER_RIBBON_COLORS,
   FLOWER_STEM_CATALOG,
@@ -74,6 +75,12 @@ export function FlowersStudio({ config, onChange, stageState }) {
     return FLOWER_STEM_CATALOG.filter((item) => item.category === category);
   }, [category]);
 
+  const isSmallBouquet = totalStems >= 1 && totalStems <= 3;
+  const activePetiteWrap = config.petiteWrap || "clutch";
+  const isUnwrappedPetite = isSmallBouquet && activePetiteWrap === "none";
+  const showMaterialStyles =
+    !isSmallBouquet || activePetiteWrap === "clutch";
+
   function handleAddStem(stemId) {
     if (atCap) return;
     const meta = FLOWER_STEM_MAP[stemId];
@@ -84,6 +91,8 @@ export function FlowersStudio({ config, onChange, stageState }) {
       stemId,
       tilt: 0,
       layer: defaultLayer,
+      offsetX: 0,
+      offsetY: 0,
     };
     onChange({
       mode: "custom",
@@ -106,10 +115,9 @@ export function FlowersStudio({ config, onChange, stageState }) {
   function handleShuffle() {
     if (totalStems < 2) return;
     const nextSeed = ((config.arrangeSeed || 0) + 1) % 100 || 1;
-    // Also clear subtle tilts slightly on shuffle so the new arrangement reads cleanly
     onChange({
       arrangeSeed: nextSeed,
-      stems: stems.map((s) => ({ ...s, tilt: 0 })),
+      stems: stems.map((s) => ({ ...s, tilt: 0, offsetX: 0, offsetY: 0 })),
     });
   }
 
@@ -270,21 +278,41 @@ export function FlowersStudio({ config, onChange, stageState }) {
             })}
           </div>
 
-          {/* Wrapper Style, Wrapper Color & Ribbon Color */}
+          {/* Wrapper Options (Dedicated 1–3 Stem Wrap + Wrapper Style, Color & Ribbon) */}
           <div className="fl-wrap-section">
-            <StudioOptionGroup
-              label="Wrapper style"
-              value={config.wrapStyle || "frosted"}
-              options={FLOWER_WRAP_STYLES}
-              onSelect={(wrapStyle) => onChange({ wrapStyle })}
-            />
+            {isSmallBouquet && (
+              <div className="fl-petite-wrap-box">
+                <StudioOptionGroup
+                  label="Small bouquet wrap"
+                  hint="For 1–3 stems"
+                  value={activePetiteWrap}
+                  options={FLOWER_PETITE_WRAPS}
+                  onSelect={(petiteWrap) => onChange({ petiteWrap })}
+                />
+              </div>
+            )}
 
-            <SwatchCircleGroup
-              label="Wrapper color"
-              options={FLOWER_WRAP_COLORS}
-              value={config.wrapColor || "blush"}
-              onSelect={(wrapColor) => onChange({ wrapColor })}
-            />
+            {showMaterialStyles && (
+              <StudioOptionGroup
+                label="Wrapper style"
+                value={config.wrapStyle || "frosted"}
+                options={FLOWER_WRAP_STYLES}
+                onSelect={(wrapStyle) => onChange({ wrapStyle })}
+              />
+            )}
+
+            {!isUnwrappedPetite && (
+              <SwatchCircleGroup
+                label={
+                  isSmallBouquet && activePetiteWrap === "sleeve"
+                    ? "Inner tissue color"
+                    : "Wrapper color"
+                }
+                options={FLOWER_WRAP_COLORS}
+                value={config.wrapColor || "blush"}
+                onSelect={(wrapColor) => onChange({ wrapColor })}
+              />
+            )}
 
             <SwatchCircleGroup
               label="Ribbon color"

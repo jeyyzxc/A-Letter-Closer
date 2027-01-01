@@ -67,8 +67,9 @@ export function TermsBody() {
       <section className="legal-section">
         <h2>5. Deletion &amp; Availability Disclaimer</h2>
         <p>
-          You may revoke shared links, delete individual letters, or permanently
-          delete your account at any time from <strong>My Letters</strong>. We
+          You may revoke shared links and delete individual letters from{" "}
+          <strong>My Letters</strong>. You can permanently delete your account
+          at any time from <strong>Account</strong>. We
           may also remove content or suspend accounts that violate these terms.
         </p>
         <p>
@@ -166,9 +167,9 @@ export function PrivacyBody() {
         <p>
           You are always in control of your content. From{" "}
           <strong>My Letters</strong>, you can edit drafts, revoke any shared
-          link immediately, delete individual letters or attachments, or
-          permanently delete your entire account and all saved content under{" "}
-          <strong>Account &amp; privacy</strong>.
+          link immediately, or delete individual letters or attachments.
+          Open <strong>Account</strong> to permanently delete your entire
+          account and all saved content.
         </p>
       </section>
 

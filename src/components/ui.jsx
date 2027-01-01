@@ -1,13 +1,16 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
+  ChevronDown,
   Menu,
   Mail,
+  Settings,
   X,
   LoaderCircle,
   CircleAlert,
 } from "lucide-react";
 import { go, isSystemError } from "../api/client";
 import { useModalScrollLock } from "./scrollLock";
+import { useTheme } from "./theme";
 
 function LettersNavIcon() {
   return (
@@ -172,44 +175,45 @@ export function WriteMyselfIcon() {
   );
 }
 
-function AuthSealIcon({ signedIn }) {
-  if (signedIn) {
-    return (
-      <svg
-        className="nav-auth-icon is-signout"
-        viewBox="0 0 22 22"
-        fill="none"
-        aria-hidden="true"
-      >
-        {/* Warm cotton-tinted open doorway threshold */}
+export function SignOutIcon() {
+  return (
+    <svg
+      className="nav-auth-icon is-signout"
+      viewBox="0 0 22 22"
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* Warm cotton-tinted open doorway threshold */}
+      <path
+        d="M12.2 6.4 V5.1 C12.2 4.1 11.4 3.3 10.4 3.3 H5.6 C4.4 3.3 3.4 4.3 3.4 5.5 V16.5 C3.4 17.7 4.4 18.7 5.6 18.7 H10.4 C11.4 18.7 12.2 17.9 12.2 16.9 V15.6"
+        fill="var(--auth-door, #f6eae0)"
+        stroke="currentColor"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Subtle burgundy wax latch detail */}
+      <circle
+        cx="6.1"
+        cy="11"
+        r="1.2"
+        fill="var(--auth-wax, #8d2438)"
+      />
+      {/* Clean outgoing exit arrow */}
+      <g className="nav-auth-arrow">
         <path
-          d="M12.2 6.4 V5.1 C12.2 4.1 11.4 3.3 10.4 3.3 H5.6 C4.4 3.3 3.4 4.3 3.4 5.5 V16.5 C3.4 17.7 4.4 18.7 5.6 18.7 H10.4 C11.4 18.7 12.2 17.9 12.2 16.9 V15.6"
-          fill="var(--auth-door, #f6eae0)"
+          d="M9.8 11 H18.8 M15.4 7.6 L19 11 L15.4 14.4"
           stroke="currentColor"
-          strokeWidth="1.45"
+          strokeWidth="1.5"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        {/* Subtle burgundy wax latch detail */}
-        <circle
-          cx="6.1"
-          cy="11"
-          r="1.2"
-          fill="var(--auth-wax, #8d2438)"
-        />
-        {/* Clean outgoing exit arrow */}
-        <g className="nav-auth-arrow">
-          <path
-            d="M9.8 11 H18.8 M15.4 7.6 L19 11 L15.4 14.4"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </g>
-      </svg>
-    );
-  }
+      </g>
+    </svg>
+  );
+}
+
+function SignInSealIcon() {
   return (
     <svg
       className="nav-auth-icon is-signin"
@@ -251,6 +255,57 @@ function AuthSealIcon({ signedIn }) {
         />
       </g>
     </svg>
+  );
+}
+
+function ThemeModeIcon({ dark }) {
+  return (
+    <span className={`nav-theme-orb${dark ? " is-dark" : ""}`} aria-hidden="true">
+      <svg
+        className="nav-theme-icon is-moon"
+        viewBox="0 0 22 22"
+        fill="none"
+      >
+        <path
+          d="M16.9 13.65 A6.65 6.65 0 0 1 8.35 5.1 A6.75 6.75 0 1 0 16.9 13.65 Z"
+          fill="currentColor"
+          fillOpacity="0.16"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          className="nav-theme-star"
+          d="M15.8 4.2 V7.1 M14.35 5.65 H17.25"
+          stroke="currentColor"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+        />
+        <circle cx="18.3" cy="8.7" r="0.8" fill="currentColor" />
+      </svg>
+      <svg
+        className="nav-theme-icon is-sun"
+        viewBox="0 0 22 22"
+        fill="none"
+      >
+        <circle
+          cx="11"
+          cy="11"
+          r="4.1"
+          fill="currentColor"
+          fillOpacity="0.2"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M11 2.5 V4.5 M11 17.5 V19.5 M2.5 11 H4.5 M17.5 11 H19.5 M5.05 5.05 L6.45 6.45 M15.55 15.55 L16.95 16.95 M16.95 5.05 L15.55 6.45 M6.45 15.55 L5.05 16.95"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </svg>
+    </span>
   );
 }
 
@@ -354,8 +409,10 @@ export function Brand({ entering, onIntroEnd }) {
     </a>
   );
 }
-export function Header({ owner, signOut, busy }) {
+export function Header({ page, owner, signOut, busy }) {
   const [menu, setMenu] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const { isDark, toggleTheme } = useTheme();
   const [brandIntro, setBrandIntro] = useState(
     () =>
       pendingHeaderIntro &&
@@ -364,7 +421,11 @@ export function Header({ owner, signOut, busy }) {
   );
   const [navIntro, setNavIntro] = useState(() => brandIntro);
   const toggle = useRef();
+  const accountBtn = useRef();
+  const accountWrap = useRef();
   const header = useRef();
+  const initial = owner ? owner[0].toUpperCase() : "";
+
   useEffect(() => {
     if (pendingHeaderIntro) pendingHeaderIntro = false;
     function onPageShow(e) {
@@ -383,15 +444,27 @@ export function Header({ owner, signOut, busy }) {
     window.addEventListener("pageshow", onPageShow);
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
+
   useEffect(() => {
-    if (!menu) return;
+    if (!menu && !accountOpen) return;
     function close(e) {
       if (e.key === "Escape") {
-        setMenu(false);
-        toggle.current.focus();
+        if (accountOpen) {
+          setAccountOpen(false);
+          accountBtn.current?.focus();
+        } else if (menu) {
+          setMenu(false);
+          toggle.current?.focus();
+        }
       }
-      if (e.type === "pointerdown" && !header.current.contains(e.target))
-        setMenu(false);
+      if (e.type === "pointerdown") {
+        if (accountOpen && !accountWrap.current?.contains(e.target)) {
+          setAccountOpen(false);
+        }
+        if (menu && !header.current?.contains(e.target)) {
+          setMenu(false);
+        }
+      }
     }
     document.addEventListener("keydown", close);
     document.addEventListener("pointerdown", close);
@@ -399,57 +472,173 @@ export function Header({ owner, signOut, busy }) {
       document.removeEventListener("keydown", close);
       document.removeEventListener("pointerdown", close);
     };
-  }, [menu]);
+  }, [menu, accountOpen]);
+
+  function onPopoverKeyDown(e) {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    const items = [...e.currentTarget.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+    if (!items.length) return;
+    e.preventDefault();
+    const index = items.indexOf(document.activeElement);
+    if (e.key === "Home") items[0].focus();
+    else if (e.key === "End") items[items.length - 1].focus();
+    else if (e.key === "ArrowDown") items[(index + 1) % items.length].focus();
+    else items[(index - 1 + items.length) % items.length].focus();
+  }
+
+  function handleSignOut() {
+    setAccountOpen(false);
+    setMenu(false);
+    signOut?.();
+  }
+
   return (
     <header
       className="header"
       ref={header}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false);
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setMenu(false);
+          setAccountOpen(false);
+        }
       }}
     >
       <div
         className="nav-inner"
         onClick={(e) => {
-          if (e.target.closest("a")) setMenu(false);
+          if (e.target.closest("a")) {
+            setMenu(false);
+            setAccountOpen(false);
+          }
         }}
       >
         <Brand
           entering={brandIntro}
           onIntroEnd={() => setBrandIntro(false)}
         />
-        <button
-          type="button"
-          ref={toggle}
-          className="nav-toggle"
-          aria-label="Menu"
-          aria-expanded={menu}
-          aria-controls="nav"
-          onClick={() => setMenu(!menu)}
-        >
-          {menu ? <X /> : <Menu />}
-        </button>
-        <nav id="nav" className={menu ? "expanded" : ""} aria-label="Main">
-          <a
-            className={`nav-letters${navIntro ? " nav-intro-1" : ""}`}
-            href={owner ? "#letters" : "#login/letters"}
-          >
-            <LettersNavIcon />
-            <span className="nav-letters-label">My Letters</span>
-          </a>
+        <div className="header-controls">
           <button
-            className={`nav-auth${navIntro ? " nav-intro-2" : ""}`}
-            disabled={busy}
-            onAnimationEnd={() => setNavIntro(false)}
+            type="button"
+            className={`stationery-button nav-theme${navIntro ? " nav-intro-1" : ""}`}
+            aria-label={isDark ? "Switch to light mode" : "Switch to night mode"}
+            aria-pressed={isDark}
+            title={isDark ? "Light mode" : "Night mode"}
+            onClick={toggleTheme}
+          >
+            <ThemeModeIcon dark={isDark} />
+          </button>
+
+          <nav id="nav" className={menu ? "expanded" : ""} aria-label="Main">
+            <a
+              className={`nav-letters stationery-button is-quiet${navIntro ? " nav-intro-1" : ""}`}
+              href={owner ? "#letters" : "#login/letters"}
+              aria-current={page === "letters" ? "page" : undefined}
+            >
+              <LettersNavIcon />
+              <span className="nav-letters-label">My Letters</span>
+            </a>
+
+            {owner ? (
+              <div className="nav-account-wrap" ref={accountWrap}>
+                <button
+                  type="button"
+                  ref={accountBtn}
+                  className={`stationery-button nav-account${accountOpen ? " is-open" : ""}${navIntro ? " nav-intro-2" : ""}`}
+                  aria-haspopup="menu"
+                  aria-expanded={accountOpen}
+                  aria-controls={accountOpen ? "account-menu-popover" : undefined}
+                  aria-current={page === "account" ? "page" : undefined}
+                  onAnimationEnd={() => setNavIntro(false)}
+                  onClick={() => setAccountOpen((open) => !open)}
+                >
+                  <span className="nav-account-avatar" aria-hidden="true">
+                    {initial}
+                  </span>
+                  <span>My Account</span>
+                  <ChevronDown
+                    className={`nav-account-caret${accountOpen ? " is-open" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {(accountOpen || menu) && (
+                  <div
+                    id="account-menu-popover"
+                    role="menu"
+                    aria-label="My Account"
+                    className={`account-popover${accountOpen ? " is-open" : ""}`}
+                    onKeyDown={onPopoverKeyDown}
+                  >
+                    <span className="account-popover-eyebrow">Currently in</span>
+                    <a
+                      href="#account"
+                      role="menuitem"
+                      className="account-popover-profile"
+                    >
+                      <span className="account-popover-avatar" aria-hidden="true">
+                        {initial}
+                      </span>
+                      <span className="account-popover-identity">
+                        <strong title={owner}>{owner}</strong>
+                        <span className="account-popover-sub">Personal</span>
+                      </span>
+                    </a>
+
+                    <span className="account-popover-rule" aria-hidden="true" />
+
+                    <a
+                      href="#account"
+                      role="menuitem"
+                      className={`account-popover-item${page === "account" ? " is-current" : ""}`}
+                    >
+                      <Settings aria-hidden="true" />
+                      <span>Account settings</span>
+                    </a>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="account-popover-item is-signout"
+                      disabled={busy}
+                      onClick={handleSignOut}
+                    >
+                      <SignOutIcon />
+                      <span>{busy ? "Signing out…" : "Sign out"}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                className={`nav-auth stationery-button${navIntro ? " nav-intro-2" : ""}`}
+                disabled={busy}
+                onAnimationEnd={() => setNavIntro(false)}
+                onClick={() => {
+                  setMenu(false);
+                  go("login");
+                }}
+              >
+                <SignInSealIcon />
+                <span>Sign in</span>
+              </button>
+            )}
+          </nav>
+
+          <button
+            type="button"
+            ref={toggle}
+            className="nav-toggle"
+            aria-label="Menu"
+            aria-expanded={menu}
+            aria-controls="nav"
             onClick={() => {
-              setMenu(false);
-              owner ? signOut() : go("login");
+              setAccountOpen(false);
+              setMenu(!menu);
             }}
           >
-            <AuthSealIcon signedIn={Boolean(owner)} />
-            <span>{owner ? "Sign out" : "Sign in"}</span>
+            {menu ? <X /> : <Menu />}
           </button>
-        </nav>
+        </div>
       </div>
     </header>
   );
@@ -514,6 +703,45 @@ export function Footer() {
   );
 }
 
+export function StationeryDialog({ title, descriptionId, cancel, children, className = "" }) {
+  const dialog = useRef(null);
+  const titleId = React.useId();
+  useModalScrollLock(true);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className={`stationery-dialog ${className}`.trim()}
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      onCancel={(event) => {
+        event.preventDefault();
+        cancel();
+      }}
+      onClick={(event) => {
+        if (event.target === dialog.current) cancel();
+      }}
+    >
+      <div className="stationery-dialog-head">
+        <h2 id={titleId}>{title}</h2>
+        <button
+          type="button"
+          className="stationery-dialog-close"
+          aria-label="Close dialog"
+          onClick={cancel}
+        >
+          <X aria-hidden="true" />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+
 export function Confirm({
   title,
   children,
@@ -522,31 +750,35 @@ export function Confirm({
   accept,
   danger = false,
 }) {
-  const dialog = useRef();
-  useModalScrollLock(true);
-  useEffect(() => {
-    const node = dialog.current;
-    node.showModal();
-    return () => node.close();
-  }, []);
+  const descriptionId = React.useId();
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="confirm-title"
-      aria-describedby="confirm-info"
-      onCancel={cancel}
+    <StationeryDialog
+      title={title}
+      descriptionId={descriptionId}
+      cancel={cancel}
+      className={`confirm-dialog${danger ? " is-danger" : ""}`}
     >
-      <h2 id="confirm-title">{title}</h2>
-      <p id="confirm-info">{children}</p>
-      <div className="row">
-        <button autoFocus onClick={cancel}>
+      <p id={descriptionId} className="confirm-dialog-body">
+        {children}
+      </p>
+      <div className="dialog-actions">
+        <button
+          type="button"
+          className="stationery-button confirm-cancel-btn"
+          autoFocus
+          onClick={cancel}
+        >
           Cancel
         </button>
-        <button className={danger ? "danger" : "primary"} onClick={accept}>
+        <button
+          type="button"
+          className={`stationery-button ${danger ? "danger" : "primary"}`}
+          onClick={accept}
+        >
           {confirm}
         </button>
       </div>
-    </dialog>
+    </StationeryDialog>
   );
 }
 

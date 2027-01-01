@@ -48,7 +48,11 @@ SELECT file, applied FROM alc.migrations ORDER BY file;
 SELECT stage, alc.storage_ready() FROM alc.environment;
 ```
 
-Expect six files, the correct stage and `true`. The app uses email and password authentication with PostgreSQL storing the password verifiers. No Supabase Auth accounts, mail service or browser SDK are needed.
+Expect seven files, the correct stage and `true`. The app uses email and password authentication with PostgreSQL storing the password verifiers. No Supabase Auth accounts, mail service or browser SDK are needed.
+
+**Upgrading an existing installation for Account & Privacy**
+
+Run the migration command in step 5 for that environment **before deploying this build**. Verify that `007_account_passwords.sql` appears in the migration list. Existing role passwords stay unchanged. The migration keeps the original account salt stable for deletion tracking during recovery. New password hashes use a separate random salt. Legacy hashes upgrade on successful sign-in. Roll back application code only to a release that understands the separate password salt. Earlier releases cannot verify the new hashes.
 
 ## 3. Set runtime secrets
 

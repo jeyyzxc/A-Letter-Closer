@@ -374,7 +374,8 @@ const tests = async (browser, base) => {
 
   await check(desktop);
   await click(desktop, "Go to Preview");
-  await click(desktop, "Edit letter");
+  await desktop.locator(".delivery").waitFor();
+  await click(desktop, "Go to Letter");
   await click(desktop, "Continue");
   await click(desktop, "Go to Preview");
   await desktop.locator(".delivery").waitFor();
@@ -457,12 +458,23 @@ const tests = async (browser, base) => {
 
   await library(desktop);
   await click(desktop, "Shared");
+  assert.equal(await desktop.locator("#count-shared").textContent(), "1");
+  assert.equal(
+    await desktop.locator(".mini-envelope .wax-press").getAttribute("data-seal-design"),
+    draft.sealDesign,
+  );
+  await click(desktop, "Edit");
+  await button(desktop, "Revoke & edit").waitFor();
+  await click(desktop, "Cancel");
+  await request(reader, "seal", { token: key });
   await click(desktop, "Revoke link");
   await desktop
     .getByRole("dialog")
     .getByRole("button", { name: "Revoke link" })
     .click();
   await button(desktop, "Edit draft").waitFor();
+  assert.equal(await desktop.locator("#count-shared").textContent(), "0");
+  assert.equal(await desktop.locator("#count-draft").textContent(), "1");
   await click(later, "Open letter");
   await later.getByText(/invalid, revoked/).waitFor();
   await reader.reload();
@@ -719,7 +731,7 @@ const tests = async (browser, base) => {
   await mobile.locator("article.Sage.Sans").waitFor();
   await check(mobile);
   assert.equal(await button(mobile, "Create shareable link").count(), 0);
-  await click(mobile, "Save privately");
+  await click(mobile, "Save to My Letters");
   await text(mobile, "Saved privately");
   const priv = await request(mobile, "get", { id: privateId });
   assert.equal(priv.token, null);
@@ -742,7 +754,10 @@ const tests = async (browser, base) => {
   await click(mobile, "View");
   await mobile.locator("article").waitFor();
   await openMenu(mobile);
-  await click(mobile, "Sign out");
+  await mobile
+    .locator("header.header")
+    .getByRole("menuitem", { name: "Sign out", exact: true })
+    .click();
   await button(mobile, "Write to someone").waitFor();
   await request(mobile, "get", { id: privateId }, 401);
   await openMenu(mobile);
@@ -802,7 +817,21 @@ const tests = async (browser, base) => {
   await check(mobile);
   // My Letters remains accessible from the header navigation without creating phantom drafts
   await library(mobile);
-  await click(mobile, "Delete");
+  await mobile.getByRole("link", { name: "Write a letter" }).tap();
+  const recipientChoice = mobile.getByRole("group", { name: "Who is this letter for" });
+  await recipientChoice.waitFor();
+  assert.match(mobile.url(), /#create$/);
+  await button(recipientChoice, "Write to myself").tap();
+  await mobile.getByRole("heading", { name: "A letter to myself" }).waitFor();
+  await button(recipientChoice, "Write to someone").tap();
+  await mobile.getByPlaceholder("Recipient name").waitFor();
+  await library(mobile);
+  const remove = button(mobile, "Remove To myself");
+  await remove.click();
+  await mobile.getByRole("dialog", { name: "Remove “To myself”?" }).waitFor();
+  await mobile.keyboard.press("Escape");
+  assert(await remove.evaluate((el) => el === document.activeElement));
+  await remove.click();
   // While modal dialog is active, background is static, unscrollable, and inaccessible
   await mobile.locator("dialog[open]").waitFor();
   assert.deepEqual(
@@ -815,14 +844,15 @@ const tests = async (browser, base) => {
   );
   await mobile.mouse.wheel(0, 400);
   assert.equal(await mobile.evaluate(() => window.scrollY), 0);
-  await click(mobile, "Delete letter");
+  await click(mobile, "Remove letter");
   assert.equal(
     await mobile.evaluate(() =>
       document.documentElement.classList.contains("modal-open"),
     ),
     false,
   );
-  await text(mobile, "Letter deleted.");
+  await text(mobile, "Letter removed.");
+  assert.equal(await mobile.locator("#count-all").textContent(), "0");
   await mobile.getByText(/haven’t written/).waitFor();
   await request(mobile, "get", { id: privateId }, 404);
   await check(mobile);
@@ -985,7 +1015,7 @@ const tests = async (browser, base) => {
     .click();
   await click(mobile, "Go to Preview");
   await mobile.locator("article.Sky [aria-label='Moon stamp']").waitFor();
-  await mobile.getByLabel("Open on a future date").check();
+  await mobile.getByRole("tab", { name: "Open later" }).click();
   await mobile.locator("#open-date").fill("2099-05-06T09:00");
   await click(mobile, "Seal for later");
   await click(mobile, "Seal letter");

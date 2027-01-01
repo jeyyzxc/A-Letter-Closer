@@ -27,12 +27,15 @@ export function GiftArtwork3D({
   squishing = false,
   bookOpen = false,
   onToggleBook,
+  bookCoverButton = false,
   projecting = false,
   onToggleLocket,
   selectedBalloon = null,
   onSelectBalloon,
   selectedStemId = null,
   onSelectStem,
+  onUpdateStem,
+  onDraggingChange,
   photoUrl = "",
   drawingUrl = "",
 }) {
@@ -48,6 +51,8 @@ export function GiftArtwork3D({
           note={note}
           selectedStemId={selectedStemId}
           onSelectStem={onSelectStem}
+          onUpdateStem={onUpdateStem}
+          onDraggingChange={onDraggingChange}
         />
       );
 
@@ -111,6 +116,7 @@ export function GiftArtwork3D({
           interactive={interactive}
           bookOpen={bookOpen}
           onToggleOpen={onToggleBook}
+          coverButton={bookCoverButton}
         />
       );
 

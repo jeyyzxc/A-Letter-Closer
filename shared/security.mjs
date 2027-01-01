@@ -163,3 +163,29 @@ export function validateNewPassword(password) {
   }
   return null;
 }
+
+export function passwordErrors(
+  { currentPassword, newPassword, confirmPassword },
+  hasPassword,
+) {
+  const errors = {};
+  if (
+    hasPassword &&
+    (typeof currentPassword !== "string" ||
+      !currentPassword ||
+      currentPassword.length > AUTH_POLICY.passwordMax ||
+      currentPassword.includes("\0"))
+  ) {
+    errors.currentPassword = "Enter your current password.";
+  }
+  const policyError = validateNewPassword(newPassword);
+  if (!newPassword) errors.newPassword = "Enter a new password.";
+  else if (policyError) errors.newPassword = policyError;
+  else if (hasPassword && newPassword === currentPassword)
+    errors.newPassword = "Choose a password different from your current one.";
+
+  if (!confirmPassword) errors.confirmPassword = "Confirm your new password.";
+  else if (confirmPassword !== newPassword)
+    errors.confirmPassword = "Passwords do not match.";
+  return errors;
+}

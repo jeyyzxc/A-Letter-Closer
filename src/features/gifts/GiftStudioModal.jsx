@@ -160,7 +160,7 @@ export function GiftStudioModal({
   const stageTitle = activePremadeBouquet ? activePremadeBouquet.label : studio.label;
   const stageHint =
     draft.type === "flowers" && draft.config?.mode !== "premade"
-      ? "Click any stem to adjust · Move across to tilt"
+      ? "Drag any flower to move · Use top handle to rotate"
       : "Move across to tilt in 3D";
 
   function requestClose() {
@@ -213,6 +213,22 @@ export function GiftStudioModal({
     }));
   }
 
+  function handleUpdateStem(stemId, patch) {
+    if (!stemId || draft.type !== "flowers") return;
+    setConfirmDiscard(false);
+    setSaveError("");
+    setDraft((prev) => {
+      const curStems = Array.isArray(prev.config?.stems) ? prev.config.stems : [];
+      return {
+        ...prev,
+        config: {
+          ...prev.config,
+          stems: curStems.map((s) => (s.id === stemId ? { ...s, ...patch } : s)),
+        },
+      };
+    });
+  }
+
   function handleFlowerAction(action) {
     if (!selectedStemId || draft.type !== "flowers") return;
     setConfirmDiscard(false);
@@ -229,6 +245,19 @@ export function GiftStudioModal({
           },
         };
       }
+      if (action === "reset") {
+        return {
+          ...prev,
+          config: {
+            ...prev.config,
+            stems: curStems.map((s) =>
+              s.id === selectedStemId
+                ? { ...s, offsetX: 0, offsetY: 0, tilt: 0 }
+                : s,
+            ),
+          },
+        };
+      }
       if (action === "tilt-left" || action === "tilt-right") {
         const delta = action === "tilt-left" ? -6 : 6;
         return {
@@ -237,7 +266,7 @@ export function GiftStudioModal({
             ...prev.config,
             stems: curStems.map((s) =>
               s.id === selectedStemId
-                ? { ...s, tilt: Math.max(-24, Math.min(24, (s.tilt || 0) + delta)) }
+                ? { ...s, tilt: Math.max(-60, Math.min(60, (s.tilt || 0) + delta)) }
                 : s,
             ),
           },
@@ -305,6 +334,7 @@ export function GiftStudioModal({
     setSelectedBalloon,
     selectedStemId,
     setSelectedStemId,
+    onUpdateStem: handleUpdateStem,
     onFlowerAction: handleFlowerAction,
     setPreviewUrl: setLocalPreviewUrl,
   };
@@ -343,9 +373,9 @@ export function GiftStudioModal({
                 <p className="gift-stage-note" dir="auto">
                   “{cleanNote}”
                 </p>
-              ) : (
+              ) : !selectedStemId ? (
                 <p className="gift-stage-hint">{stageHint}</p>
-              )}
+              ) : null}
             </div>
           </div>
         </div>

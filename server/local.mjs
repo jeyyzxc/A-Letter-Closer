@@ -15,6 +15,7 @@ export function local(
       name TEXT PRIMARY KEY,
       salt TEXT,
       password BLOB,
+      password_salt TEXT,
       accepted_terms_at INTEGER,
       terms_version TEXT
     );
@@ -25,6 +26,9 @@ export function local(
   const userCols = new Set(
     db.prepare("PRAGMA table_info(users)").all().map((c) => c.name),
   );
+  if (!userCols.has("password_salt")) {
+    db.exec("ALTER TABLE users ADD COLUMN password_salt TEXT");
+  }
   if (!userCols.has("accepted_terms_at")) {
     db.exec("ALTER TABLE users ADD COLUMN accepted_terms_at INTEGER");
   }
@@ -44,6 +48,13 @@ export function local(
     all(
       `SELECT id,status,created,updated,json_extract(body,'$.kind') AS kind,
      json_extract(body,'$.to') AS "to",json_extract(body,'$.paper') AS paper,
+     json_extract(body,'$.envelope') AS envelope,
+     json_extract(body,'$.seal') AS seal,
+     json_extract(body,'$.sealDesign') AS sealDesign,
+     json_extract(body,'$.gifts[0]') IS NOT NULL AS hasGifts,
+     length(trim(coalesce(json_extract(body,'$.ps'), ''))) > 0 AS hasPs,
+     EXISTS(SELECT 1 FROM attachments WHERE letter=letters.id AND mime LIKE 'image/%') AS hasPhotos,
+     EXISTS(SELECT 1 FROM attachments WHERE letter=letters.id AND mime LIKE 'audio/%') AS hasAudio,
      CASE WHEN json_extract(body,'$.openedAt') IS NULL THEN json_extract(body,'$.opensAt') END AS opensAt
      FROM letters WHERE owner=? ORDER BY updated DESC`,
       owner,

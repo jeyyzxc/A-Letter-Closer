@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowUpToLine,
   Book,
@@ -8,6 +8,7 @@ import {
   PanelLeftOpen,
   Pause,
   Play,
+  RefreshCw,
   RotateCcw,
   RotateCw,
   Trash2,
@@ -19,6 +20,7 @@ import { TactileCard3D } from "./TactileCard3D";
 import { GiftArtwork3D } from "./GiftArtwork3D";
 import { createMusicBoxPlayer } from "./musicBoxAudio";
 import { useAssetUrl } from "./useAssetUrl";
+import { claimAudioFocus, subscribeAudioYield } from "../media/audioCoordinator";
 
 function useReducedMotionPref() {
   const [reduced, setReduced] = useState(() =>
@@ -59,8 +61,10 @@ export function InteractiveGiftPreview({
   assets,
   localPreviewUrl = "",
   controlledState = null,
+  onDirectInspect,
 }) {
   const studio = GIFT_STUDIO_MAP[type] || GIFT_STUDIO_MAP.flowers;
+  const audioSourceId = useId();
   const reducedMotion = useReducedMotionPref();
 
   // Cake blow-out state machine
@@ -73,6 +77,9 @@ export function InteractiveGiftPreview({
   // Teddy Bear tactile squish-bounce
   const [squishing, setSquishing] = useState(false);
   const squishTimerRef = useRef(null);
+
+  // Flowers active stem drag/rotate state (pauses 3D card tilt while adjusting stems)
+  const [stemDragging, setStemDragging] = useState(false);
 
   // Local uncontrolled state for Music Box, Book, Necklace (used in Preview / Recipient view)
   const [localPlaying, setLocalPlaying] = useState(false);
@@ -117,11 +124,19 @@ export function InteractiveGiftPreview({
     const player = playerRef.current;
     if (!player) return;
     if (musicPlaying) {
+      claimAudioFocus(audioSourceId);
       player.play(config?.melody || "canon-in-d");
     } else {
       player.stop();
     }
-  }, [type, musicPlaying]);
+  }, [type, musicPlaying, audioSourceId]);
+
+  useEffect(() => {
+    if (type !== "musicBox") return undefined;
+    return subscribeAudioYield(audioSourceId, () => {
+      setMusicPlaying(false);
+    });
+  }, [type, audioSourceId, setMusicPlaying]);
 
   useEffect(() => {
     if (type !== "musicBox") return;
@@ -211,6 +226,117 @@ export function InteractiveGiftPreview({
   const selectedStemLabel = selectedStemObj
     ? FLOWER_STEM_MAP[selectedStemObj.stemId]?.label || "Stem"
     : "";
+  const selectedStemHasManualEdit = Boolean(
+    selectedStemObj &&
+      ((selectedStemObj.offsetX || 0) !== 0 ||
+        (selectedStemObj.offsetY || 0) !== 0 ||
+        (selectedStemObj.tilt || 0) !== 0),
+  );
+  const pauseCard3D =
+    (isBook && bookOpen) ||
+    (isNecklace && projecting) ||
+    (isFlowers && variant === "stage" && (stemDragging || Boolean(selectedStemObj)));
+
+  const isKeepsake = variant === "keepsake";
+  const canDirectButton =
+    isKeepsake &&
+    (isMusic ||
+      isCake ||
+      isNecklace ||
+      isChoc ||
+      isPlush ||
+      (isBook && !bookOpen) ||
+      Boolean(onDirectInspect && !isBook));
+
+  function handleDirectGiftClick() {
+    if (isMusic) {
+      setMusicPlaying((p) => !p);
+    } else if (isCake) {
+      if (cakePhase === "out") handleRelight();
+      else setCakePhase("out");
+    } else if (isNecklace) {
+      setProjecting((v) => !v);
+    } else if (isPlush) {
+      triggerSquish();
+      if (onDirectInspect) onDirectInspect();
+    } else if (isChoc) {
+      setChocPeeking((p) => !p);
+    } else if (isBook) {
+      setBookOpen(true);
+    } else if (onDirectInspect) {
+      onDirectInspect();
+    }
+  }
+
+  const directAriaLabel = isMusic
+    ? musicPlaying
+      ? "Pause melody"
+      : "Play melody"
+    : isCake
+      ? cakePhase === "out"
+        ? "Relight candles"
+        : "Blow out candles"
+      : isNecklace
+        ? projecting
+          ? "Close locket"
+          : "Open locket"
+        : isBook
+          ? "Open book"
+          : isPlush
+            ? `Squish ${studio.label}`
+            : isChoc
+              ? chocPeeking
+                ? "Close chocolates box"
+                : "Peek inside chocolates box"
+              : `View ${studio.label}`;
+
+  const directAriaPressed = isMusic
+    ? musicPlaying
+    : isNecklace
+      ? projecting
+      : isChoc
+        ? chocPeeking
+        : undefined;
+
+  const card3DNode = (
+    <TactileCard3D
+      variant={variant === "stage" ? "stage" : "card"}
+      idleMotion={pauseCard3D ? "" : studio.idleMotion}
+      disabled={pauseCard3D}
+      className={[
+        variant === "stage" ? "gift-stage-3d" : "keepsake-3d",
+        isBook && bookOpen ? "is-book-open" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <GiftArtwork3D
+        type={type}
+        config={config}
+        className={svgClassName}
+        interactive={true}
+        note={note}
+        peeking={chocPeeking}
+        cakePhase={cakePhase}
+        blowCycle={blowCycle}
+        playing={musicPlaying}
+        squishing={squishing}
+        bookOpen={bookOpen}
+        onToggleBook={isBook ? () => setBookOpen((v) => !v) : undefined}
+        bookCoverButton={isKeepsake && isBook && bookOpen}
+        projecting={projecting}
+        onToggleLocket={isNecklace && !isKeepsake ? () => setProjecting((v) => !v) : undefined}
+        selectedBalloon={controlledState?.selectedBalloon ?? null}
+        onSelectBalloon={controlledState?.setSelectedBalloon}
+        selectedStemId={controlledState?.selectedStemId ?? null}
+        onSelectStem={controlledState?.setSelectedStemId}
+        onUpdateStem={controlledState?.onUpdateStem}
+        onDraggingChange={isFlowers && variant === "stage" ? setStemDragging : undefined}
+        photoUrl={isNecklace ? resolvedMediaUrl : ""}
+        drawingUrl={type === "drawing" ? resolvedMediaUrl : ""}
+      />
+    </TactileCard3D>
+  );
 
   return (
     <div
@@ -223,48 +349,21 @@ export function InteractiveGiftPreview({
             : undefined
       }
       onPointerLeave={isChoc ? () => setChocPeeking(false) : undefined}
-      onClick={isPlush ? triggerSquish : undefined}
+      onClick={!canDirectButton && isPlush ? triggerSquish : undefined}
     >
-      <TactileCard3D
-        variant={variant === "stage" ? "stage" : "card"}
-        idleMotion={
-          isBook && bookOpen
-            ? ""
-            : isNecklace && projecting
-              ? ""
-              : studio.idleMotion
-        }
-        disabled={(isBook && bookOpen) || (isNecklace && projecting)}
-        className={[
-          variant === "stage" ? "gift-stage-3d" : "keepsake-3d",
-          isBook && bookOpen ? "is-book-open" : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-      >
-        <GiftArtwork3D
-          type={type}
-          config={config}
-          className={svgClassName}
-          interactive={true}
-          note={note}
-          peeking={chocPeeking}
-          cakePhase={cakePhase}
-          blowCycle={blowCycle}
-          playing={musicPlaying}
-          squishing={squishing}
-          bookOpen={bookOpen}
-          onToggleBook={isBook ? () => setBookOpen((v) => !v) : undefined}
-          projecting={projecting}
-          onToggleLocket={isNecklace ? () => setProjecting((v) => !v) : undefined}
-          selectedBalloon={controlledState?.selectedBalloon ?? null}
-          onSelectBalloon={controlledState?.setSelectedBalloon}
-          selectedStemId={controlledState?.selectedStemId ?? null}
-          onSelectStem={controlledState?.setSelectedStemId}
-          photoUrl={isNecklace ? resolvedMediaUrl : ""}
-          drawingUrl={type === "drawing" ? resolvedMediaUrl : ""}
-        />
-      </TactileCard3D>
+      {canDirectButton ? (
+        <button
+          type="button"
+          className={`gift-direct-hit${(isMusic && musicPlaying) || (isNecklace && projecting) ? " is-active" : ""}`}
+          aria-label={directAriaLabel}
+          aria-pressed={directAriaPressed}
+          onClick={handleDirectGiftClick}
+        >
+          {card3DNode}
+        </button>
+      ) : (
+        card3DNode
+      )}
 
       {/* Flowers Direct-Click Stem Micro-Controls (Custom Stems in Studio Stage) */}
       {selectedStemObj && controlledState?.onFlowerAction && (
@@ -278,7 +377,7 @@ export function InteractiveGiftPreview({
             <button
               type="button"
               className="flower-micro-btn"
-              title="Tilt left"
+              title="Rotate left"
               aria-label="Tilt stem left"
               onClick={() => controlledState.onFlowerAction("tilt-left")}
             >
@@ -287,7 +386,7 @@ export function InteractiveGiftPreview({
             <button
               type="button"
               className="flower-micro-btn"
-              title="Tilt right"
+              title="Rotate right"
               aria-label="Tilt stem right"
               onClick={() => controlledState.onFlowerAction("tilt-right")}
             >
@@ -301,6 +400,16 @@ export function InteractiveGiftPreview({
               onClick={() => controlledState.onFlowerAction("front")}
             >
               <ArrowUpToLine aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="flower-micro-btn"
+              title="Reset stem position & angle"
+              aria-label="Reset stem position"
+              disabled={!selectedStemHasManualEdit}
+              onClick={() => controlledState.onFlowerAction("reset")}
+            >
+              <RefreshCw aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -321,11 +430,15 @@ export function InteractiveGiftPreview({
               <X aria-hidden="true" />
             </button>
           </div>
+          <span className="flower-stem-bar-tip">
+            Drag flower to move · Drag top circle to rotate
+          </span>
         </div>
       )}
 
-      {/* Cake 3-second blow-out & Relight control */}
-      {isCake && (
+      {/* Interactive studio button bars appear ONLY inside Step 3 Gift Studio (`variant="stage"`).
+          In Preview & Recipient Keepsakes (`variant="keepsake"`), clicking the gift itself interacts directly. */}
+      {!isKeepsake && isCake && (
         <div className="gift-interact-bar cake-candle-controls" data-cake-phase={cakePhase}>
           {reducedMotion ? (
             <button
@@ -364,8 +477,7 @@ export function InteractiveGiftPreview({
         </div>
       )}
 
-      {/* Music Box Play / Pause control */}
-      {isMusic && (
+      {!isKeepsake && isMusic && (
         <div className="gift-interact-bar" data-music-playing={musicPlaying ? "true" : "false"}>
           <button
             type="button"
@@ -379,8 +491,7 @@ export function InteractiveGiftPreview({
         </div>
       )}
 
-      {/* Book 3D Cover-Open / Close spread control */}
-      {isBook && (
+      {!isKeepsake && isBook && (
         <div className="gift-interact-bar" data-book-open={bookOpen ? "true" : "false"}>
           <button
             type="button"
@@ -394,8 +505,7 @@ export function InteractiveGiftPreview({
         </div>
       )}
 
-      {/* Hinged Photo Locket "Open locket" / "Close locket" toggle */}
-      {isNecklace && (
+      {!isKeepsake && isNecklace && (
         <div className="gift-interact-bar" data-locket-open={projecting ? "true" : "false"}>
           <button
             type="button"

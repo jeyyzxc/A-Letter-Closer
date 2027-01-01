@@ -8,6 +8,7 @@ import "@fontsource/dm-sans/latin-600.css";
 import "@fontsource/caveat/latin-500.css";
 import "./styles/base.css";
 import "./styles/landing.css";
+import "./styles/dark.css";
 import {
   limits,
   sanitizeMultiLine,
@@ -46,6 +47,7 @@ const legalPage = (page) => ["terms", "privacy"].includes(page);
 
 function loadPage(page) {
   if (authPage(page)) return import("./components/Auth");
+  if (page === "account") return import("./components/AccountPrivacy");
   if (legalPage(page)) return import("./features/Legal");
   if (page === "letters" || page === "read")
     return import("./features/Letters");
@@ -56,6 +58,7 @@ function loadPage(page) {
 const titles = {
   create: "Write a letter",
   letters: "My Letters",
+  account: "Account",
   read: "You have a letter",
   extras: "Gifts & media",
   opening: "Opening style",
@@ -114,6 +117,7 @@ function App({ bootstrap }) {
   const main = useRef();
   const generation = useRef(0);
   const pendingOccasion = useRef(null);
+  const previousPath = useRef(null);
   const firstRequest = useRef(bootstrap);
 
   async function createLetter(kind, account, occasion, step = "write", draft) {
@@ -155,6 +159,16 @@ function App({ bootstrap }) {
       return;
     }
     if (request !== generation.current) return;
+    const prevPath = current.current.path;
+    const prevPage = prevPath.split("/")[0];
+    if (
+      page === "account" &&
+      prevPage !== "account" &&
+      !authPage(prevPage) &&
+      !current.current.loading
+    ) {
+      previousPath.current = prevPath;
+    }
     setView({ path, loading: true });
     try {
       // Start the page code and its data together. Protected reads already
@@ -186,14 +200,14 @@ function App({ bootstrap }) {
             Boolean(unfinished(data))
           )
             return go("write/" + id);
-        } else if (page !== "letters") return go("");
+        } else if (page !== "letters" && page !== "account") return go("");
       }
       setView({ path, data, components, loading: false });
     } catch (error) {
       if (request !== generation.current) return;
       if (
         error.status === 401 &&
-        (page === "letters" || editorPages.includes(page))
+        (page === "letters" || page === "account" || editorPages.includes(page))
       ) {
         setOwner(null);
         return go("login/" + path);
@@ -248,11 +262,18 @@ function App({ bootstrap }) {
     run(async () => {
       if (!(await leaveDraft())) return;
       await api("logout");
+      previousPath.current = null;
       setOwner(null);
       toast.success("Signed out.");
       if (route()) go("");
       else navigate();
     });
+  }
+  function leaveAccount() {
+    const target = previousPath.current;
+    previousPath.current = null;
+    if (target !== null) go(target);
+    else go("letters");
   }
   async function start(kind, occasion = null) {
     if (owner) {
@@ -285,7 +306,7 @@ function App({ bootstrap }) {
           onDismissError={clearError}
         />
       );
-    if (loading) return <Loading />;
+    if (loading || (page === "account" && !owner)) return <Loading />;
     if (legalPage(page)) return <view.components.LegalPage doc={page} />;
     if (authPage(page)) {
       const target = path.slice(page.length + 1) || "create";
@@ -320,6 +341,22 @@ function App({ bootstrap }) {
       );
     if (page === "read")
       return <view.components.Receiver token={id} design={data} />;
+    if (page === "account")
+      return (
+        <view.components.AccountPrivacy
+          owner={owner}
+          initial={data}
+          onBack={leaveAccount}
+          signOut={signOut}
+          signingOut={busy}
+          onDeleted={() => {
+            discardUnsaved();
+            previousPath.current = null;
+            setOwner(null);
+            go("");
+          }}
+        />
+      );
     if (page === "letters")
       return (
         <view.components.Collection
@@ -328,7 +365,7 @@ function App({ bootstrap }) {
           start={start}
         />
       );
-    return <view.components.Compose initial={data} page={page} />;
+    return <view.components.Compose initial={data} page={page} owner={owner} />;
   }
   return (
     <>
@@ -342,7 +379,7 @@ function App({ bootstrap }) {
       >
         Skip to content
       </a>
-      <Header key={"header-" + path} {...{ owner, signOut, busy }} />
+      <Header key={"header-" + path} {...{ page, owner, signOut, busy }} />
       <main key={path} id="main" ref={main} tabIndex={-1}>
         {!home && <Alert error={error} onDismiss={clearError} />}
         {content()}

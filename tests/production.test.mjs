@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { readFile, writeFile, readdir } from "node:fs/promises";
 import { cluster } from "./helpers/pg.mjs";
 import { gateway } from "./helpers/objects.mjs";
-import { openBrowser, account, click, button } from "./helpers/browser.mjs";
+import { openBrowser, account, click, button, openMenu } from "./helpers/browser.mjs";
 import { postcard, silence } from "./helpers/fixtures.mjs";
 import { backup, restore, prune } from "../scripts/backup.mjs";
 import { install, sqliteSnapshot, migrate } from "../scripts/migrate.mjs";
@@ -16,7 +16,7 @@ import { token } from "../server/common.mjs";
 import { blankLetter } from "../shared/model.mjs";
 import { build } from "vite";
 import sharp from "sharp";
-import { postgres, poolFor } from "../server/postgres.mjs";
+import { digest, postgres, poolFor } from "../server/postgres.mjs";
 
 assert.throws(() => production({ NODE_ENV: "production" }));
 assert.throws(() => production({ VERCEL: "1", CRON_SECRET: "x".repeat(32) }));
@@ -146,6 +146,8 @@ await cluster(async (admin, runtime, dir, config) => {
     await admin.query("UPDATE storage.buckets SET public=false");
     const file = join(dir, "legacy.sqlite"),
       legacy = local(file);
+    const firstLogin = "first-password@example.com";
+    const firstSession = token();
     const id = token(),
       link = token(),
       key = token(),
@@ -159,6 +161,13 @@ await cluster(async (admin, runtime, dir, config) => {
     });
     try {
       await legacy.tx({}, async ({ run }) => {
+        run("INSERT INTO users(name,salt) VALUES(?,?)", firstLogin, token());
+        run(
+          "INSERT INTO sessions VALUES(?,?,?)",
+          digest(firstSession),
+          firstLogin,
+          Date.now() + 86400000,
+        );
         run(
           "INSERT INTO users(name,salt,password) VALUES(?,?,?)",
           "legacy",
@@ -195,10 +204,10 @@ await cluster(async (admin, runtime, dir, config) => {
     const snapshot = await sqliteSnapshot(file);
     try {
       assert.deepEqual(await install(admin, edge.storage, snapshot), {
-        users: 1,
+        users: 2,
         letters: 1,
         attachments: 1,
-        sessions: 1,
+        sessions: 2,
       });
       await assert.rejects(install(admin, edge.storage, snapshot));
     } finally {
@@ -234,6 +243,18 @@ await cluster(async (admin, runtime, dir, config) => {
     const writer = await page(1280),
       reader = await page(375),
       other = await page(390);
+    const migrated = await page(390);
+    await migrated.context().addCookies([{ name: "alc", value: firstSession, url }]);
+    assert.deepEqual(await post(migrated, "account"), { hasPassword: false });
+    const firstPassword = "A#FirstPassword2027";
+    await post(migrated, "password", {
+      account: firstLogin,
+      newPassword: firstPassword,
+      confirmPassword: firstPassword,
+    });
+    await post(migrated, "logout");
+    await post(migrated, "login", { email: firstLogin, password: firstPassword });
+    await migrated.close();
     assert.equal(
       (await post(reader, "read", { token: link })).message,
       JSON.parse(body).message,
@@ -318,6 +339,11 @@ await cluster(async (admin, runtime, dir, config) => {
     assert.equal(draft.paper, "Lilac");
     assert.equal(draft.gifts[0].type, "flowers");
     assert.equal(draft.assets.length, 2);
+    const [summary] = await post(writer, "list");
+    for (const key of ["envelope", "seal", "sealDesign"])
+      assert.equal(summary[key], draft[key]);
+    assert(summary.hasGifts && summary.hasPhotos && summary.hasAudio);
+    assert(!("token" in summary || "message" in summary));
     await post(other, "register", {
       email: "bob@example.com",
       password: "Synthetic#Letter2026!",
@@ -345,7 +371,7 @@ await cluster(async (admin, runtime, dir, config) => {
       413,
     );
     await click(writer, "Opening style");
-    await click(writer, "Memory Scrapbook");
+    await click(writer, "Dancing Sakura Petal Heart");
     await click(writer, "Preview");
     await click(writer, "Create shareable link");
     await click(writer, "Create link");
@@ -452,19 +478,48 @@ await cluster(async (admin, runtime, dir, config) => {
       403,
     );
     await other.goto(url + "#letters");
-    await other.locator("summary").click();
-    await other.getByLabel("Current password").fill("Synthetic#Letter2026!");
+    await other.locator(".collection").waitFor();
+    assert.equal(await other.locator(".collection details").count(), 0);
+    await openMenu(other);
+    await other.getByRole("link", { name: "Account", exact: true }).click();
+    await other.getByRole("heading", { name: "Change password" }).waitFor();
+    const email = "bob@example.com";
+    const oldPassword = "Synthetic#Letter2026!";
+    const newPassword = "Renewed#Letter2027!";
+    await post(reader, "account", {}, 401);
+    await post(reader, "login", { email, password: oldPassword });
+    assert.deepEqual(await post(other, "account"), { hasPassword: true });
+    const change = { account: email, currentPassword: oldPassword, newPassword, confirmPassword: newPassword };
+    await post(other, "password", { ...change, account: "alice@example.com" }, 401);
+    await post(other, "password", { ...change, confirmPassword: oldPassword }, 400);
+    await other.getByLabel("Current password", { exact: true }).fill(oldPassword);
+    await other.getByLabel("New password", { exact: true }).fill(newPassword);
+    await other.getByLabel("Confirm new password", { exact: true }).fill(newPassword);
+    await click(other, "Update password");
+    await other.getByText("Password updated", { exact: true }).waitFor();
+    assert.equal((await post(reader, "session")).owner, null);
+    assert.equal((await post(other, "session")).owner, email);
+    assert.equal((await post(writer, "session")).owner, "alice@example.com");
+    await post(reader, "login", { email, password: oldPassword }, 401);
+    await post(reader, "login", { email, password: newPassword });
     await click(other, "Delete account");
     await click(other, "Cancel");
     await click(other, "Delete account");
+    const dialog = other.getByRole("dialog");
+    assert(await button(dialog, "Permanently delete account").isDisabled());
+    await dialog.getByLabel("Current password", { exact: true }).fill(oldPassword);
+    await click(dialog, "Permanently delete account");
+    await dialog.getByText("Your current password is incorrect.").waitFor();
+    await dialog.getByLabel("Current password", { exact: true }).fill(newPassword);
     await click(other, "Permanently delete account");
     await button(other, "Write to someone").waitFor();
     assert.equal((await post(other, "session")).owner, null);
+    assert.equal((await post(reader, "session")).owner, null);
     assert(!edge.files.has("alc-private/media/" + bob.assets[0].key));
     await post(
       other,
       "login",
-      { email: "bob@example.com", password: "Synthetic#Letter2026!" },
+      { email, password: newPassword },
       401,
     );
     await admin.query(

@@ -2298,3 +2298,870 @@ export function validateVoiceNoteConfig(vn, { hasUnsafeCtrl }) {
   if (vn.mimeType !== null && !VOICE_MIME_TYPES.includes(vn.mimeType)) return false;
   return true;
 }
+
+// =========================================================================
+// Keepsake Gift Box Customizer Schema (Step 4 & Recipient Keepsakes)
+// =========================================================================
+
+export const MAX_GIFT_BOX_TAG = 28;
+
+export const GIFT_BOX_STYLES = [
+  {
+    value: "classic",
+    label: "Classic Square",
+    fullLabel: "Classic Square Keepsake Box",
+    desc: "Crisp structured lid with bevel folds",
+  },
+  {
+    value: "hatbox",
+    label: "Luxury Hatbox",
+    fullLabel: "Luxury Round Hatbox",
+    desc: "Cylindrical boutique florist & ribbon hatbox",
+  },
+  {
+    value: "velvet",
+    label: "Velvet Jewelry",
+    fullLabel: "Ribboned Velvet Jewelry Box",
+    desc: "Plush hinged keepsake case with brass clasp",
+  },
+  {
+    value: "patisserie",
+    label: "Patisserie Box",
+    fullLabel: "Scalloped Boutique Patisserie Box",
+    desc: "Delicate scalloped lid trim with pastry pleats",
+  },
+  {
+    value: "trunk",
+    label: "Vintage Trunk",
+    fullLabel: "Keepsake Mailer Trunk",
+    desc: "Stitched corner straps & brushed brass latches",
+  },
+];
+
+export const GIFT_BOX_COLORS = {
+  ivory: {
+    label: "Warm Ivory Linen",
+    short: "Warm Ivory",
+    base: "#faf2e4",
+    light: "#fffdf8",
+    shade: "#e2d0bc",
+    stroke: "#d4bfa9",
+    isDark: false,
+  },
+  blush: {
+    label: "Blush Rose",
+    short: "Blush Rose",
+    base: "#f4d8dc",
+    light: "#fdf0f2",
+    shade: "#dcaeb6",
+    stroke: "#cc9ca5",
+    isDark: false,
+  },
+  buttercream: {
+    label: "Buttercream Yellow",
+    short: "Buttercream",
+    base: "#fbf0c8",
+    light: "#fffbe8",
+    shade: "#e3ce8d",
+    stroke: "#d3bb76",
+    isDark: false,
+  },
+  sage: {
+    label: "Sage Mist",
+    short: "Sage Mist",
+    base: "#dce6dc",
+    light: "#f1f6f1",
+    shade: "#b7c8b8",
+    stroke: "#a2b6a3",
+    isDark: false,
+  },
+  periwinkle: {
+    label: "Periwinkle Sky",
+    short: "Periwinkle",
+    base: "#d9e3f4",
+    light: "#eff4fc",
+    shade: "#b4c5e3",
+    stroke: "#9cb1d6",
+    isDark: false,
+  },
+  lavender: {
+    label: "Lavender Pastel",
+    short: "Lavender",
+    base: "#e6ddf2",
+    light: "#f6f2fb",
+    shade: "#c6b7dc",
+    stroke: "#b4a2cd",
+    isDark: false,
+  },
+  terracotta: {
+    label: "Terracotta Peach",
+    short: "Terracotta",
+    base: "#efc9b8",
+    light: "#fbe8df",
+    shade: "#d39c86",
+    stroke: "#bf8770",
+    isDark: false,
+  },
+  burgundy: {
+    label: "Deep Burgundy Velvet",
+    short: "Deep Burgundy",
+    base: "#6f2438",
+    light: "#903850",
+    shade: "#4a1423",
+    stroke: "#3c0e1b",
+    isDark: true,
+  },
+  champagne: {
+    label: "Champagne Gold",
+    short: "Champagne",
+    base: "#ead9b7",
+    light: "#f9f1de",
+    shade: "#ccb384",
+    stroke: "#b99c6b",
+    isDark: false,
+  },
+};
+
+export const GIFT_BOX_PATTERNS = [
+  { value: "solid", label: "Solid Matte Linen" },
+  { value: "dots", label: "Fine Gold Polka Dots" },
+  { value: "stripes", label: "Soft Pastel Stripes" },
+  { value: "gingham", label: "Delicate Gingham" },
+  { value: "toile", label: "Botanical Toile Print" },
+  { value: "pearl", label: "Subtle Pearl Shimmer" },
+];
+
+export const GIFT_BOX_RIBBON_STYLES = [
+  { value: "satin", label: "Satin Double-Loop" },
+  { value: "organza", label: "Sheer Organza Bow" },
+  { value: "twine", label: "Cross-Tied Twine" },
+  { value: "velvet", label: "Velvet Wide Sash" },
+  { value: "pearl", label: "Pearl-Studded Ribbon" },
+];
+
+export const GIFT_BOX_RIBBON_COLORS = {
+  burgundy: { label: "Burgundy", swatch: "#86273e" },
+  blush: { label: "Blush Rose", swatch: "#d8889c" },
+  peach: { label: "Peach Silk", swatch: "#e29a82" },
+  champagne: { label: "Champagne Gold", swatch: "#c8a05d" },
+  ivory: { label: "Ivory Silk", swatch: "#efe4d2" },
+  sage: { label: "Sage Green", swatch: "#6a8a74" },
+  dustyBlue: { label: "Dusty Blue", swatch: "#6284aa" },
+  plum: { label: "Vintage Plum", swatch: "#6d4772" },
+  espresso: { label: "Espresso", swatch: "#52362d" },
+};
+
+export const GIFT_BOX_DECORATIONS = [
+  {
+    value: "driedFlower",
+    label: "Dried Flower",
+    desc: "Mini rose & baby’s breath tucked beneath the bow",
+  },
+  {
+    value: "giftTag",
+    label: "Gift Tag",
+    desc: "Deckled linen tag inscribed for your recipient",
+  },
+  {
+    value: "waxSeal",
+    label: "Wax Seal",
+    desc: "Miniature embossed seal pressed on the bow knot",
+  },
+  {
+    value: "goldTrim",
+    label: "Gold Trim",
+    desc: "Fine metallic foil piping & corner detail",
+  },
+  {
+    value: "pearlDrop",
+    label: "Mini Pearl Charm",
+    desc: "Luminous pearl drop hanging gently from the knot",
+  },
+];
+
+export const GIFT_BOX_CONFETTI_STYLES = [
+  { value: "gold", label: "Gold", swatch: "#d8a84e" },
+  { value: "pastel", label: "Confetti", swatch: "#e49ab0" },
+  { value: "petals", label: "Petals", swatch: "#d96b84" },
+  { value: "heartsStars", label: "Hearts", swatch: "#b57cc4" },
+];
+
+export const GIFT_BOX_PRESETS = [
+  {
+    id: "blush-atelier",
+    name: "Blush Atelier",
+    config: {
+      style: "velvet",
+      color: "blush",
+      pattern: "solid",
+      ribbonStyle: "satin",
+      ribbonColor: "burgundy",
+      decorations: ["driedFlower"],
+      tagText: "",
+      confetti: "petals",
+    },
+  },
+  {
+    id: "ivory-heirloom",
+    name: "Ivory Heirloom",
+    config: {
+      style: "classic",
+      color: "ivory",
+      pattern: "solid",
+      ribbonStyle: "satin",
+      ribbonColor: "burgundy",
+      decorations: ["waxSeal"],
+      tagText: "",
+      confetti: "gold",
+    },
+  },
+  {
+    id: "sage-garden",
+    name: "Sage Garden",
+    config: {
+      style: "hatbox",
+      color: "sage",
+      pattern: "solid",
+      ribbonStyle: "organza",
+      ribbonColor: "ivory",
+      decorations: ["driedFlower", "giftTag"],
+      tagText: "",
+      confetti: "petals",
+    },
+  },
+  {
+    id: "patisserie-pastel",
+    name: "Patisserie Pastel",
+    config: {
+      style: "patisserie",
+      color: "buttercream",
+      pattern: "dots",
+      ribbonStyle: "satin",
+      ribbonColor: "peach",
+      decorations: [],
+      tagText: "",
+      confetti: "pastel",
+    },
+  },
+  {
+    id: "vintage-trunk",
+    name: "Vintage Trunk",
+    config: {
+      style: "trunk",
+      color: "champagne",
+      pattern: "solid",
+      ribbonStyle: "satin",
+      ribbonColor: "espresso",
+      decorations: ["goldTrim"],
+      tagText: "",
+      confetti: "gold",
+    },
+  },
+  {
+    id: "burgundy-velvet",
+    name: "Burgundy Velvet",
+    config: {
+      style: "velvet",
+      color: "burgundy",
+      pattern: "solid",
+      ribbonStyle: "velvet",
+      ribbonColor: "champagne",
+      decorations: ["goldTrim"],
+      tagText: "",
+      confetti: "gold",
+    },
+  },
+];
+
+export const DEFAULT_GIFT_BOX = {
+  style: "classic",
+  color: "ivory",
+  pattern: "solid",
+  ribbonStyle: "satin",
+  ribbonColor: "burgundy",
+  decorations: ["waxSeal"],
+  tagText: "",
+  confetti: "gold",
+};
+
+export function matchGiftBoxPreset(raw) {
+  const gb = normalizeGiftBox(raw);
+  const sig = (c) =>
+    [
+      c.style,
+      c.color,
+      c.pattern,
+      c.ribbonStyle,
+      c.ribbonColor,
+      [...(c.decorations || [])].sort().join(","),
+      c.confetti,
+    ].join("|");
+  const cur = sig(gb);
+  return GIFT_BOX_PRESETS.find((p) => sig(p.config) === cur) || null;
+}
+
+const SHAPE_SHORT_NAMES = {
+  classic: "Classic",
+  hatbox: "Hatbox",
+  velvet: "Velvet",
+  patisserie: "Scalloped",
+  trunk: "Trunk",
+};
+
+export function getGiftBoxDisplayName(raw) {
+  const preset = matchGiftBoxPreset(raw);
+  if (preset) return preset.name;
+  const gb = normalizeGiftBox(raw);
+  const colorName = (GIFT_BOX_COLORS[gb.color]?.short || "Ivory").split(" ")[0];
+  const shapeName = SHAPE_SHORT_NAMES[gb.style] || "Classic";
+  return `${colorName} ${shapeName}`;
+}
+
+const VALID_GB_STYLES = new Set(GIFT_BOX_STYLES.map((s) => s.value));
+const VALID_GB_PATTERNS = new Set(GIFT_BOX_PATTERNS.map((p) => p.value));
+const VALID_GB_RIBBONS = new Set(GIFT_BOX_RIBBON_STYLES.map((r) => r.value));
+const VALID_GB_DECOS = new Set(GIFT_BOX_DECORATIONS.map((d) => d.value));
+const VALID_GB_CONFETTI = new Set(GIFT_BOX_CONFETTI_STYLES.map((c) => c.value));
+
+export function normalizeGiftBox(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {
+      ...DEFAULT_GIFT_BOX,
+      decorations: [...DEFAULT_GIFT_BOX.decorations],
+    };
+  }
+  const decos = Array.isArray(raw.decorations)
+    ? [...new Set(raw.decorations.filter((d) => VALID_GB_DECOS.has(d)))]
+    : [...DEFAULT_GIFT_BOX.decorations];
+  return {
+    style: VALID_GB_STYLES.has(raw.style) ? raw.style : DEFAULT_GIFT_BOX.style,
+    color: Object.hasOwn(GIFT_BOX_COLORS, raw.color)
+      ? raw.color
+      : DEFAULT_GIFT_BOX.color,
+    pattern: VALID_GB_PATTERNS.has(raw.pattern)
+      ? raw.pattern
+      : DEFAULT_GIFT_BOX.pattern,
+    ribbonStyle: VALID_GB_RIBBONS.has(raw.ribbonStyle)
+      ? raw.ribbonStyle
+      : DEFAULT_GIFT_BOX.ribbonStyle,
+    ribbonColor: Object.hasOwn(GIFT_BOX_RIBBON_COLORS, raw.ribbonColor)
+      ? raw.ribbonColor
+      : DEFAULT_GIFT_BOX.ribbonColor,
+    decorations: decos,
+    tagText:
+      typeof raw.tagText === "string"
+        ? raw.tagText.replace(/[\r\n]+/g, " ").slice(0, MAX_GIFT_BOX_TAG)
+        : "",
+    confetti: VALID_GB_CONFETTI.has(raw.confetti)
+      ? raw.confetti
+      : DEFAULT_GIFT_BOX.confetti,
+  };
+}
+
+export function validateGiftBoxConfig(gb, { hasUnsafeCtrl, hasLineBreak }) {
+  if (!gb || typeof gb !== "object" || Array.isArray(gb)) return false;
+  if (!VALID_GB_STYLES.has(gb.style)) return false;
+  if (!Object.hasOwn(GIFT_BOX_COLORS, gb.color)) return false;
+  if (!VALID_GB_PATTERNS.has(gb.pattern)) return false;
+  if (!VALID_GB_RIBBONS.has(gb.ribbonStyle)) return false;
+  if (!Object.hasOwn(GIFT_BOX_RIBBON_COLORS, gb.ribbonColor)) return false;
+  if (
+    !Array.isArray(gb.decorations) ||
+    gb.decorations.length > GIFT_BOX_DECORATIONS.length ||
+    new Set(gb.decorations).size !== gb.decorations.length ||
+    !gb.decorations.every((d) => VALID_GB_DECOS.has(d))
+  )
+    return false;
+  if (
+    typeof gb.tagText !== "string" ||
+    gb.tagText.length > MAX_GIFT_BOX_TAG ||
+    hasUnsafeCtrl(gb.tagText) ||
+    hasLineBreak(gb.tagText)
+  )
+    return false;
+  if (!VALID_GB_CONFETTI.has(gb.confetti)) return false;
+  return true;
+}
+
+export function summarizeGiftBox(raw) {
+  const gb = normalizeGiftBox(raw);
+  const st = GIFT_BOX_STYLES.find((s) => s.value === gb.style)?.label || "Classic Square";
+  const col = GIFT_BOX_COLORS[gb.color]?.short || "Warm Ivory";
+  const rib =
+    GIFT_BOX_RIBBON_STYLES.find((r) => r.value === gb.ribbonStyle)?.label ||
+    "Satin Double-Loop";
+  return `${st} · ${col} · ${rib}`;
+}
+
+/* =========================================================
+   Step 5 Personalized QR Keepsake Card Schema & Catalog
+   ========================================================= */
+
+export const MAX_QR_CAPTION = 48;
+
+export const QR_PAPER_COLORS = {
+  ivory: {
+    label: "Ivory",
+    bg: "#fffdf8",
+    border: "#e5d5c8",
+    muted: "#74565e",
+    accent: "#8a4256",
+  },
+  cream: {
+    label: "Cream",
+    bg: "#fbf2e3",
+    border: "#e2cdb5",
+    muted: "#735646",
+    accent: "#8a5a3f",
+  },
+  champagne: {
+    label: "Champagne",
+    bg: "#f6eee2",
+    border: "#ddd0bc",
+    muted: "#6e5c49",
+    accent: "#8e6f44",
+  },
+  linen: {
+    label: "Antique Linen",
+    bg: "#f4ece0",
+    border: "#dacab4",
+    muted: "#6d5948",
+    accent: "#87694b",
+  },
+  peach: {
+    label: "Warm Peach",
+    bg: "#fdf1e7",
+    border: "#e6cbb6",
+    muted: "#7a5343",
+    accent: "#a25c42",
+  },
+  butter: {
+    label: "Butter",
+    bg: "#fdf7e3",
+    border: "#e6d8b0",
+    muted: "#705a36",
+    accent: "#997630",
+  },
+  blush: {
+    label: "Blush",
+    bg: "#fdf0f2",
+    border: "#e8c8d0",
+    muted: "#7a4f5c",
+    accent: "#9a465c",
+  },
+  dustyRose: {
+    label: "Dusty Rose",
+    bg: "#f6e5e7",
+    border: "#dec0c6",
+    muted: "#734853",
+    accent: "#8e3f53",
+  },
+  sage: {
+    label: "Sage",
+    bg: "#f0f5ef",
+    border: "#cad9cb",
+    muted: "#4b6251",
+    accent: "#476e54",
+  },
+  mint: {
+    label: "Soft Mint",
+    bg: "#ecf6f1",
+    border: "#c5dfd3",
+    muted: "#416155",
+    accent: "#3a7360",
+  },
+  sky: {
+    label: "Sky Blue",
+    bg: "#eef5fb",
+    border: "#c4d7e8",
+    muted: "#445d72",
+    accent: "#3f6a8e",
+  },
+  periwinkle: {
+    label: "Periwinkle",
+    bg: "#eff1fb",
+    border: "#cdd2eb",
+    muted: "#4c537a",
+    accent: "#4a5794",
+  },
+  lavender: {
+    label: "Lavender",
+    bg: "#f5f0fa",
+    border: "#d7cbe6",
+    muted: "#5c4c73",
+    accent: "#6b508d",
+  },
+  mist: {
+    label: "Pearl Mist",
+    bg: "#f4f6f8",
+    border: "#d2dae2",
+    muted: "#4f5b67",
+    accent: "#4d6175",
+  },
+};
+
+export const QR_INK_COLORS = {
+  charcoal: { label: "Charcoal", hex: "#262024", accent: "#4a4046" },
+  espresso: { label: "Espresso", hex: "#3d2419", accent: "#6d4430" },
+  cocoa: { label: "Warm Cocoa", hex: "#4e3226", accent: "#7a5342" },
+  burgundy: { label: "Deep Burgundy", hex: "#5a1e30", accent: "#7b3348" },
+  rosewood: { label: "Rosewood", hex: "#6d273c", accent: "#944158" },
+  terracotta: { label: "Burnt Terracotta", hex: "#6e2e20", accent: "#994836" },
+  olive: { label: "Deep Olive", hex: "#2f4024", accent: "#4f663f" },
+  forest: { label: "Forest Ink", hex: "#1f3d2e", accent: "#39614c" },
+  teal: { label: "Deep Teal", hex: "#183f44", accent: "#2e666d" },
+  navy: { label: "Midnight Navy", hex: "#1c2c4a", accent: "#354d78" },
+  slate: { label: "Slate Indigo", hex: "#28344f", accent: "#475a82" },
+  plum: { label: "Warm Plum", hex: "#4a2444", accent: "#703a68" },
+};
+
+export const QR_DOT_STYLES = [
+  { value: "classic", label: "Classic" },
+  { value: "rounded", label: "Rounded" },
+  { value: "soft", label: "Soft Pill" },
+  { value: "dots", label: "Dots" },
+  { value: "classy", label: "Classy" },
+  { value: "diamond", label: "Diamond" },
+  { value: "star", label: "Spark" },
+];
+
+export const QR_FRAME_STYLES = [
+  { value: "minimal", label: "Minimal" },
+  { value: "hairline", label: "Hairline" },
+  { value: "postcard", label: "Postcard" },
+  { value: "airmail", label: "Airmail" },
+  { value: "botanical", label: "Botanical" },
+  { value: "scallop", label: "Scallop" },
+  { value: "gilded", label: "Art Deco" },
+  { value: "ribbon", label: "Silk Ribbon" },
+];
+
+export const QR_EMBLEMS = [
+  { value: "none", label: "None" },
+  { value: "heart", label: "Heart" },
+  { value: "wax-seal", label: "Wax Seal" },
+  { value: "envelope", label: "Envelope" },
+  { value: "star", label: "Star" },
+  { value: "flower", label: "Blossom" },
+  { value: "bow", label: "Ribbon Bow" },
+  { value: "moon", label: "Crescent" },
+  { value: "butterfly", label: "Butterfly" },
+  { value: "quill", label: "Fountain Nib" },
+];
+
+export const QR_CAPTION_PRESETS = [
+  "Scan to open your letter",
+  "A little letter for you",
+  "Open when you’re ready",
+  "Tucked with love",
+];
+
+export const QR_CARD_PRESETS = [
+  {
+    id: "match-letter",
+    name: "Match Letter",
+    dynamic: true,
+    config: {
+      paper: "ivory",
+      ink: "burgundy",
+      dotStyle: "rounded",
+      frame: "hairline",
+      emblem: "wax-seal",
+    },
+  },
+  {
+    id: "ivory-heirloom",
+    name: "Ivory Heirloom",
+    config: {
+      paper: "ivory",
+      ink: "burgundy",
+      dotStyle: "rounded",
+      frame: "hairline",
+      emblem: "wax-seal",
+    },
+  },
+  {
+    id: "blush-keepsake",
+    name: "Blush Keepsake",
+    config: {
+      paper: "blush",
+      ink: "espresso",
+      dotStyle: "rounded",
+      frame: "botanical",
+      emblem: "heart",
+    },
+  },
+  {
+    id: "vintage-postcard",
+    name: "Vintage Postcard",
+    config: {
+      paper: "cream",
+      ink: "espresso",
+      dotStyle: "classic",
+      frame: "postcard",
+      emblem: "envelope",
+    },
+  },
+  {
+    id: "sage-botanical",
+    name: "Sage Botanical",
+    config: {
+      paper: "sage",
+      ink: "forest",
+      dotStyle: "dots",
+      frame: "botanical",
+      emblem: "none",
+    },
+  },
+  {
+    id: "minimalist-linen",
+    name: "Minimalist Linen",
+    config: {
+      paper: "ivory",
+      ink: "charcoal",
+      dotStyle: "classic",
+      frame: "minimal",
+      emblem: "none",
+    },
+  },
+  {
+    id: "vintage-airmail",
+    name: "Vintage Airmail",
+    config: {
+      paper: "linen",
+      ink: "navy",
+      dotStyle: "classic",
+      frame: "airmail",
+      emblem: "envelope",
+    },
+  },
+  {
+    id: "coquette-ribbon",
+    name: "Coquette Ribbon",
+    config: {
+      paper: "dustyRose",
+      ink: "rosewood",
+      dotStyle: "soft",
+      frame: "ribbon",
+      emblem: "bow",
+    },
+  },
+  {
+    id: "celestial-deco",
+    name: "Celestial Deco",
+    config: {
+      paper: "periwinkle",
+      ink: "slate",
+      dotStyle: "classy",
+      frame: "gilded",
+      emblem: "moon",
+    },
+  },
+];
+
+export const DEFAULT_QR_CARD = {
+  preset: "match-letter",
+  paper: "ivory",
+  ink: "burgundy",
+  dotStyle: "rounded",
+  frame: "hairline",
+  emblem: "wax-seal",
+  caption: "Scan to open your letter",
+  showRecipient: true,
+};
+
+const VALID_QR_PRESETS = new Set([
+  "custom",
+  ...QR_CARD_PRESETS.map((p) => p.id),
+]);
+const VALID_QR_DOTS = new Set(QR_DOT_STYLES.map((s) => s.value));
+const VALID_QR_FRAMES = new Set(QR_FRAME_STYLES.map((f) => f.value));
+const VALID_QR_EMBLEMS = new Set(QR_EMBLEMS.map((e) => e.value));
+
+export function normalizeQrCard(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ...DEFAULT_QR_CARD };
+  }
+  const preset = VALID_QR_PRESETS.has(raw.preset)
+    ? raw.preset
+    : DEFAULT_QR_CARD.preset;
+  const caption =
+    typeof raw.caption === "string"
+      ? raw.caption.replace(/[\r\n]+/g, " ").slice(0, MAX_QR_CAPTION)
+      : DEFAULT_QR_CARD.caption;
+  return {
+    preset,
+    paper: Object.hasOwn(QR_PAPER_COLORS, raw.paper)
+      ? raw.paper
+      : DEFAULT_QR_CARD.paper,
+    ink: Object.hasOwn(QR_INK_COLORS, raw.ink)
+      ? raw.ink
+      : DEFAULT_QR_CARD.ink,
+    dotStyle: VALID_QR_DOTS.has(raw.dotStyle)
+      ? raw.dotStyle
+      : DEFAULT_QR_CARD.dotStyle,
+    frame: VALID_QR_FRAMES.has(raw.frame)
+      ? raw.frame
+      : DEFAULT_QR_CARD.frame,
+    emblem: VALID_QR_EMBLEMS.has(raw.emblem)
+      ? raw.emblem
+      : DEFAULT_QR_CARD.emblem,
+    caption,
+    showRecipient:
+      typeof raw.showRecipient === "boolean"
+        ? raw.showRecipient
+        : DEFAULT_QR_CARD.showRecipient,
+  };
+}
+
+export function validateQrCardConfig(qr, { hasUnsafeCtrl, hasLineBreak }) {
+  if (!qr || typeof qr !== "object" || Array.isArray(qr)) return false;
+  if (!VALID_QR_PRESETS.has(qr.preset)) return false;
+  if (!Object.hasOwn(QR_PAPER_COLORS, qr.paper)) return false;
+  if (!Object.hasOwn(QR_INK_COLORS, qr.ink)) return false;
+  if (!VALID_QR_DOTS.has(qr.dotStyle)) return false;
+  if (!VALID_QR_FRAMES.has(qr.frame)) return false;
+  if (!VALID_QR_EMBLEMS.has(qr.emblem)) return false;
+  if (
+    typeof qr.caption !== "string" ||
+    qr.caption.length > MAX_QR_CAPTION ||
+    hasUnsafeCtrl(qr.caption) ||
+    hasLineBreak(qr.caption)
+  )
+    return false;
+  if (typeof qr.showRecipient !== "boolean") return false;
+  return true;
+}
+
+const STEP2_PAPER_TO_QR = {
+  Cream: "cream",
+  Ivory: "ivory",
+  Pearl: "mist",
+  Almond: "champagne",
+  "Antique Linen": "linen",
+  Sand: "champagne",
+  Rose: "blush",
+  "Dusty Rose": "dustyRose",
+  Peach: "peach",
+  Butter: "butter",
+  Sage: "sage",
+  "Sage Mist": "sage",
+  Mint: "mint",
+  Lilac: "lavender",
+  Sky: "sky",
+  Slate: "mist",
+};
+
+const STEP2_INK_TO_QR = {
+  Wine: "burgundy",
+  Burgundy: "burgundy",
+  Sepia: "cocoa",
+  Espresso: "espresso",
+  Forest: "forest",
+  Navy: "navy",
+  Indigo: "slate",
+  Plum: "plum",
+  Black: "charcoal",
+  Charcoal: "charcoal",
+};
+
+const STEP2_BOTANICAL_CORNERS = new Set([
+  "Sprigs",
+  "Laurel",
+  "Blooms",
+  "Acorn",
+  "Wisteria",
+  "Berries",
+  "Lotus",
+]);
+
+/**
+ * Resolves the concrete visual appearance of a QR Keepsake Card.
+ * When `preset === "match-letter"`, harmonizes automatically with the letter's
+ * actual Step 2 paper color, ink tone, border/corner detail, wax seal, and lettering style.
+ */
+export function resolveQrCardStyle(rawQr, letter = null) {
+  const qr = normalizeQrCard(rawQr);
+  if (qr.preset === "match-letter" && letter) {
+    const paperKey = STEP2_PAPER_TO_QR[letter.paper] || "ivory";
+    const inkKey = STEP2_INK_TO_QR[letter.ink] || "burgundy";
+    let frame = "hairline";
+    if (letter.border === "Air mail") {
+      frame = "airmail";
+    } else if (letter.border === "Scallop") {
+      frame = "scallop";
+    } else if (letter.border === "Gilt" || letter.border === "Filigree") {
+      frame = "gilded";
+    } else if (letter.corner === "Bows") {
+      frame = "ribbon";
+    } else if (
+      letter.border === "Botanical" ||
+      STEP2_BOTANICAL_CORNERS.has(letter.corner)
+    ) {
+      frame = "botanical";
+    } else if (
+      letter.border === "None" &&
+      (!letter.corner || letter.corner === "None")
+    ) {
+      frame = "minimal";
+    }
+    let emblem = "envelope";
+    if (letter.seal && letter.seal !== "None") {
+      if (letter.sealDesign === "Crescent") {
+        emblem = "moon";
+      } else if (["Star", "Sunburst"].includes(letter.sealDesign)) {
+        emblem = "star";
+      } else if (letter.sealDesign === "Butterfly") {
+        emblem = "butterfly";
+      } else if (letter.sealDesign === "Quill") {
+        emblem = "quill";
+      } else if (letter.sealDesign === "Ribbon") {
+        emblem = "bow";
+      } else if (["Rose", "Lotus"].includes(letter.sealDesign)) {
+        emblem = "flower";
+      } else if (letter.sealDesign === "Letter") {
+        emblem = "envelope";
+      } else {
+        emblem = "wax-seal";
+      }
+    } else if (letter.stamp === "Heart") {
+      emblem = "heart";
+    } else if (letter.stamp === "Star") {
+      emblem = "star";
+    } else if (letter.stamp === "Moon") {
+      emblem = "moon";
+    } else if (letter.stamp === "Butterfly") {
+      emblem = "butterfly";
+    } else if (letter.stamp === "Bow") {
+      emblem = "bow";
+    } else if (["Flower", "Rose", "Tulip"].includes(letter.stamp)) {
+      emblem = "flower";
+    } else {
+      emblem = "none";
+    }
+    const dotStyle =
+      letter.font === "Sans" || letter.font === "Typewriter"
+        ? "classic"
+        : letter.font === "Script" || letter.font === "Italic"
+          ? "soft"
+          : letter.font === "Formal"
+            ? "classy"
+            : "rounded";
+    return {
+      ...qr,
+      paper: paperKey,
+      ink: inkKey,
+      dotStyle,
+      frame,
+      emblem,
+    };
+  }
+  const presetDef = QR_CARD_PRESETS.find((p) => p.id === qr.preset);
+  if (presetDef && !presetDef.dynamic) {
+    return {
+      ...qr,
+      ...presetDef.config,
+    };
+  }
+  return qr;
+}

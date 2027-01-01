@@ -1,4 +1,9 @@
-import { DEFAULT_PHOTOBOOTH, DEFAULT_VOICE_NOTE } from "./gifts.mjs";
+import {
+  DEFAULT_GIFT_BOX,
+  DEFAULT_PHOTOBOOTH,
+  DEFAULT_QR_CARD,
+  DEFAULT_VOICE_NOTE,
+} from "./gifts.mjs";
 
 // Values here are stable storage keys. Old letters keep their original finishes.
 export const paperColors = {
@@ -110,14 +115,168 @@ export const gifts = [
   "Book",
   "Heart",
 ];
-export const openings = {
-  Classic: ["Classic Wax Seal", "Break the seal and lift the flap."],
-  Ribbon: ["Ribbon Gift", "Untie the bow to unwrap the letter."],
-  Album: ["Memory Scrapbook", "Turn a photo page to find the letter."],
-  Stars: ["Starlit Unfold", "Light a constellation to unfold the page."],
-  Party: ["Celebration", "Open with a soft shower of confetti."],
-  Instant: ["Instant open", "Read straight away with a single tap."],
-};
+export const openingCategories = [
+  { value: "all", label: "All" },
+  { value: "nature", label: "Magical & Nature" },
+  { value: "celebration", label: "Celebration" },
+  { value: "romantic", label: "Romantic" },
+  { value: "classic", label: "Classic Stationery" },
+];
+
+export const openingMeta = [
+  {
+    id: "Butterflies",
+    name: "Moonlight Glowing Butterflies",
+    subtitle: "Sapphire & cyan butterflies fluttering through velvet twilight stardust.",
+    category: "nature",
+    prompt: "Tap to unseal & open",
+    tone: "dark",
+    duration: 2150,
+  },
+  {
+    id: "Sakura",
+    name: "Dancing Sakura Petal Heart",
+    subtitle: "Swirling cherry blossoms gathering into a luminous floating heart.",
+    category: "romantic",
+    prompt: "Tap to unseal & open",
+    tone: "rose",
+    duration: 2250,
+  },
+  {
+    id: "RosePetals",
+    name: "Rose Petal Cascade",
+    subtitle: "Layered crimson, blush, and ivory rose petals tumbling across candlelight bokeh.",
+    category: "romantic",
+    prompt: "Tap to unseal & open",
+    tone: "rose",
+    duration: 2200,
+  },
+  {
+    id: "Fireworks",
+    name: "Festive Fireworks",
+    subtitle: "Sparkling rockets bursting into gold, rose, and sky-blue fireworks.",
+    category: "celebration",
+    prompt: "Tap to unseal & open",
+    tone: "dark",
+    duration: 2150,
+  },
+  {
+    id: "PastelConfetti",
+    name: "Pastel Ribbon & Confetti Shower",
+    subtitle: "Lively pastel silk streamers, foil confetti squares, and delicate curls raining down.",
+    category: "celebration",
+    prompt: "Tap to unseal & open",
+    tone: "warm",
+    duration: 2100,
+  },
+  {
+    id: "SoapBubbles",
+    name: "Floating Soap Bubbles & Prisms",
+    subtitle: "Iridescent pastel rainbow bubbles drifting upward and popping into soft prismatic sparkles.",
+    category: "celebration",
+    prompt: "Tap to unseal & open",
+    tone: "warm",
+    duration: 2100,
+  },
+  {
+    id: "Fireflies",
+    name: "Enchanted Firefly Meadow",
+    subtitle: "Warm golden-emerald fireflies pulsing organically above twilight botanical silhouettes.",
+    category: "nature",
+    prompt: "Tap to unseal & open",
+    tone: "dark",
+    duration: 2150,
+  },
+  {
+    id: "OceanPearl",
+    name: "Ocean Sunbeams & Pearl Shimmer",
+    subtitle: "Luminous aqua-and-champagne water caustics with rising iridescent pearl bubbles.",
+    category: "nature",
+    prompt: "Tap to unseal & open",
+    tone: "frost",
+    duration: 2150,
+  },
+  {
+    id: "CosmicStardust",
+    name: "Cosmic Golden Stardust",
+    subtitle: "Swirling champagne-gold constellation lines and starlight dust spiraling gently outward.",
+    category: "romantic",
+    prompt: "Tap to unseal & open",
+    tone: "dark",
+    duration: 2200,
+  },
+  {
+    id: "Autumn",
+    name: "Crimson Autumn & Golden Ginkgo",
+    subtitle: "Crimson maple and golden ginkgo leaves drifting through warm bokeh.",
+    category: "nature",
+    prompt: "Tap to unseal & open",
+    tone: "amber",
+    duration: 2100,
+  },
+  {
+    id: "Snow",
+    name: "Shimmering Snow & Ice Crystals",
+    subtitle: "Glowing snowflakes and frost glints swirling in winter twilight.",
+    category: "nature",
+    prompt: "Tap to unseal & open",
+    tone: "frost",
+    duration: 2100,
+  },
+  {
+    id: "Aurora",
+    name: "Starry Night Aurora Comet",
+    subtitle: "Flowing emerald and rose aurora ribbons unveiled by a bright comet.",
+    category: "nature",
+    prompt: "Tap to unseal & open",
+    tone: "dark",
+    duration: 2200,
+  },
+  {
+    id: "Lanterns",
+    name: "Golden Sky Lanterns",
+    subtitle: "Warm paper lanterns drifting upward with floating golden embers.",
+    category: "celebration",
+    prompt: "Tap to unseal & open",
+    tone: "dark",
+    duration: 2150,
+  },
+  {
+    id: "Wildflowers",
+    name: "Sunlit Wildflower Breeze",
+    subtitle: "Pastel petals and golden sunbeams sweeping gently across the page.",
+    category: "celebration",
+    prompt: "Tap to unseal & open",
+    tone: "warm",
+    duration: 2050,
+  },
+  {
+    id: "Classic",
+    name: "Classic Wax Seal & Silk Ribbon",
+    subtitle: "Delicate silk ribbon untie, embossed wax seal glint, and warm gold-leaf shimmer.",
+    category: "classic",
+    prompt: "Tap to unseal & open",
+    tone: "parchment",
+    duration: 1950,
+  },
+  {
+    id: "Instant",
+    name: "Instant Reveal",
+    subtitle: "Graceful editorial fade-in straight to your letter with zero delay.",
+    category: "classic",
+    prompt: "Open letter",
+    tone: "parchment",
+    duration: 0,
+  },
+];
+
+export const openingMetaMap = Object.fromEntries(
+  openingMeta.map((o) => [o.id, o]),
+);
+
+export const openings = Object.fromEntries(
+  openingMeta.map((o) => [o.id, [o.name, o.subtitle]]),
+);
 export const motifs = [
   "Heart",
   "Flower",
@@ -250,7 +409,7 @@ function set(title, spec, sealDesign = "Heart") {
 export const collections = [
   {
     name: "Birthday",
-    opening: "Party",
+    opening: "Fireworks",
     stamp: "Cake",
     sets: [
       set("Buttercream Confetti", "Butter Flecked Dotted Stars Cake Blush Gold Wine Serif", "Star"),
@@ -262,7 +421,7 @@ export const collections = [
   },
   {
     name: "Anniversary",
-    opening: "Album",
+    opening: "Butterflies",
     stamp: "Rose",
     sets: [
       set("Rose Garden", "Rose Linen Double Sprigs Rose Claret Gold Wine Serif", "Rose"),
@@ -274,7 +433,7 @@ export const collections = [
   },
   {
     name: "Wedding",
-    opening: "Ribbon",
+    opening: "Classic",
     stamp: "Rings",
     sets: [
       set("Ivory Gold Foil", "Cream Linen Gilt Blooms Rings Ivory Gold Wine Serif", "Laurel"),
@@ -286,7 +445,7 @@ export const collections = [
   },
   {
     name: "Valentine’s Day",
-    opening: "Ribbon",
+    opening: "Sakura",
     stamp: "Heart",
     sets: [
       set("Velvet Claret", "Rose Laid Scallop Hearts Heart Claret Bordeaux Wine Serif", "Heart"),
@@ -298,7 +457,7 @@ export const collections = [
   },
   {
     name: "Christmas",
-    opening: "Ribbon",
+    opening: "Snow",
     stamp: "Holly",
     sets: [
       set("Holly & Pine", "Mint Laid Gilt Stars Holly Pine Bordeaux Forest Serif", "Laurel"),
@@ -310,7 +469,7 @@ export const collections = [
   },
   {
     name: "New Year",
-    opening: "Stars",
+    opening: "Aurora",
     stamp: "Sparkler",
     sets: [
       set("Midnight Sky", "Sky Flecked Gilt Fans Sparkler Midnight Gold Indigo Serif", "Star"),
@@ -322,7 +481,7 @@ export const collections = [
   },
   {
     name: "Graduation",
-    opening: "Party",
+    opening: "Lanterns",
     stamp: "Cap",
     sets: [
       set("Honors Folio", "Pearl Linen Double Fans Cap Midnight Gold Indigo Serif", "Crest"),
@@ -334,7 +493,7 @@ export const collections = [
   },
   {
     name: "Debut",
-    opening: "Ribbon",
+    opening: "Wildflowers",
     stamp: "Crown",
     sets: [
       set("Lavender Ball", "Lilac Linen Scallop Bows Crown Iris Gold Plum Serif", "Crest"),
@@ -383,8 +542,13 @@ export const defaults = {
   pinned: [],
   stickers: [],
   gifts: [],
+  giftBox: {
+    ...DEFAULT_GIFT_BOX,
+    decorations: [...DEFAULT_GIFT_BOX.decorations],
+  },
   photobooth: { ...DEFAULT_PHOTOBOOTH, decorations: [], photos: [] },
   voiceNote: { ...DEFAULT_VOICE_NOTE },
+  qrCard: { ...DEFAULT_QR_CARD },
   ps: "",
   psMode: "scratch",
   psPin: "",

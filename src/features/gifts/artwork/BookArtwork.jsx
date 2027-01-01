@@ -180,6 +180,7 @@ export function BookArtwork({
   interactive = false,
   bookOpen = false,
   onToggleOpen,
+  coverButton = false,
 }) {
   const uid = useId();
   const pageScrollRef = useRef(null);
@@ -334,7 +335,30 @@ export function BookArtwork({
           <span className="book-3d-page-edges" aria-hidden="true" />
         </div>
 
-        <div className={`book-3d-cover is-binding-${binding}`}>
+        <div
+          className={`book-3d-cover is-binding-${binding}`}
+          role={coverButton && onToggleOpen ? "button" : undefined}
+          tabIndex={coverButton && onToggleOpen ? 0 : undefined}
+          aria-pressed={coverButton && onToggleOpen ? bookOpen : undefined}
+          aria-label={
+            coverButton && onToggleOpen
+              ? bookOpen
+                ? "Close book"
+                : "Open book"
+              : undefined
+          }
+          onKeyDown={
+            coverButton && onToggleOpen
+              ? (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onToggleOpen();
+                  }
+                }
+              : undefined
+          }
+        >
           <div className="book-3d-cover-front">
             <span className="book-3d-spine-crease" aria-hidden="true" />
             {hasRaisedRibs && (

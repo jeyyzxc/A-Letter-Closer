@@ -785,12 +785,13 @@ export function CornerArt({ type, className = "corner-art-svg" }) {
   );
 }
 
-export function Envelope({ d }) {
+export function Envelope({ d, ribbon = false }) {
   const id = useId(),
     paper = wraps[d.envelope] || wraps.Ivory,
     liner = paperColors[d.paper] || paperColors.Cream,
     seal = wax[d.seal],
-    sealDesign = d.sealDesign || "Heart";
+    sealDesign = d.sealDesign || "Heart",
+    ribbonBase = seal || "#88273e";
   const pocket = "M0 236L162 102Q180 87 198 102L360 236Z";
   const flap = "M0 7Q0 0 7 0H353Q360 0 360 7L196 140Q180 153 164 140Z";
   const grain = `url(#${id}-grain)`;
@@ -800,6 +801,11 @@ export function Envelope({ d }) {
         <clipPath id={id + "-body"}>
           <rect width="360" height="236" rx="6" />
         </clipPath>
+        {ribbon && (
+          <clipPath id={id + "-rise-clip"}>
+            <rect x="6" y="-96" width="348" height="328" rx="4" />
+          </clipPath>
+        )}
         <pattern id={id + "-grain"} width="150" height="150" patternUnits="userSpaceOnUse">
           <image href="/grain.svg" width="150" height="150" opacity=".16" />
         </pattern>
@@ -819,11 +825,51 @@ export function Envelope({ d }) {
           <stop offset=".6" stopColor="#fffaf0" stopOpacity=".09" />
           <stop offset="1" stopColor="#42283a" stopOpacity=".08" />
         </linearGradient>
+        {ribbon && (
+          <>
+            <linearGradient id={id + "-silk-h"} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1e070e" stopOpacity=".34" />
+              <stop offset="28%" stopColor="#ffffff" stopOpacity=".16" />
+              <stop offset="52%" stopColor="#ffffff" stopOpacity=".34" />
+              <stop offset="78%" stopColor="#1e070e" stopOpacity=".08" />
+              <stop offset="100%" stopColor="#1e070e" stopOpacity=".38" />
+            </linearGradient>
+            <linearGradient id={id + "-silk-loop"} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#ffffff" stopOpacity=".32" />
+              <stop offset="48%" stopColor="#ffffff" stopOpacity=".04" />
+              <stop offset="100%" stopColor="#1e070e" stopOpacity=".36" />
+            </linearGradient>
+          </>
+        )}
       </defs>
       <g clipPath={`url(#${id}-body)`}>
         <rect width="360" height="236" />
         {/* Inset the liner inside the closed flap so only lifting it reveals the paper. */}
         <path className="envelope-liner" d="M16 9H344L191 128Q180 137 169 128Z" fill={liner} />
+      </g>
+      {ribbon && (
+        /* Tactile letter sheet tucked inside the pocket; glides gently upward as the flap lifts */
+        <g clipPath={`url(#${id}-rise-clip)`}>
+          <g className="classic-letter-rise">
+            <rect
+              x="30"
+              y="22"
+              width="300"
+              height="198"
+              rx="3"
+              fill={liner}
+              stroke="#d9c6b4"
+              strokeWidth="1"
+            />
+            <rect x="44" y="36" width="272" height="170" fill="none" stroke="#c7b09d" strokeOpacity="0.4" strokeWidth="0.8" />
+            <line x1="68" y1="64" x2="164" y2="64" stroke="#85656b" strokeOpacity="0.34" strokeWidth="1.4" strokeLinecap="round" />
+            <line x1="68" y1="84" x2="292" y2="84" stroke="#85656b" strokeOpacity="0.22" strokeWidth="1.1" strokeLinecap="round" />
+            <line x1="68" y1="99" x2="278" y2="99" stroke="#85656b" strokeOpacity="0.22" strokeWidth="1.1" strokeLinecap="round" />
+            <line x1="68" y1="114" x2="246" y2="114" stroke="#85656b" strokeOpacity="0.2" strokeWidth="1.1" strokeLinecap="round" />
+          </g>
+        </g>
+      )}
+      <g clipPath={`url(#${id}-body)`}>
         <rect width="360" height="236" fill={`url(#${id}-sides)`} />
         <g className="envelope-pocket">
           <path d={pocket} />
@@ -837,6 +883,83 @@ export function Envelope({ d }) {
         <path d={flap} fill={grain} />
         <path d="M1 7L164 139Q180 152 196 139L359 7" fill="none" stroke="#fff7e93a" />
       </g>
+      {ribbon && (
+        /* Realistic softly shaded silk ribbon resting beneath the embossed wax seal */
+        <g className="classic-silk-wrap">
+          {/* Left silk ribbon half + draped satin bow ear & flowing tail */}
+          <g className="classic-silk-left">
+            <rect x="0" y="124" width="181" height="24" fill="#2a0d16" opacity="0.14" />
+            <rect x="0" y="121" width="181" height="22" fill={ribbonBase} />
+            <rect x="0" y="121" width="181" height="22" fill={`url(#${id}-silk-h)`} />
+            <line x1="0" y1="124.2" x2="180" y2="124.2" stroke="#ffffff" strokeOpacity="0.26" strokeWidth="0.9" />
+            {/* Draped left satin bow loop */}
+            <path
+              d="M178,131 C154,104 118,108 118,128 C118,144 146,144 176,134 Z"
+              fill={ribbonBase}
+            />
+            <path
+              d="M178,131 C154,104 118,108 118,128 C118,144 146,144 176,134 Z"
+              fill={`url(#${id}-silk-loop)`}
+            />
+            <path
+              d="M168,131 C150,115 129,118 128,128 C128,136 146,137 167,133 Z"
+              fill="#1e0810"
+              opacity="0.26"
+            />
+            {/* Softly curving tapered left ribbon tail */}
+            <path
+              d="M174,136 C156,158 138,180 116,204 L132,202 L140,213 C156,188 168,162 180,141 Z"
+              fill={ribbonBase}
+            />
+            <path
+              d="M174,136 C156,158 138,180 116,204 L132,202 L140,213 C156,188 168,162 180,141 Z"
+              fill={`url(#${id}-silk-loop)`}
+              opacity="0.72"
+            />
+          </g>
+
+          {/* Right silk ribbon half + draped satin bow ear & flowing tail */}
+          <g className="classic-silk-right">
+            <rect x="179" y="124" width="181" height="24" fill="#2a0d16" opacity="0.14" />
+            <rect x="179" y="121" width="181" height="22" fill={ribbonBase} />
+            <rect x="179" y="121" width="181" height="22" fill={`url(#${id}-silk-h)`} />
+            <line x1="180" y1="124.2" x2="360" y2="124.2" stroke="#ffffff" strokeOpacity="0.26" strokeWidth="0.9" />
+            {/* Draped right satin bow loop */}
+            <path
+              d="M182,131 C206,104 242,108 242,128 C242,144 214,144 184,134 Z"
+              fill={ribbonBase}
+            />
+            <path
+              d="M182,131 C206,104 242,108 242,128 C242,144 214,144 184,134 Z"
+              fill={`url(#${id}-silk-loop)`}
+            />
+            <path
+              d="M192,131 C210,115 231,118 232,128 C232,136 214,137 193,133 Z"
+              fill="#1e0810"
+              opacity="0.24"
+            />
+            {/* Softly curving tapered right ribbon tail */}
+            <path
+              d="M186,136 C204,158 222,180 244,204 L228,202 L220,213 C204,188 192,162 180,141 Z"
+              fill={ribbonBase}
+            />
+            <path
+              d="M186,136 C204,158 222,180 244,204 L228,202 L220,213 C204,188 192,162 180,141 Z"
+              fill={`url(#${id}-silk-loop)`}
+              opacity="0.72"
+            />
+          </g>
+
+          {/* Subtle pinched silk center knot when no wax seal is selected */}
+          {!seal && (
+            <g className="classic-silk-knot">
+              <rect x="169" y="121" width="22" height="22" rx="8" fill={ribbonBase} />
+              <rect x="169" y="121" width="22" height="22" rx="8" fill={`url(#${id}-silk-loop)`} />
+              <path d="M174,127 Q180,124.5 186,127" fill="none" stroke="#ffffff" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round" />
+            </g>
+          )}
+        </g>
+      )}
       {seal && (
         <g
           className="wax-press"

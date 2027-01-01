@@ -30,7 +30,8 @@ Run `npm run test:production` after the build for a disposable PostgreSQL cluste
 - Drafts save as you write. Wait for **Saved** before closing the tab. A stale tab cannot overwrite a newer revision. Copy unsaved text before reloading a conflicting draft.
 - Personalize the paper, ink, font and stamp. Preview the result, then explicitly confirm sharing or save privately. For future letters choose a local date and time. My Letters shows an in-app reminder when the letter is ready. No email or background notification is sent.
 - Anyone with an active shared link can read the letter without registering. Open the link in an independent browser on the same computer to try it locally. In My Letters, **Revoke link** returns a shared letter to drafts for editing and disables that link. Deleting a letter also disables access. Neither action can retrieve an existing copy.
-- Use **Edit letter** for an opened private letter. Time capsules retain the original seal until opened. **Account & privacy** in My Letters requires your password and a second confirmation before deleting the account.
+- Use **Edit letter** for an opened private letter. Time capsules retain the original seal until opened.
+- Open **Account** in the navigation to create or change your password. Saving keeps this session active and signs you out elsewhere. **Delete account** opens a separate confirmation dialog. Enter your current password or, if you have no password, type `DELETE` to confirm.
 
 ## Occasions and gifts
 

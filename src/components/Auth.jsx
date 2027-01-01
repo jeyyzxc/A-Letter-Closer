@@ -459,9 +459,11 @@ export function Auth({ register, target, complete }) {
       ? "Sign in to open your private letters and continue writing."
       : target === "someone"
         ? "Sign in to start writing and share your letters whenever you’re ready."
-        : target === "letters"
-          ? "Sign in to open your letters and pick up right where you left off."
-          : "Sign in to start a new letter or pick up right where you left off.";
+        : target?.startsWith("preview/")
+          ? "Sign in with your email to open your sealed letter."
+          : target === "letters"
+            ? "Sign in to open your letters and pick up right where you left off."
+            : "Sign in to start a new letter or pick up right where you left off.";
   const switchTarget = !register && target === "letters" ? "create" : target;
   const switchHref =
     switchTarget && switchTarget !== "create"

@@ -1,9 +1,11 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
+  Download,
   ImagePlus,
   Maximize2,
   Minus,
   Plus,
+  Printer,
   RotateCw,
   X,
 } from "lucide-react";
@@ -16,6 +18,8 @@ import {
 } from "../../../shared/gifts.mjs";
 import { useAssetUrl } from "../gifts/useAssetUrl";
 import { useModalScrollLock } from "../../components/scrollLock";
+import { downloadPhotoboothStripPng } from "./exportPhotobooth";
+import { triggerPrintTarget } from "./exportLetter";
 
 const OVERLAY_LABELS = Object.fromEntries(
   PHOTOBOOTH_DECORATION_OPTIONS.map((d) => [d.value, d.label]),
@@ -916,7 +920,9 @@ export function PhotoboothStrip({
 }
 
 /**
- * Accessible Tap-to-Enlarge Photobooth Lightbox Dialog for Preview & Recipient view.
+ * Clean, 100% uncropped full-fit Photobooth Lightbox (zero internal scrollbars).
+ * Scales any strip layout (1 Polaroid through tall 4-shot / 8-shot strips) smoothly
+ * to fit cleanly inside the viewport height with only a subtle download icon + × close.
  */
 export function PhotoboothLightbox({
   open,
@@ -929,14 +935,18 @@ export function PhotoboothLightbox({
 }) {
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
+  const stageRef = useRef(null);
+  const stripMeasureRef = useRef(null);
   const titleId = useId();
-  const [focusedIndex, setFocusedIndex] = useState(null);
+  const [savingPng, setSavingPng] = useState(false);
+  const [fitMetrics, setFitMetrics] = useState({ scale: 1, w: 0, h: 0 });
 
   useModalScrollLock(open);
 
   useEffect(() => {
     if (!open) return;
-    setFocusedIndex(null);
+    setSavingPng(false);
+    setFitMetrics({ scale: 1, w: 0, h: 0 });
     const dialog = dialogRef.current;
     const prevFocus = document.activeElement;
     if (dialog && !dialog.open) dialog.showModal();
@@ -950,15 +960,59 @@ export function PhotoboothLightbox({
     };
   }, [open]);
 
+  // Dynamically compute exact scale-to-fit & scaled wrapper dimensions so EVERY strip layout
+  // (1 Polaroid through tall 4-shot / 8-shot strips) fits 100% uncropped inside the viewport
+  // with ZERO internal scrollbars and snug editorial framing.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const stage = stageRef.current;
+    const strip = stripMeasureRef.current;
+    if (!stage || !strip) return undefined;
+
+    function recompute() {
+      const availW = Math.max(
+        140,
+        Math.min(stage.clientWidth - 28, window.innerWidth - 56),
+      );
+      const availH = Math.max(
+        180,
+        Math.min(window.innerHeight - 118, 760),
+      );
+      const natW = strip.offsetWidth;
+      const natH = strip.offsetHeight;
+      if (natW > 0 && natH > 0) {
+        const scale = Math.max(
+          0.3,
+          Math.round(Math.min(1, availW / natW, availH / natH) * 1000) / 1000,
+        );
+        setFitMetrics({
+          scale,
+          w: Math.ceil(natW * scale),
+          h: Math.ceil(natH * scale),
+        });
+      }
+    }
+
+    recompute();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(recompute) : null;
+    ro?.observe(stage);
+    ro?.observe(strip);
+    window.addEventListener("resize", recompute);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", recompute);
+    };
+  }, [open, photobooth?.layout, photobooth?.gridMode]);
+
   if (!open) return null;
 
   const { pb, slots } = resolvePhotoboothSlots(photobooth, fallbackPhotoAssets);
-  const filledKeys = slots.filter(Boolean);
+  const hasPhotos = slots.some(Boolean);
 
   return (
     <dialog
       ref={dialogRef}
-      className="pb-lightbox-dialog"
+      className="pb-lightbox-dialog is-fullfit"
       aria-modal="true"
       aria-labelledby={titleId}
       onCancel={(e) => {
@@ -969,40 +1023,80 @@ export function PhotoboothLightbox({
         if (e.target === dialogRef.current) onClose();
       }}
     >
-      <div className="pb-lightbox-card">
+      <div className="pb-lightbox-card is-fullfit">
         <div className="pb-lightbox-head">
           <h2 id={titleId}>
             {pb.caption ? pb.caption : "Photobooth keepsake"}
           </h2>
-          <button
-            ref={closeRef}
-            type="button"
-            className="gift-studio-close"
-            aria-label="Close photobooth lightbox"
-            onClick={onClose}
-          >
-            <X aria-hidden="true" />
-          </button>
+          <div className="pb-lightbox-head-actions">
+            {hasPhotos && (
+              <>
+                <button
+                  type="button"
+                  className="pb-lightbox-icon-btn"
+                  aria-label="Print photo strip"
+                  title="Print photo strip"
+                  onClick={() => triggerPrintTarget("photobooth")}
+                >
+                  <Printer aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="pb-lightbox-icon-btn"
+                  aria-label="Save photo strip"
+                  title="Save photo strip"
+                  disabled={savingPng}
+                  onClick={async () => {
+                    if (savingPng) return;
+                    setSavingPng(true);
+                    try {
+                      const liveStripEl =
+                        stripMeasureRef.current?.querySelector(".pb-strip") ||
+                        null;
+                      await downloadPhotoboothStripPng({
+                        pb,
+                        slots,
+                        letterId,
+                        token,
+                        assets,
+                        stripEl: liveStripEl,
+                        fitScale: fitMetrics.scale,
+                      });
+                    } finally {
+                      setSavingPng(false);
+                    }
+                  }}
+                >
+                  <Download aria-hidden="true" />
+                </button>
+              </>
+            )}
+            <button
+              ref={closeRef}
+              type="button"
+              className="gift-studio-close"
+              aria-label="Close photobooth lightbox"
+              onClick={onClose}
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        <div className="pb-lightbox-stage">
-          {focusedIndex !== null && filledKeys[focusedIndex] ? (
-            <LightboxSingleShot
-              photoKey={filledKeys[focusedIndex]}
-              index={focusedIndex}
-              total={filledKeys.length}
-              letterId={letterId}
-              token={token}
-              assets={assets}
-              onBack={() => setFocusedIndex(null)}
-              onStep={(dir) =>
-                setFocusedIndex(
-                  (i) => (i + dir + filledKeys.length) % filledKeys.length,
-                )
-              }
-            />
-          ) : (
-            <div className="pb-lightbox-strip-wrap">
+        <div ref={stageRef} className="pb-lightbox-stage is-fullfit">
+          <div
+            className="pb-lightbox-fit-frame"
+            style={
+              fitMetrics.w > 0 && fitMetrics.h > 0
+                ? { width: `${fitMetrics.w}px`, height: `${fitMetrics.h}px` }
+                : undefined
+            }
+          >
+            <div
+              ref={stripMeasureRef}
+              className="pb-lightbox-fit-inner"
+              style={{ transform: `scale(${fitMetrics.scale})` }}
+            >
               <PhotoboothStrip
                 photobooth={pb}
                 fallbackPhotoAssets={fallbackPhotoAssets}
@@ -1011,64 +1105,10 @@ export function PhotoboothLightbox({
                 assets={assets}
                 variant="lightbox"
               />
-              {filledKeys.length > 0 && (
-                <button
-                  type="button"
-                  className="gift-interact-btn"
-                  onClick={() => setFocusedIndex(0)}
-                >
-                  View individual photos ({filledKeys.length})
-                </button>
-              )}
             </div>
-          )}
+          </div>
         </div>
       </div>
     </dialog>
-  );
-}
-
-function LightboxSingleShot({
-  photoKey,
-  index,
-  total,
-  letterId,
-  token,
-  assets,
-  onBack,
-  onStep,
-}) {
-  const url = useAssetUrl(photoKey, { id: letterId, token, assets });
-  return (
-    <div className="pb-lightbox-single">
-      {url ? (
-        <img
-          src={url}
-          alt={`Photobooth photo ${index + 1} of ${total}`}
-          className="pb-lightbox-full-img"
-          draggable="false"
-        />
-      ) : (
-        <span role="status">Loading photo…</span>
-      )}
-      <div className="pb-lightbox-nav">
-        <button type="button" className="tray-action" onClick={onBack}>
-          Full strip
-        </button>
-        {total > 1 && (
-          <div className="pb-lightbox-arrows">
-            <button type="button" className="tray-action" onClick={() => onStep(-1)}>
-              Previous
-            </button>
-            <span className="pb-lightbox-count">
-              {index + 1} / {total}
-            </span>
-            <button type="button" className="tray-action" onClick={() => onStep(1)}>
-              Next
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
   );
 }

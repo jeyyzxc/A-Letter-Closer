@@ -8,6 +8,7 @@ export function loadData(path) {
   const [page, id] = path.split("/");
   if (page === "read") return api("seal", { token: id, withSession: true });
   if (page === "letters") return api("list", { withSession: true });
+  if (page === "account") return api("account", { withSession: true });
   if (editorPages.includes(page)) return api("get", { id, withSession: true });
   return api("session");
 }
@@ -50,6 +51,7 @@ export async function api(action, values = {}) {
           : "Something went wrong. Please try again."),
     );
     error.status = response.status;
+    error.field = result?.field;
     throw error;
   }
   return result;

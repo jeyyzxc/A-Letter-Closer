@@ -1,4 +1,7 @@
+import { initTheme } from "./components/theme";
 import { loadData } from "./api/client";
+
+initTheme();
 
 // The first request can run while the browser downloads and parses React.
 // Only reuse it for the exact route it was requested for.

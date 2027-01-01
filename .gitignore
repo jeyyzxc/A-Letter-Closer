@@ -17,6 +17,7 @@ data/
 uploads/
 .vercel/
 *.mp3
+!public/music/*.mp3
 *.wav
 *.jpeg
 *.jpg

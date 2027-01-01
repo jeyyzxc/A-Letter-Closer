@@ -22,6 +22,10 @@ import {
   Gift,
   MailOpen,
   Eye,
+  QrCode,
+  Download,
+  Share2,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Schedule, TimeCapsule, showDate } from "./Schedule";
 import { signMarks, signStyles } from "../../shared/catalog.mjs";
@@ -49,6 +53,15 @@ import { useToast } from "../components/Toast";
 import { Paper, Stationery } from "./Stationery";
 import { Extras, Keepsakes } from "./Extras";
 import { Opening, TestOpening } from "./Opening";
+import {
+  DEFAULT_QR_CARD,
+  QrKeepsakeCard,
+  QrPersonalizationModal,
+  buildQrFilename,
+  downloadQrKeepsakePng,
+  renderQrKeepsakeBlob,
+} from "./media/QrKeepsakeCard";
+import { normalizeQrCard } from "../../shared/gifts.mjs";
 import {
   CursiveSignature,
   Envelope,
@@ -2331,33 +2344,115 @@ function Editor({ d, change, submit, headerExtra = null }) {
   );
 }
 
-function Preview({ initial }) {
+function Preview({ initial, owner }) {
   const [letter, setLetter] = useState(initial);
+  const letterRef = useRef(initial);
+  letterRef.current = letter;
   const [confirming, setConfirming] = useState(false);
   const [date, setDate] = useState(null);
   const [dateError, setDateError] = useState(null);
   const dateRef = useRef(null);
   const opensAt = date ? new Date(date).getTime() : undefined;
   const [copied, setCopied] = useState(false);
+  const [qrFeedback, setQrFeedback] = useState("");
+  const [deliveryTab, setDeliveryTab] = useState("link"); // "link" | "qr"
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [qrBusy, setQrBusy] = useState(false);
+  const openPreviewRef = useRef(null);
+  const qrTimerRef = useRef(null);
+  const qrDirtyRef = useRef(false);
+  const qrSaveChainRef = useRef(Promise.resolve());
   const toast = useToast();
   const { busy, run, error, clearError } = useAction({
     onSystemError: (msg) => toast.error(msg),
   });
   const self = letter.kind === "self",
     draft = letter.status === "draft";
+  const qrConfig = normalizeQrCard(letter.qrCard || DEFAULT_QR_CARD);
   const link = letter.token
     ? location.origin + location.pathname + "#read/" + letter.token
     : null;
+  const qrPreviewValue =
+    link || `${location.origin}${location.pathname}#read/preview-${letter.id}`;
+  const canNativeShare =
+    typeof navigator !== "undefined" && typeof navigator.share === "function";
   const input = useRef();
+
+  function persistQrNow(nextQr) {
+    qrDirtyRef.current = false;
+    qrSaveChainRef.current = qrSaveChainRef.current
+      .catch(() => {})
+      .then(async () => {
+        const cur = letterRef.current;
+        if (!cur || cur.sealed) return;
+        const payloadQr = normalizeQrCard(nextQr);
+        if (cur.status === "draft") {
+          const res = await api("save", { ...cur, qrCard: payloadQr });
+          const nextLetter = {
+            ...letterRef.current,
+            qrCard: payloadQr,
+            updated: res.updated,
+          };
+          letterRef.current = nextLetter;
+          setLetter(nextLetter);
+        } else if (cur.status === "shared") {
+          const res = await api("save-qr", {
+            id: cur.id,
+            updated: cur.updated,
+            qrCard: payloadQr,
+          });
+          const nextLetter = {
+            ...letterRef.current,
+            qrCard: normalizeQrCard(res.qrCard || payloadQr),
+            updated: res.updated,
+          };
+          letterRef.current = nextLetter;
+          setLetter(nextLetter);
+        }
+      });
+    return qrSaveChainRef.current;
+  }
+
+  async function flushQrSave() {
+    clearTimeout(qrTimerRef.current);
+    if (qrDirtyRef.current) {
+      await persistQrNow(letterRef.current.qrCard);
+    } else {
+      await qrSaveChainRef.current.catch(() => {});
+    }
+  }
+
+  function handleQrChange(nextQr) {
+    const clean = normalizeQrCard(nextQr);
+    const nextLetter = { ...letterRef.current, qrCard: clean };
+    letterRef.current = nextLetter;
+    setLetter(nextLetter);
+    qrDirtyRef.current = true;
+    clearTimeout(qrTimerRef.current);
+    qrTimerRef.current = setTimeout(() => {
+      persistQrNow(letterRef.current.qrCard).catch(() => {});
+    }, 260);
+  }
+
+  useEffect(
+    () => () => {
+      clearTimeout(qrTimerRef.current);
+    },
+    [],
+  );
+
   function finish() {
     setConfirming(false);
     run(async () => {
+      await flushQrSave();
+      const cur = letterRef.current;
       const saved = await api("finish", {
-        id: letter.id,
-        updated: letter.updated,
+        id: cur.id,
+        updated: cur.updated,
         confirmShare: !self,
         opensAt,
       });
+      letterRef.current = saved;
       setLetter(saved);
       toast.success(
         opensAt
@@ -2369,25 +2464,174 @@ function Preview({ initial }) {
       document.getElementById("result-title")?.focus();
     });
   }
-  async function copy() {
+
+  /**
+   * Seamlessly guarantees a live shareable link exists before downloading or sharing
+   * a QR keepsake card, without forcing the sender through an awkward extra step.
+   */
+  async function ensureShareLink() {
+    await flushQrSave();
+    const cur = letterRef.current;
+    if (cur.token) {
+      return location.origin + location.pathname + "#read/" + cur.token;
+    }
+    const saved = await api("finish", {
+      id: cur.id,
+      updated: cur.updated,
+      confirmShare: true,
+    });
+    letterRef.current = saved;
+    setLetter(saved);
+    return location.origin + location.pathname + "#read/" + saved.token;
+  }
+
+  async function copy(targetLink = link) {
     setCopied(false);
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(targetLink);
       setCopied(true);
       toast.success("Link copied to clipboard.");
     } catch {
-      input.current.select();
+      input.current?.select();
       throw new Error(
         "Clipboard unavailable. Copy the selected link manually.",
       );
     }
   }
+
+  async function handleShareLink() {
+    if (!link) return;
+    if (canNativeShare) {
+      try {
+        await navigator.share({
+          title: letter.to ? `A letter for ${letter.to}` : "A Letter Closer",
+          url: link,
+        });
+        return;
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+    await copy(link);
+  }
+
+  async function handleDownloadQr() {
+    if (qrBusy || busy) return;
+    setQrBusy(true);
+    clearError();
+    try {
+      const wasDraft = !letterRef.current.token;
+      const liveUrl = await ensureShareLink();
+      const cur = letterRef.current;
+      await downloadQrKeepsakePng({
+        url: liveUrl,
+        recipient: cur.to,
+        config: cur.qrCard,
+        letter: cur,
+      });
+      toast.success(
+        wasDraft ? "Shareable link created & QR saved." : "QR card downloaded.",
+      );
+    } catch (err) {
+      toast.error(err?.message || "Could not create QR code. Please try again.");
+    } finally {
+      setQrBusy(false);
+    }
+  }
+
+  async function handleShareQr() {
+    if (qrBusy || busy) return;
+    setQrBusy(true);
+    clearError();
+    setQrFeedback("");
+    try {
+      const liveUrl = await ensureShareLink();
+      const cur = letterRef.current;
+      const blob = await renderQrKeepsakeBlob({
+        url: liveUrl,
+        recipient: cur.to,
+        config: cur.qrCard,
+        letter: cur,
+      });
+      const filename = buildQrFilename(cur.to);
+      const isMobileShare =
+        typeof navigator !== "undefined" &&
+        (Boolean(navigator.userAgentData?.mobile) ||
+          /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+          Boolean(window.matchMedia?.("(pointer: coarse)")?.matches));
+
+      // 1. Mobile devices & touch tablets: native OS Web Share API with PNG file
+      if (isMobileShare && canNativeShare) {
+        try {
+          const file = new File([blob], filename, { type: "image/png" });
+          if (navigator.canShare?.({ files: [file] })) {
+            await navigator.share({
+              title: cur.to ? `A letter for ${cur.to}` : "A Letter Closer",
+              files: [file],
+              url: liveUrl,
+            });
+            setQrFeedback("Shared");
+            return;
+          }
+        } catch (err) {
+          if (err?.name === "AbortError") return;
+        }
+      }
+
+      // 2. Desktop browsers: copy high-res PNG QR card directly to clipboard for instant paste
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.clipboard?.write === "function" &&
+        typeof window.ClipboardItem === "function"
+      ) {
+        try {
+          await navigator.clipboard.write([
+            new window.ClipboardItem({ "image/png": blob }),
+          ]);
+          setQrFeedback("QR card copied");
+          toast.success("QR card copied to clipboard.");
+          return;
+        } catch {
+          // Fall through gracefully to native share or clipboard link copy
+        }
+      }
+
+      // 3. Fallback: Web Share API (file or URL) when available
+      if (canNativeShare) {
+        try {
+          await navigator.share({
+            title: cur.to ? `A letter for ${cur.to}` : "A Letter Closer",
+            url: liveUrl,
+          });
+          setQrFeedback("Shared");
+          return;
+        } catch (err) {
+          if (err?.name === "AbortError") return;
+        }
+      }
+
+      // 4. Universal fallback: copy live shareable link to clipboard
+      await navigator.clipboard.writeText(liveUrl);
+      setQrFeedback("Link copied");
+      toast.success("Link copied to clipboard.");
+    } catch (err) {
+      toast.error(err?.message || "Could not share QR. Please try again.");
+    } finally {
+      setQrBusy(false);
+    }
+  }
+
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 3000);
     return () => clearTimeout(timer);
   }, [copied]);
-  if (letter.sealed) return <TimeCapsule letter={letter} />;
+  useEffect(() => {
+    if (!qrFeedback) return;
+    const timer = setTimeout(() => setQrFeedback(""), 3000);
+    return () => clearTimeout(timer);
+  }, [qrFeedback]);
+  if (letter.sealed) return <TimeCapsule letter={letter} owner={owner} />;
   function submit(e) {
     e.preventDefault();
     clearError();
@@ -2420,114 +2664,250 @@ function Preview({ initial }) {
             ? "Saved privately"
             : "Your shared letter"}
       </h1>
-      <div className="display preview">
-        <div className="finished">
-          <Paper letter={letter} />
-          <Keepsakes d={letter} />
+      <div className="display preview step5-layout">
+        {/* Left Column: Authentic Letter Sheet & Compact Keepsakes Showcase */}
+        <div className="finished step5-preview-col">
+          <div className="step5-paper-wrap">
+            <Paper letter={letter} />
+          </div>
+          <Keepsakes d={letter} compact />
         </div>
-        <div className="delivery">
-          <Envelope d={letter} />
-          <TestOpening d={letter} />
-          <h2>{self ? "For myself" : "For " + letter.to}</h2>
-          <p>
-            {self ? (
-              <>
-                <Lock /> Only you can read this letter in My Letters.
-              </>
-            ) : (
-              <>
-                <Link2 /> Anyone with the link can read this letter and access
-                its attachments. You can revoke it in My Letters.
-              </>
-            )}
-          </p>
+
+        {/* Right Column: Sticky Editorial Delivery Studio Card */}
+        <div
+          className="delivery step5-delivery-card"
+          role="region"
+          aria-label="Letter delivery"
+        >
+          <div className="step5-env-head">
+            <button
+              type="button"
+              className="step5-env-trigger"
+              aria-label="Preview letter opening"
+              onClick={() => openPreviewRef.current?.()}
+            >
+              <Envelope d={letter} />
+            </button>
+            <h2 className="step5-recipient-title" dir="auto">
+              {self ? "For myself" : `For ${letter.to}`}
+            </h2>
+            <TestOpening
+              d={letter}
+              label="Test opening"
+              openRef={openPreviewRef}
+            />
+          </div>
+
           <Alert error={error} onDismiss={clearError} />
-          {draft ? (
-            <form onSubmit={submit} noValidate>
-              <fieldset disabled={busy}>
-                {self && (
-                  <Schedule
-                    value={date}
-                    error={dateError}
-                    inputRef={dateRef}
-                    change={(val) => {
-                      setDate(val);
-                      if (dateError) setDateError(null);
-                    }}
-                  />
-                )}
-                <button className="primary full">
-                  {date !== null ? (
-                    <CalendarDays />
-                  ) : self ? (
-                    <Lock />
-                  ) : (
-                    <Link2 />
-                  )}
-                  {date !== null
-                    ? "Seal for later"
-                    : self
-                      ? "Save privately"
-                      : "Create shareable link"}
-                </button>
-                <div className="row edit-actions">
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => go("write/" + letter.id)}
-                  >
-                    <PenLine />
-                    Edit letter
-                  </button>
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => go("style/" + letter.id)}
-                  >
-                    Personalize
-                  </button>
-                </div>
-              </fieldset>
-            </form>
-          ) : (
-            <>
-              {link && (
-                <>
-                  <input
-                    className="link-input"
-                    ref={input}
-                    aria-label="Share link"
-                    value={link}
-                    readOnly
-                    onFocus={(e) => e.target.select()}
-                  />
-                  <button
-                    className="primary full"
-                    aria-live="polite"
-                    onClick={() => run(copy)}
-                    disabled={busy}
-                  >
-                    {copied ? <Check /> : <Copy />}
-                    {copied ? "Copied!" : "Copy link"}
-                  </button>
-                  {["localhost", "127.0.0.1"].includes(location.hostname) && (
-                    <small>
-                      Local preview links open on this computer only.
-                    </small>
-                  )}
-                </>
+
+          {self ? (
+            <div className="step5-self-panel">
+              {draft ? (
+                <form onSubmit={submit} noValidate>
+                  <fieldset disabled={busy}>
+                    <Schedule
+                      value={date}
+                      error={dateError}
+                      inputRef={dateRef}
+                      change={(val) => {
+                        setDate(val);
+                        if (dateError) setDateError(null);
+                      }}
+                    />
+                    <button
+                      className="primary full step5-primary-btn"
+                      disabled={
+                        busy ||
+                        (date !== null &&
+                          (!opensAt || Number.isNaN(opensAt) || opensAt <= Date.now()))
+                      }
+                    >
+                      {date !== null ? <CalendarDays /> : <Lock />}
+                      {date !== null ? "Seal for later" : "Save to My Letters"}
+                    </button>
+                  </fieldset>
+                </form>
+              ) : (
+                <a className="button primary full step5-primary-btn" href="#letters">
+                  <BookHeart />
+                  My Letters
+                </a>
               )}
-              <a
-                className={self ? "button primary" : "text-link"}
-                href="#letters"
+              <p className="step5-privacy-note">
+                {date !== null
+                  ? typeof owner === "string" && owner.includes("@")
+                    ? "Stays sealed in My Letters until this date. We’ll email you when it opens."
+                    : "Stays sealed in My Letters until this date."
+                  : "Private in My Letters."}
+              </p>
+            </div>
+          ) : (
+            <div className="step5-delivery-body">
+              {/* Segmented Delivery Method Switcher: Link | QR Code */}
+              <div
+                className="step5-delivery-tabs"
+                role="tablist"
+                aria-label="Delivery method"
               >
-                <BookHeart />
-                My Letters
-              </a>
-            </>
+                <span
+                  className={`step5-delivery-thumb${deliveryTab === "qr" ? " is-right" : ""}`}
+                  aria-hidden="true"
+                />
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={deliveryTab === "link"}
+                  className="step5-delivery-tab"
+                  onClick={() => setDeliveryTab("link")}
+                >
+                  <Link2 aria-hidden="true" />
+                  <span>Link</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={deliveryTab === "qr"}
+                  className="step5-delivery-tab"
+                  onClick={() => setDeliveryTab("qr")}
+                >
+                  <QrCode aria-hidden="true" />
+                  <span>QR Code</span>
+                </button>
+              </div>
+
+              {deliveryTab === "link" ? (
+                <div className="step5-tab-panel" role="tabpanel">
+                  {draft ? (
+                    <form onSubmit={submit} noValidate>
+                      <fieldset disabled={busy}>
+                        <button className="primary full step5-primary-btn">
+                          <Link2 aria-hidden="true" />
+                          Create shareable link
+                        </button>
+                      </fieldset>
+                    </form>
+                  ) : (
+                    link && (
+                      <div className="step5-link-ready">
+                        <div className="step5-link-row">
+                          <input
+                            className="step5-link-field"
+                            ref={input}
+                            aria-label="Share link"
+                            value={link}
+                            readOnly
+                            onFocus={(e) => e.target.select()}
+                          />
+                          <button
+                            type="button"
+                            className="primary step5-copy-btn"
+                            aria-live="polite"
+                            onClick={() => run(() => copy(link))}
+                            disabled={busy}
+                          >
+                            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                            <span>{copied ? "Copied!" : "Copy link"}</span>
+                          </button>
+                          {canNativeShare && (
+                            <button
+                              type="button"
+                              className="step5-share-icon-btn"
+                              aria-label="Share via device"
+                              title="Share"
+                              onClick={() => run(handleShareLink)}
+                              disabled={busy}
+                            >
+                              <Share2 aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                        {["localhost", "127.0.0.1"].includes(
+                          location.hostname,
+                        ) && (
+                          <small className="step5-local-note">
+                            Local preview links open on this computer only.
+                          </small>
+                        )}
+                      </div>
+                    )
+                  )}
+                </div>
+              ) : (
+                <div className="step5-tab-panel is-qr" role="tabpanel">
+                  <button
+                    type="button"
+                    className="step5-qr-card-hit"
+                    aria-label="Customize QR keepsake card"
+                    onClick={() => setQrModalOpen(true)}
+                  >
+                    <QrKeepsakeCard
+                      value={qrPreviewValue}
+                      recipient={letter.to}
+                      config={qrConfig}
+                      letter={letter}
+                      compact
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    className="step5-customize-qr-btn"
+                    onClick={() => setQrModalOpen(true)}
+                  >
+                    <SlidersHorizontal aria-hidden="true" />
+                    <span>Customize QR</span>
+                  </button>
+                  <div className="step5-qr-actions">
+                    <button
+                      type="button"
+                      className="primary step5-qr-primary"
+                      disabled={qrBusy || busy}
+                      onClick={handleDownloadQr}
+                    >
+                      <Download aria-hidden="true" />
+                      <span>{qrBusy ? "Preparing…" : "Download QR"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="step5-qr-secondary"
+                      aria-live="polite"
+                      disabled={qrBusy || busy}
+                      onClick={handleShareQr}
+                    >
+                      {qrFeedback ? (
+                        <Check aria-hidden="true" />
+                      ) : (
+                        <Share2 aria-hidden="true" />
+                      )}
+                      <span>{qrFeedback || "Share"}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <p className="step5-privacy-note">
+                Anyone with this link or QR can open your letter. Manage access
+                anytime in{" "}
+                <a className="step5-inline-link" href="#letters">
+                  My Letters
+                </a>
+                .
+              </p>
+            </div>
           )}
         </div>
       </div>
+      <QrPersonalizationModal
+        open={qrModalOpen}
+        value={qrPreviewValue}
+        recipient={letter.to}
+        letter={letter}
+        config={qrConfig}
+        onChange={handleQrChange}
+        onClose={() => {
+          setQrModalOpen(false);
+          flushQrSave().catch(() => {});
+        }}
+      />
       {confirming && self && (
         <Confirm
           title="Seal your letter?"
@@ -2535,8 +2915,10 @@ function Preview({ initial }) {
           cancel={() => setConfirming(false)}
           accept={finish}
         >
-          You won’t be able to read this letter until {showDate(opensAt)}. Only
-          you can open it.
+          You won’t be able to read this letter until {showDate(opensAt)}.{" "}
+          {typeof owner === "string" && owner.includes("@")
+            ? `When the time arrives, we’ll email ${owner} with a direct link to open it.`
+            : "Only you can open it."}
         </Confirm>
       )}
       {confirming && !self && (
@@ -2556,7 +2938,7 @@ function Preview({ initial }) {
   );
 }
 
-export function Compose({ page, initial }) {
+export function Compose({ page, initial, owner }) {
   const [d, setData] = useState(initial);
   const dRef = useRef(initial);
   dRef.current = d;
@@ -2611,7 +2993,7 @@ export function Compose({ page, initial }) {
   if (page === "preview" || initial.status !== "draft")
     return (
       <div className="workspace">
-        <Preview initial={initial} />
+        <Preview initial={initial} owner={owner} />
       </div>
     );
   const step = routes.indexOf(page);

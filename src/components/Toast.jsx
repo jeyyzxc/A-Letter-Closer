@@ -37,7 +37,11 @@ function inferMotif(type, message) {
   if (text.includes("signed in") || text.includes("drafts") || text.includes("revoked")) {
     return "opened";
   }
-  if (text.includes("signed out") || text.includes("deleted")) {
+  if (
+    text.includes("signed out") ||
+    text.includes("deleted") ||
+    text.includes("removed")
+  ) {
     return "cleared";
   }
   return "sealed";

@@ -12,12 +12,18 @@ import {
 import {
   MAX_GIFTS,
   normalizeGift,
+  normalizeGiftBox,
   normalizePhotobooth,
+  normalizeQrCard,
   normalizeVoiceNote,
+  validateGiftBoxConfig,
   validateGiftEntry,
   validatePhotoboothConfig,
+  validateQrCardConfig,
   validateVoiceNoteConfig,
 } from "./gifts.mjs";
+
+import { musicTrack, normalizeSoundtrack, validateSoundtrack } from "./music.mjs";
 
 export const MIN_MESSAGE_CHARS = 10;
 export const MAX_LETTERS_PER_ACCOUNT = 200;
@@ -99,12 +105,25 @@ const legacySignStyleMap = {
   Editorial: "Classic",
 };
 
+const legacyOpeningMap = {
+  Ribbon: "Classic",
+  Album: "Sakura",
+  Stars: "Aurora",
+  Party: "Fireworks",
+};
+
 export function hydrate(body) {
   const original = JSON.parse(body);
   const pinned = styleKeys.filter(
     (k) => k in original && original[k] !== defaults[k],
   );
   const merged = { ...defaults, pinned, ...original };
+  if (merged.opening in legacyOpeningMap) {
+    merged.opening = legacyOpeningMap[merged.opening];
+  }
+  if (!choices.opening.includes(merged.opening)) {
+    merged.opening = defaults.opening;
+  }
   if (!occasions.includes(merged.occasion)) {
     merged.occasion = DEFAULT_OCCASION;
   }
@@ -125,8 +144,12 @@ export function hydrate(body) {
         .filter(Boolean)
         .slice(0, MAX_GIFTS)
     : [];
+  merged.giftBox = normalizeGiftBox(merged.giftBox);
   merged.photobooth = normalizePhotobooth(merged.photobooth);
   merged.voiceNote = normalizeVoiceNote(merged.voiceNote);
+  merged.musicId = musicTrack(merged.musicId)?.id || "";
+  merged.soundtrack = normalizeSoundtrack(merged.soundtrack);
+  merged.qrCard = normalizeQrCard(merged.qrCard);
   return merged;
 }
 
@@ -142,9 +165,13 @@ export function blankLetter(kind) {
     pinned: [],
     stickers: [],
     gifts: [],
+    giftBox: normalizeGiftBox(null),
     handSign: [],
     photobooth: normalizePhotobooth(null),
     voiceNote: normalizeVoiceNote(null),
+    musicId: "",
+    soundtrack: null,
+    qrCard: normalizeQrCard(null),
     signStyle: "Classic",
   };
 }
@@ -161,6 +188,10 @@ const letterLimitKeys = [
 ];
 
 export function validateFields(data) {
+  if ("musicId" in data && data.musicId !== "" && !musicTrack(data.musicId))
+    return "Choose a track from the music library.";
+  if ("soundtrack" in data && !validateSoundtrack(data.soundtrack))
+    return "Choose a valid song preview from the soundtrack catalog.";
   for (const key of letterLimitKeys) {
     const max = limits[key];
     const value = data[key];
@@ -209,12 +240,28 @@ export function validateFields(data) {
   )
     return `Choose up to three gifts and keep each note single-line and under ${limits.giftNote + 1} characters.`;
   if (
+    "giftBox" in data &&
+    !validateGiftBoxConfig(data.giftBox, {
+      hasUnsafeCtrl: hasUnsafeControlChars,
+      hasLineBreak,
+    })
+  )
+    return "Check your keepsake gift box settings.";
+  if (
     !validatePhotoboothConfig(data.photobooth, {
       hasUnsafeCtrl: hasUnsafeControlChars,
       hasLineBreak,
     })
   )
     return "Check your photobooth strip settings.";
+  if (
+    "qrCard" in data &&
+    !validateQrCardConfig(data.qrCard, {
+      hasUnsafeCtrl: hasUnsafeControlChars,
+      hasLineBreak,
+    })
+  )
+    return "Check your QR keepsake card settings.";
   if (
     !validateVoiceNoteConfig(data.voiceNote, {
       hasUnsafeCtrl: hasUnsafeControlChars,

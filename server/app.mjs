@@ -6,6 +6,8 @@ import { digest } from "./postgres.mjs";
 import {
   signIn,
   loginName,
+  accountProfile,
+  updatePassword,
   closeAccount,
   age,
   throttle,
@@ -13,6 +15,8 @@ import {
 } from "./auth.mjs";
 import { attach, download } from "./attachments.mjs";
 import { letters } from "./letters.mjs";
+import { dispatchDueReminders } from "./notifications.mjs";
+import { lookupItunesTrack, searchItunesTracks } from "./music.mjs";
 
 const localHosts = ["127.0.0.1", "localhost"];
 const denied = () => problem(403, "Request not allowed.");
@@ -28,7 +32,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       "X-Robots-Tag": "noindex, nofollow, noarchive",
       "Referrer-Policy": "no-referrer",
       "Content-Security-Policy":
-        "default-src 'self'; connect-src 'self' https://*.supabase.co https://*.storage.supabase.co; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+        "default-src 'self'; connect-src 'self' https://*.supabase.co https://*.storage.supabase.co; img-src 'self' blob: https://*.mzstatic.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com https://*.itunes.apple.com https://*.mzstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Cross-Origin-Opener-Policy": "same-origin",
@@ -71,7 +75,18 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         throw denied();
       await store.tx({}, (db) => db.run("SELECT alc.expire_transient()"));
       await store.storage.check();
-      res.json({ removed: await store.sweep(50) });
+      const removed = await store.sweep(50);
+      const origin =
+        process.env.APP_URL ||
+        process.env.PUBLIC_APP_URL ||
+        (req.get("host") ? (secure ? "https://" : "http://") + req.get("host") : "");
+      const reminders = await dispatchDueReminders(store, {
+        appUrl: origin,
+      }).catch((err) => {
+        console.error("ALC_REMINDERS", err?.message || "failed");
+        return { checked: 0, sent: 0, skipped: 0, failed: 1 };
+      });
+      res.json({ removed, reminders });
     });
     app.get("/api/health", async (req, res) => {
       let check = "POSTGRES";
@@ -91,7 +106,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     });
   } else {
     app.use(
-      ["/api/login", "/api/register", "/api/oauth", "/api/delete-account"],
+      ["/api/login", "/api/register", "/api/oauth", "/api/password", "/api/delete-account"],
       rateLimit({
         limit: 30,
         windowMs: 60000,
@@ -123,10 +138,59 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       }),
     );
     app.use(
+      "/api/music",
+      rateLimit({
+        limit: 30,
+        windowMs: 60000,
+        message: { error: "Too many song searches. Please pause a moment." },
+      }),
+    );
+    app.use(
       "/api/upload",
       express.raw({ type: () => true, inflate: false, limit: "25mb" }),
     );
   }
+  app.get("/api/music/search", async (req, res) => {
+    const site = req.get("sec-fetch-site");
+    if (site && site !== "same-origin" && site !== "none") throw denied();
+    if (store.cloud) {
+      const ip = secure
+        ? req.get("x-vercel-forwarded-for")?.split(",")[0] || req.ip
+        : req.ip;
+      await throttle(store, ip, "music", 30);
+    }
+    const q = typeof req.query.q === "string" ? req.query.q : "";
+    try {
+      const { results } = await searchItunesTracks(q);
+      res.json({ results });
+    } catch (err) {
+      res.status(err?.status || 503).json({
+        error: err?.message || "Song search is temporarily unavailable.",
+        results: [],
+      });
+    }
+  });
+  app.get("/api/music/lookup", async (req, res) => {
+    const site = req.get("sec-fetch-site");
+    if (site && site !== "same-origin" && site !== "none") throw denied();
+    if (store.cloud) {
+      const ip = secure
+        ? req.get("x-vercel-forwarded-for")?.split(",")[0] || req.ip
+        : req.ip;
+      await throttle(store, ip, "music", 30);
+    }
+    const id = typeof req.query.id === "string" ? req.query.id : "";
+    try {
+      const { track } = await lookupItunesTrack(id);
+      if (!track) return res.status(404).json({ error: "Track unavailable.", track: null });
+      res.json({ track });
+    } catch (err) {
+      res.status(err?.status || 503).json({
+        error: err?.message || "Track refresh is temporarily unavailable.",
+        track: null,
+      });
+    }
+  });
   app.use(express.json({ limit: "64kb", inflate: false }));
   app.post("/api/:action", async (req, res) => {
     const { action } = req.params,
@@ -152,7 +216,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       share,
       write:
         !auth &&
-        !["session", "get", "read", "seal", "list", "media", "unlock-ps"].includes(
+        !["session", "account", "get", "read", "seal", "list", "media", "unlock-ps"].includes(
           action,
         ),
     };
@@ -160,6 +224,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       store.cloud &&
       (auth ||
         action === "unlock-ps" ||
+        action === "password" ||
         action === "delete-account" ||
         action === "prepare" ||
         action === "new" ||
@@ -182,7 +247,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         await throttle(store, ip, bucket, cap);
       }
     }
-    const withSession = body.withSession === true && ["get", "list", "seal", "new"].includes(action);
+    const withSession = body.withSession === true && ["get", "list", "seal", "new", "account"].includes(action);
     const result = await store.tx(ctx, async (db) => {
       const page = (data) => withSession ? { owner: db.owner || null, data } : data;
       if (auth)
@@ -209,8 +274,32 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
           );
         const data = hydrate(row.body);
         const { opening, envelope, seal, sealDesign } = data;
-        if (action === "seal")
-          return page({ sealed: true, opening, envelope, seal, sealDesign });
+        if (action === "seal") {
+          const sealedPayload = { sealed: true, opening, envelope, seal, sealDesign };
+          if (data.soundtrack)
+            return page({ ...sealedPayload, paper: data.paper, soundtrack: data.soundtrack });
+          if (data.musicId)
+            return page({ ...sealedPayload, paper: data.paper, musicId: data.musicId });
+          const allAssets = await db.assets(row.id);
+          const audioAsset = allAssets.find((m) => m.mime?.startsWith("audio/"));
+          const musicBoxGift = (data.gifts || []).find((g) => g?.type === "musicBox");
+          if (audioAsset || musicBoxGift) {
+            sealedPayload.paper = data.paper;
+            sealedPayload.turntable = musicBoxGift
+              ? {
+                  kind: "musicBox",
+                  melody: musicBoxGift.config?.melody || "canon-in-d",
+                }
+              : {
+                  kind: "audio",
+                  key: audioAsset.key,
+                  size: audioAsset.size,
+                  mime: audioAsset.mime,
+                  duration: data.voiceNote?.durationSeconds || 0,
+                };
+          }
+          return page(sealedPayload);
+        }
         const psLocked = data.psMode === "pin" && Boolean(data.ps?.trim());
         if (action === "unlock-ps") {
           if (!psLocked || !/^\d{4}$/.test(data.psPin))
@@ -230,6 +319,8 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       }
       if (!db.owner || (body.account && body.account !== db.owner))
         throw problem(401, "Your session changed. Please sign in again.");
+      if (action === "account") return page(await accountProfile(db));
+      if (action === "password") return updatePassword(db, body, ctx.session);
       if (action === "delete-account") return closeAccount(store, db, body);
       if (["prepare", "upload", "complete", "detach"].includes(action))
         return attach(store, db, req, action);
@@ -240,6 +331,9 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       if (!result) throw problem(401, "Incorrect email or password.");
       res.cookie(cookie, result.key, { ...opts, maxAge: age });
       return res.json({ owner: result.owner });
+    }
+    if (!result && (action === "password" || action === "delete-account")) {
+      throw problem(403, "Your current password is incorrect.", "currentPassword");
     }
     if (action === "media") {
       const bytes =
@@ -272,7 +366,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     if (res.headersSent) return next(error);
     if (error.display) {
       if (error.retryAfter) res.set("Retry-After", String(error.retryAfter));
-      return res.status(error.status).json({ error: error.message });
+      return res.status(error.status).json({ error: error.message, field: error.field });
     }
     if (
       error.type === "entity.too.large" ||
