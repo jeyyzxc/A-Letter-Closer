@@ -3,8 +3,18 @@ import {
   formatDefaultPhotoboothDate,
   resolvePhotoboothOverlays,
 } from "../../../shared/gifts.mjs";
+import {
+  buildMediaUrl,
+  getCachedDecodedImage,
+  warmDecodedImage,
+} from "../gifts/useAssetUrl";
 
 async function fetchMediaBlob(key, { id, token, assets }) {
+  const directUrl = buildMediaUrl(key, { id, token });
+  if (directUrl) {
+    const res = await fetch(directUrl, { credentials: "same-origin" });
+    if (res.ok) return res.blob();
+  }
   const meta = (assets || []).find((a) => a.key === key);
   const size = meta?.size || 0;
   const mime = meta?.mime || "image/webp";
@@ -36,6 +46,22 @@ async function fetchMediaBlob(key, { id, token, assets }) {
     blocks.push(await r.blob());
   }
   return new Blob(blocks, { type: mime });
+}
+
+async function loadMediaImage(key, scope) {
+  const directUrl = buildMediaUrl(key, scope);
+  if (directUrl) {
+    const cached = getCachedDecodedImage(directUrl);
+    if (cached) return cached;
+    try {
+      const decoded = await warmDecodedImage(directUrl);
+      if (decoded) return decoded;
+    } catch {
+      /* fall back to fetchMediaBlob */
+    }
+  }
+  const blob = await fetchMediaBlob(key, scope);
+  return loadBitmapFromBlob(blob);
 }
 
 function loadBitmapFromBlob(blob) {
@@ -452,30 +478,25 @@ export async function downloadPhotoboothStripPng({
     ctx.restore();
   }
 
-  // 4. Load & Draw All Photo Slots with Exact Pan/Zoom Framing
-  const loaded = [];
+  // 4. Load & Draw All Photo Slots in parallel (hitting decoded memory cache & immutable HTTP cache)
   const domSlotImgs = stripEl
     ? [...stripEl.querySelectorAll(".pb-slot")].map((s) => s.querySelector("img"))
     : [];
 
-  for (let i = 0; i < slots.length; i++) {
-    const key = slots[i];
-    const domImg = domSlotImgs[i];
-    if (domImg && domImg.complete && domImg.naturalWidth > 0) {
-      loaded.push(domImg);
-      continue;
-    }
-    if (!key) {
-      loaded.push(null);
-      continue;
-    }
-    try {
-      const blob = await fetchMediaBlob(key, { id: letterId, token, assets });
-      loaded.push(await loadBitmapFromBlob(blob));
-    } catch {
-      loaded.push(null);
-    }
-  }
+  const loaded = await Promise.all(
+    slots.map(async (key, i) => {
+      const domImg = domSlotImgs[i];
+      if (domImg && domImg.complete && domImg.naturalWidth > 0) {
+        return domImg;
+      }
+      if (!key) return null;
+      try {
+        return await loadMediaImage(key, { id: letterId, token, assets });
+      } catch {
+        return null;
+      }
+    }),
+  );
 
   for (let i = 0; i < slotBoxes.length; i++) {
     const box = slotBoxes[i];

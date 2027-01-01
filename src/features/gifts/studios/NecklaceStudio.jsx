@@ -6,7 +6,11 @@ import {
   NECKLACE_PENDANTS,
 } from "../../../../shared/gifts.mjs";
 import { sanitizeSingleLine } from "../../../../shared/model.mjs";
-import { compressImageForUpload } from "../../media/imageCompress";
+import {
+  ACCEPTED_IMAGE_ATTR,
+  inspectImageFileSync,
+  processImageForUpload,
+} from "../../media/imageCompress";
 import { StudioOptionGroup } from "./StudioParts";
 
 const CROP_EXPORT_SIZE = 512;
@@ -200,19 +204,36 @@ export function NecklaceStudio({
     e.target.value = "";
     if (!file) return;
     setError("");
-    try {
-      const compressed = await compressImageForUpload(file, {
-        maxDim: 1200,
-        quality: 0.85,
-      });
-      const nextUrl = trackBlob(URL.createObjectURL(compressed));
-      setSourceUrl(nextUrl);
+    const info = inspectImageFileSync(file);
+    // Instant local optimistic preview for browser-decodable formats (<50ms)
+    if (info.canInstantPreview) {
+      const quickUrl = trackBlob(URL.createObjectURL(file));
+      setSourceUrl(quickUrl);
       setDirtyCrop(true);
       markDirty?.();
       stageState?.toggleProject?.(true);
       onChange({ cropX: 0, cropY: 0, cropZoom: 1 });
+    }
+    try {
+      const { blob } = await processImageForUpload(file, {
+        maxDim: 1200,
+        quality: 0.82,
+        jpegQuality: 0.85,
+      });
+      const nextUrl = trackBlob(URL.createObjectURL(blob));
+      setSourceUrl(nextUrl);
+      setDirtyCrop(true);
+      markDirty?.();
+      stageState?.toggleProject?.(true);
+      if (!info.canInstantPreview) {
+        onChange({ cropX: 0, cropY: 0, cropZoom: 1 });
+      }
     } catch (err) {
-      setError(err?.message || "Choose a JPEG, PNG, or WebP photo.");
+      if (info.canInstantPreview) setSourceUrl("");
+      setError(
+        err?.message ||
+          "Choose a JPG, PNG, WebP, AVIF, BMP, GIF, or HEIC photo.",
+      );
     }
   }
 
@@ -314,13 +335,13 @@ export function NecklaceStudio({
       <div className="gs-group">
         <div className="gs-legend">
           <span>Inside locket photo</span>
-          <span className="gs-legend-hint">JPEG, PNG, or WebP</span>
+          <span className="gs-legend-hint">JPG, PNG, WebP, AVIF, HEIC</span>
         </div>
 
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept={ACCEPTED_IMAGE_ATTR}
           className="sr-only"
           aria-label="Upload locket photo"
           onChange={handleFileChange}

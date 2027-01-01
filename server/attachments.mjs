@@ -1,4 +1,4 @@
-import { problem, token, validId, conflict } from "./common.mjs";
+import { parseUtcMs, problem, token, validId, conflict } from "./common.mjs";
 import { formats, sanitize } from "./media.mjs";
 import { limitsMB } from "../shared/catalog.mjs";
 import {
@@ -17,7 +17,7 @@ const damaged = () =>
     "This file is damaged, too large in pixels, or doesn’t match a supported format.",
   );
 
-export async function download(db, body) {
+export async function download(db, body, { full = false } = {}) {
   const { key, id, token, offset = 0 } = body;
   if (!validId(key) || !Number.isSafeInteger(offset) || offset < 0)
     throw denied();
@@ -37,7 +37,7 @@ export async function download(db, body) {
         ));
   if (!row) throw denied();
   const d = JSON.parse(row.body);
-  const openAtMs = row.open_at ? Date.parse(row.open_at) : Number(d.opensAt || 0);
+  const openAtMs = parseUtcMs(row.open_at, d.opensAt);
   if (token !== undefined) {
     const validShared = row.status === "shared" && d.kind === "someone";
     const validTimeCapsule =
@@ -56,6 +56,14 @@ export async function download(db, body) {
   );
   if (!asset) throw denied();
   if (!db.cloud) return { mime: asset.mime, bytes: Buffer.from(asset.bytes) };
+  if (full) {
+    return {
+      mime: asset.mime,
+      key,
+      size: asset.size,
+      range: undefined,
+    };
+  }
   if (offset >= asset.size) throw denied();
   // Each new block needs a live session or a still-valid share. No read URL.
   const end = Math.min(asset.size, offset + 2 * MB);
@@ -136,7 +144,7 @@ async function quota(db, id, mime, size, purpose = "") {
   )
     throw full();
 }
-async function checkDraft(db, id, revision) {
+async function checkDraft(db, id, revision, { allowBatch = false } = {}) {
   const row =
     validId(id) &&
     (await db.get(
@@ -145,14 +153,23 @@ async function checkDraft(db, id, revision) {
       db.deskId,
     ));
   if (!row) throw denied();
-  if (row.status !== "draft" || row.updated !== revision) throw conflict();
+  if (row.status !== "draft") throw conflict();
+  if (allowBatch) {
+    if (!Number.isSafeInteger(revision) || row.updated < revision) throw conflict();
+    return row.updated;
+  }
+  if (row.updated !== revision) throw conflict();
+  return row.updated;
 }
 export async function attach(store, db, req, action) {
   const raw = action === "upload";
+  const allowBatch = raw
+    ? req.get("x-batch-upload") === "1"
+    : req.body?.batch === true && (action === "prepare" || action === "complete");
   const { id, updated, key } = raw
     ? { id: req.get("x-letter-id"), updated: Number(req.get("x-revision")) }
     : req.body;
-  await checkDraft(db, id, updated);
+  const currentUpdated = await checkDraft(db, id, updated, { allowBatch });
   let createdKey = null;
   if (action === "detach") {
     if (
@@ -179,7 +196,7 @@ export async function attach(store, db, req, action) {
       db.deskId,
       now,
     );
-    if (+held.n >= 5)
+    if (+held.n >= 8)
       throw problem(
         429,
         "Finish your current uploads or try again in a few minutes.",
@@ -190,7 +207,7 @@ export async function attach(store, db, req, action) {
       id,
       mime,
       size,
-      updated,
+      currentUpdated,
       now + 600000,
     );
     // Reserve both random paths before signing. A crash before commit can
@@ -217,7 +234,7 @@ export async function attach(store, db, req, action) {
         id,
         Date.now(),
       );
-      if (!held || held.revision !== updated) throw denied();
+      if (!held || (!allowBatch && held.revision !== currentUpdated)) throw denied();
       mime = held.mime;
       purpose = req.body.purpose || "";
       source = await store.storage.read("incoming/" + key, held.size);
@@ -251,7 +268,7 @@ export async function attach(store, db, req, action) {
       );
     }
   }
-  const version = Math.max(Date.now(), updated + 1);
+  const version = Math.max(Date.now(), currentUpdated + 1);
   if (
     !(
       await db.run(
@@ -259,7 +276,7 @@ export async function attach(store, db, req, action) {
         version,
         id,
         db.deskId,
-        updated,
+        currentUpdated,
       )
     ).changes
   )

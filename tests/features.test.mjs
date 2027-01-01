@@ -370,6 +370,12 @@ await withTestSite(async (browser, base) => {
   await click(writer, "Open Photobooth Studio");
   const pbDialog = writer.locator("dialog.pb-studio-dialog[open]");
   await pbDialog.waitFor();
+  const pbAccept = await pbDialog
+    .getByLabel("Upload photobooth photos")
+    .getAttribute("accept");
+  for (const ext of [".jpg", ".jfif", ".png", ".webp", ".avif", ".bmp", ".gif", ".heic", ".heif"]) {
+    assert.ok(pbAccept?.includes(ext), `Photobooth accept missing ${ext}`);
+  }
   await pbDialog.getByRole("button", { name: "8 Double" }).click();
   await pbDialog.getByRole("button", { name: "Blush Pink" }).click();
   await pbDialog.getByRole("button", { name: "Classic Booth Frame Marks" }).click();
@@ -421,10 +427,31 @@ await withTestSite(async (browser, base) => {
   assert.equal(meta.format, "webp");
   assert(!meta.exif);
   assert.equal(binary.headers()["content-type"], "image/webp");
+  const cachedGet = await writer.request.get(
+    `${base}api/media/${encodeURIComponent(imageKey)}?id=${encodeURIComponent(id)}`,
+  );
+  assert.equal(cachedGet.status(), 200);
+  assert.equal(cachedGet.headers()["content-type"], "image/webp");
+  assert.equal(
+    cachedGet.headers()["cache-control"],
+    "public, max-age=31536000, immutable",
+  );
+  const etag = cachedGet.headers()["etag"];
+  assert.ok(etag, "GET /api/media/:key must include ETag");
+  const notModified = await writer.request.get(
+    `${base}api/media/${encodeURIComponent(imageKey)}?id=${encodeURIComponent(id)}`,
+    { headers: { "If-None-Match": etag } },
+  );
+  assert.equal(notModified.status(), 304);
   await request(other, "desk", {});
   for (const key of [imageKey, songKey]) {
     await request(reader, "media", { key, id }, 404);
     await request(other, "media", { key, id }, 404);
+    const unauthGet = await other.request.get(
+      `${base}api/media/${encodeURIComponent(key)}?id=${encodeURIComponent(id)}`,
+    );
+    assert.equal(unauthGet.status(), 404);
+    assert.ok(unauthGet.headers()["cache-control"]?.includes("no-store"));
     await request(other, "detach", { key, id, updated: d.updated }, 404);
   }
   assert.equal((await send(other, photo, "image/jpeg")).status(), 404);
@@ -547,6 +574,14 @@ await withTestSite(async (browser, base) => {
   assert.equal(access.seal, "Copper");
   assert.equal(access.envelope, "Pine");
   assert.equal(access.assets.length, 2);
+  const rxCachedGet = await reader.request.get(
+    `${base}api/media/${encodeURIComponent(imageKey)}?token=${encodeURIComponent(token)}`,
+  );
+  assert.equal(rxCachedGet.status(), 200);
+  assert.equal(
+    rxCachedGet.headers()["cache-control"],
+    "public, max-age=31536000, immutable",
+  );
   for (const key of [imageKey, songKey])
     await request(reader, "media", { key, token });
   await writer.locator("header nav").getByRole("link", { name: "My Letters" }).click();

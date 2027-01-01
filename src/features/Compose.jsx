@@ -3019,30 +3019,44 @@ export function Compose({ page, initial }) {
     draftWriter(initial, (status, error) => setSave({ status, error })),
   );
   const [transferBusy, uploading] = useState(false);
-  async function transfer(file, remove, rights, purpose = "") {
-    uploading(true);
+  async function transfer(
+    file,
+    remove,
+    rights,
+    purpose = "",
+    { batch = false, nonBlocking = false } = {},
+  ) {
+    if (!nonBlocking) uploading(true);
     let outcome = null;
     try {
-      await flush();
-      if (hasUnsaved()) throw Error("Retry the draft save first.");
+      if (!batch) {
+        await flush();
+        if (hasUnsaved()) throw Error("Retry the draft save first.");
+      }
       await trackTransfer(async () => {
         const version = write.revision();
         const result = file
-          ? await uploadMedia(file, dRef.current.id, version, rights, purpose)
+          ? await uploadMedia(file, dRef.current.id, version, rights, purpose, {
+              batch,
+            })
           : await api("detach", {
               id: dRef.current.id,
               key: remove.key,
               updated: version,
             });
         write.advance(result.updated);
-        const merged = { ...dRef.current, ...result };
+        const merged = {
+          ...dRef.current,
+          assets: result.assets ?? dRef.current.assets,
+          updated: Math.max(dRef.current.updated || 0, result.updated || 0),
+        };
         dRef.current = merged;
         setData(merged);
         outcome = result;
       });
       return outcome;
     } finally {
-      uploading(false);
+      if (!nonBlocking) uploading(false);
     }
   }
   const [leaving, setLeaving] = useState(false);

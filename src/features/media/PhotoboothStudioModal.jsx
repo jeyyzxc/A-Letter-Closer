@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -31,7 +31,12 @@ import {
   StudioMultiOptionGroup,
   StudioOptionGroup,
 } from "../gifts/studios/StudioParts";
-import { compressPhotoboothImage } from "./imageCompress";
+import {
+  ACCEPTED_IMAGE_ATTR,
+  inspectImageFileSync,
+  processImageForUpload,
+} from "../../utils/imageProcessor";
+import { evictAssetUrl, primeAssetUrl } from "../gifts/useAssetUrl";
 import { PhotoboothDateField } from "./PhotoboothCalendar";
 import { PhotoboothStrip, resolvePhotoboothSlots } from "./PhotoboothStrip";
 
@@ -99,11 +104,18 @@ export function PhotoboothStudioModal({
   const [activeSection, setActiveSection] = useState("photos");
   const [selectedSlot, setSelectedSlot] = useState(0);
   const [selectedOverlayId, setSelectedOverlayId] = useState(null);
-  const [uploadBusy, setUploadBusy] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(null);
+  const [optimisticSlots, setOptimisticSlots] = useState({});
+  const [activeUploads, setActiveUploads] = useState(0);
+  const [dragOverStage, setDragOverStage] = useState(false);
   const [error, setError] = useState("");
   const [retryAction, setRetryAction] = useState(null);
   const targetSlotRef = useRef(null);
+  const tempUrlsRef = useRef(new Set());
+  const captionRafRef = useRef(0);
+  const pendingCaptionRef = useRef(null);
+  const remainingBytesRef = useRef(0);
+
+  const uploadBusy = activeUploads > 0;
 
   useModalScrollLock(open);
 
@@ -113,8 +125,16 @@ export function PhotoboothStudioModal({
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
 
+  const [captionDraft, setCaptionDraft] = useState(pb.caption || "");
+  useEffect(() => {
+    setCaptionDraft(pb.caption || "");
+  }, [pb.caption, open]);
+
   const overlayItems = resolvePhotoboothOverlays(pb);
-  const filledCount = slots.filter(Boolean).length;
+  const filledCount = slots.reduce(
+    (n, k, idx) => n + (k || optimisticSlots[idx]?.previewUrl ? 1 : 0),
+    0,
+  );
   const activeKey = slots[selectedSlot] || "";
   const rawFraming = (activeKey && pb.framing?.[activeKey]) || {};
   const activeFraming = {
@@ -128,14 +148,43 @@ export function PhotoboothStudioModal({
     activeFraming.zoom === 100;
   const zoomPct = Math.round(((activeFraming.zoom - 100) / 150) * 100);
   const remainingBytes = Math.max(0, limitsMB.letter * 1024 * 1024 - usedBytes);
+  remainingBytesRef.current = remainingBytes;
   const activeFrameInfo =
     PHOTOBOOTH_FRAME_COLORS[pb.frameColor] || PHOTOBOOTH_FRAME_COLORS.ivory;
+
+  const revokeTempUrl = useCallback((url) => {
+    if (!url || !tempUrlsRef.current.has(url)) return;
+    tempUrlsRef.current.delete(url);
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const trackTempUrl = useCallback((url) => {
+    if (url) tempUrlsRef.current.add(url);
+    return url;
+  }, []);
+
+  const clearAllTempUrls = useCallback(() => {
+    for (const url of tempUrlsRef.current) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        /* ignore */
+      }
+    }
+    tempUrlsRef.current.clear();
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     setError("");
     setRetryAction(null);
-    setUploadProgress(null);
+    setOptimisticSlots({});
+    setActiveUploads(0);
+    setDragOverStage(false);
     setSelectedOverlayId(null);
     setActiveSection("photos");
     setSelectedSlot((prev) => (prev >= pb.layout ? 0 : prev));
@@ -147,25 +196,58 @@ export function PhotoboothStudioModal({
     );
     return () => {
       cancelAnimationFrame(raf);
+      if (captionRafRef.current) {
+        cancelAnimationFrame(captionRafRef.current);
+        captionRafRef.current = 0;
+      }
+      clearAllTempUrls();
       if (dialog?.open) dialog.close();
       prevFocus?.focus?.({ preventScroll: true });
     };
-  }, [open]);
+  }, [open, clearAllTempUrls]);
 
   useEffect(() => {
     if (selectedSlot >= pb.layout) setSelectedSlot(Math.max(0, pb.layout - 1));
   }, [pb.layout, selectedSlot]);
 
-  if (!open) return null;
+  const patchPb = useCallback(
+    (patch) => {
+      const next = {
+        ...pbRef.current,
+        ...patch,
+      };
+      pbRef.current = next;
+      onChangePhotobooth(next);
+    },
+    [onChangePhotobooth],
+  );
 
-  function patchPb(patch) {
-    const next = {
-      ...pbRef.current,
-      ...patch,
-    };
-    pbRef.current = next;
-    onChangePhotobooth(next);
-  }
+  const handleSlotClick = useCallback((idx, opts = {}) => {
+    setSelectedOverlayId(null);
+    setSelectedSlot(idx);
+    if (!opts.fromPan && !slotsRef.current[idx]) {
+      targetSlotRef.current = idx;
+      slotInputRef.current?.click();
+    }
+  }, []);
+
+  const handleUpdateSlotFraming = useCallback(
+    (key, nextFrame) => {
+      if (!key) return;
+      const x = Math.max(0, Math.min(100, Math.round(nextFrame.x * 10) / 10));
+      const y = Math.max(0, Math.min(100, Math.round(nextFrame.y * 10) / 10));
+      const zoom = Math.max(100, Math.min(250, Math.round(nextFrame.zoom)));
+      patchPb({
+        framing: {
+          ...(pbRef.current.framing || {}),
+          [key]: { x, y, zoom },
+        },
+      });
+    },
+    [patchPb],
+  );
+
+  if (!open) return null;
 
   function jumpToSection(id) {
     setActiveSection(id);
@@ -202,67 +284,172 @@ export function PhotoboothStudioModal({
     setActiveSection((prev) => (prev === current ? prev : current));
   }
 
+  async function processAndUploadIntoSlot(file, slotIdx, { batch = true, oldAsset = null, oldKey = "" } = {}) {
+    const info = inspectImageFileSync(file);
+    let initialPreviewUrl = "";
+    if (info.canInstantPreview) {
+      initialPreviewUrl = trackTempUrl(URL.createObjectURL(file));
+    }
+
+    // Step A: Instant Optimistic Preview (<50ms) or calm per-slot HEIC decoding spinner
+    setOptimisticSlots((prev) => ({
+      ...prev,
+      [slotIdx]: {
+        previewUrl: initialPreviewUrl,
+        status: info.isHeic ? "decoding" : "uploading",
+      },
+    }));
+
+    let compressedPreviewUrl = "";
+    try {
+      // Step B: Off-main-thread EXIF-safe decode + resize (<=1280px) + WebP/JPEG compression
+      const processed = await processImageForUpload(file, {
+        maxDim: 1280,
+        quality: 0.82,
+        jpegQuality: 0.85,
+      });
+
+      const budget = remainingBytesRef.current + (oldAsset?.size || 0);
+      if (processed.size > budget) {
+        throw new Error(
+          "This letter has reached its storage limit. Remove a photo or choose a smaller image.",
+        );
+      }
+
+      // Immediately show compressed crisp preview (critical for HEIC/HEIF right after decode!)
+      compressedPreviewUrl = trackTempUrl(URL.createObjectURL(processed.blob));
+      setOptimisticSlots((prev) => ({
+        ...prev,
+        [slotIdx]: {
+          previewUrl: compressedPreviewUrl,
+          status: "uploading",
+        },
+      }));
+      if (initialPreviewUrl) {
+        revokeTempUrl(initialPreviewUrl);
+        initialPreviewUrl = "";
+      }
+
+      if (oldAsset) {
+        await onDetachPhoto(oldAsset);
+        if (oldKey) evictAssetUrl(oldKey, { id: letterId });
+      }
+
+      // Step C: Non-blocking binary upload (parallel-safe via batch flag)
+      const res = await onUploadPhoto(processed.blob, { batch });
+      if (!res?.key) {
+        throw new Error("Could not finish uploading this photo. Please try again.");
+      }
+
+      remainingBytesRef.current = Math.max(
+        0,
+        remainingBytesRef.current + (oldAsset?.size || 0) - processed.size,
+      );
+
+      // Promote compressed blob URL into the asset URL cache so swapping to res.key has 0ms flicker
+      tempUrlsRef.current.delete(compressedPreviewUrl);
+      primeAssetUrl(res.key, { id: letterId }, compressedPreviewUrl);
+      compressedPreviewUrl = "";
+
+      const nextSlots = [...slotsRef.current];
+      nextSlots[slotIdx] = res.key;
+      const nextFraming = { ...(pbRef.current.framing || {}) };
+      if (oldKey && oldKey !== res.key) delete nextFraming[oldKey];
+      slotsRef.current = nextSlots;
+      patchPb({ photos: cleanSlotArray(nextSlots), framing: nextFraming });
+
+      setOptimisticSlots((prev) => {
+        if (!prev[slotIdx]) return prev;
+        const copy = { ...prev };
+        delete copy[slotIdx];
+        return copy;
+      });
+      return { ok: true, slotIdx, key: res.key };
+    } catch (err) {
+      if (initialPreviewUrl) revokeTempUrl(initialPreviewUrl);
+      if (compressedPreviewUrl) revokeTempUrl(compressedPreviewUrl);
+      setOptimisticSlots((prev) => {
+        if (!prev[slotIdx]) return prev;
+        const copy = { ...prev };
+        delete copy[slotIdx];
+        return copy;
+      });
+      return { ok: false, slotIdx, file, error: err };
+    }
+  }
+
   async function handleMultiUpload(fileList) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
     setError("");
     setRetryAction(null);
-    setUploadBusy(true);
 
-    const nextSlots = [...slotsRef.current];
-    let localRemaining = remainingBytes;
-    let lastIndex = selectedSlot;
-
-    try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const emptyIdx = nextSlots.findIndex((k) => !k);
-        if (emptyIdx === -1) {
-          setError(
-            `All ${pbRef.current.layout} frame slots are filled. Switch to a larger layout or replace a slot.`,
-          );
-          break;
-        }
-
-        setUploadProgress({
-          current: i + 1,
-          total: files.length,
-          slotIndex: emptyIdx,
-        });
-        setSelectedSlot(emptyIdx);
-        setSelectedOverlayId(null);
-
-        try {
-          const compressed = await compressPhotoboothImage(file);
-          if (compressed.size > localRemaining) {
-            setError(
-              "This letter has reached its storage limit. Remove a photo or choose a smaller image.",
-            );
-            break;
-          }
-          const res = await onUploadPhoto(compressed);
-          if (!res?.key) {
-            throw new Error("Could not finish uploading this photo. Please try again.");
-          }
-          nextSlots[emptyIdx] = res.key;
-          localRemaining -= compressed.size;
-          lastIndex = emptyIdx;
-          slotsRef.current = [...nextSlots];
-          patchPb({ photos: cleanSlotArray(nextSlots) });
-        } catch (err) {
-          const remainingFiles = files.slice(i);
-          setError(
-            err?.message ||
-              "Couldn’t finish uploading your photo. Check your connection and try again.",
-          );
-          setRetryAction(() => () => handleMultiUpload(remainingFiles));
+    const occupied = new Set(
+      slotsRef.current
+        .map((k, idx) => (k || optimisticSlots[idx] ? idx : -1))
+        .filter((idx) => idx >= 0),
+    );
+    const assignments = [];
+    let overflowed = false;
+    for (const file of files) {
+      let emptyIdx = -1;
+      for (let i = 0; i < pbRef.current.layout; i++) {
+        if (!occupied.has(i)) {
+          emptyIdx = i;
           break;
         }
       }
-      setSelectedSlot(lastIndex);
-    } finally {
-      setUploadBusy(false);
-      setUploadProgress(null);
+      if (emptyIdx === -1) {
+        overflowed = true;
+        break;
+      }
+      occupied.add(emptyIdx);
+      assignments.push({ file, slotIdx: emptyIdx });
+    }
+
+    if (!assignments.length) {
+      setError(
+        `All ${pbRef.current.layout} frame slots are filled. Switch to a larger layout or replace a slot.`,
+      );
+      return;
+    }
+
+    setSelectedSlot(assignments[0].slotIdx);
+    setSelectedOverlayId(null);
+    setActiveUploads((n) => n + assignments.length);
+
+    const failedFiles = [];
+    let firstErrMsg = "";
+    const concurrency = Math.min(3, assignments.length);
+    let cursor = 0;
+
+    async function worker() {
+      while (cursor < assignments.length) {
+        const current = assignments[cursor++];
+        const outcome = await processAndUploadIntoSlot(current.file, current.slotIdx, {
+          batch: true,
+        });
+        setActiveUploads((n) => Math.max(0, n - 1));
+        if (!outcome.ok) {
+          failedFiles.push(current.file);
+          if (!firstErrMsg) {
+            firstErrMsg =
+              outcome.error?.message ||
+              "Couldn’t finish uploading your photo. Check your connection and try again.";
+          }
+        }
+      }
+    }
+
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+    if (failedFiles.length) {
+      setError(firstErrMsg);
+      setRetryAction(() => () => handleMultiUpload(failedFiles));
+    } else if (overflowed) {
+      setError(
+        `Filled all ${pbRef.current.layout} frame slots. Switch to a larger layout to add more photos.`,
+      );
     }
   }
 
@@ -277,41 +464,26 @@ export function PhotoboothStudioModal({
     targetSlotRef.current = null;
     setError("");
     setRetryAction(null);
-    setUploadBusy(true);
-    setUploadProgress({ current: 1, total: 1, slotIndex: idx });
-    try {
-      const compressed = await compressPhotoboothImage(file);
-      const oldKey = slotsRef.current[idx];
-      const oldAsset = oldKey ? assets.find((a) => a.key === oldKey) : null;
-      if (compressed.size > remainingBytes + (oldAsset?.size || 0)) {
-        throw new Error(
-          "This letter has reached its storage limit. Remove a photo or choose a smaller image.",
-        );
-      }
-      if (oldAsset) {
-        await onDetachPhoto(oldAsset);
-      }
-      const res = await onUploadPhoto(compressed);
-      if (!res?.key) {
-        throw new Error("Could not finish uploading this photo. Please try again.");
-      }
-      const nextSlots = [...slotsRef.current];
-      nextSlots[idx] = res.key;
-      const nextFraming = { ...(pbRef.current.framing || {}) };
-      if (oldKey) delete nextFraming[oldKey];
-      slotsRef.current = nextSlots;
-      patchPb({ photos: cleanSlotArray(nextSlots), framing: nextFraming });
-      setSelectedSlot(idx);
-      setSelectedOverlayId(null);
-    } catch (err) {
+
+    const oldKey = slotsRef.current[idx] || "";
+    const oldAsset = oldKey ? assets.find((a) => a.key === oldKey) : null;
+    setSelectedSlot(idx);
+    setSelectedOverlayId(null);
+    setActiveUploads((n) => n + 1);
+
+    const outcome = await processAndUploadIntoSlot(file, idx, {
+      batch: !oldAsset,
+      oldAsset,
+      oldKey,
+    });
+    setActiveUploads((n) => Math.max(0, n - 1));
+
+    if (!outcome.ok) {
       setError(
-        err?.message ||
+        outcome.error?.message ||
           "Couldn’t upload this photo right now. Check your connection and try again.",
       );
       setRetryAction(() => () => handleSlotUpload(file, idx));
-    } finally {
-      setUploadBusy(false);
-      setUploadProgress(null);
     }
   }
 
@@ -320,53 +492,59 @@ export function PhotoboothStudioModal({
     if (!key) return;
     setError("");
     setRetryAction(null);
-    setUploadBusy(true);
+    setActiveUploads((n) => n + 1);
     try {
       const asset = assets.find((a) => a.key === key);
       if (asset) await onDetachPhoto(asset);
-      const nextSlots = [...slots];
+      evictAssetUrl(key, { id: letterId });
+      const nextSlots = [...slotsRef.current];
       nextSlots[idx] = "";
-      const nextFraming = { ...(pb.framing || {}) };
+      const nextFraming = { ...(pbRef.current.framing || {}) };
       delete nextFraming[key];
+      slotsRef.current = nextSlots;
       patchPb({ photos: cleanSlotArray(nextSlots), framing: nextFraming });
     } catch (e) {
       setError(e?.message || "Could not remove this photo.");
     } finally {
-      setUploadBusy(false);
+      setActiveUploads((n) => Math.max(0, n - 1));
     }
   }
 
   function handleSwapSlot(fromIdx, delta) {
     const toIdx = fromIdx + delta;
     if (toIdx < 0 || toIdx >= pb.layout) return;
-    const nextSlots = [...slots];
+    const nextSlots = [...slotsRef.current];
     const tmp = nextSlots[fromIdx];
     nextSlots[fromIdx] = nextSlots[toIdx];
     nextSlots[toIdx] = tmp;
+    slotsRef.current = nextSlots;
     patchPb({ photos: cleanSlotArray(nextSlots) });
     setSelectedSlot(toIdx);
   }
 
-  function handleSlotClick(idx, opts = {}) {
-    setSelectedOverlayId(null);
-    setSelectedSlot(idx);
-    if (!opts.fromPan && !slots[idx] && !uploadBusy) {
-      targetSlotRef.current = idx;
-      slotInputRef.current?.click();
+  function handleCaptionInput(rawVal) {
+    const clean = sanitizeSingleLine(rawVal, 80);
+    setCaptionDraft(clean);
+    pendingCaptionRef.current = clean;
+    if (!captionRafRef.current) {
+      captionRafRef.current = requestAnimationFrame(() => {
+        captionRafRef.current = 0;
+        if (pendingCaptionRef.current !== null) {
+          patchPb({ caption: pendingCaptionRef.current });
+          pendingCaptionRef.current = null;
+        }
+      });
     }
   }
 
-  function handleUpdateSlotFraming(key, nextFrame) {
-    if (!key) return;
-    const x = Math.max(0, Math.min(100, Math.round(nextFrame.x * 10) / 10));
-    const y = Math.max(0, Math.min(100, Math.round(nextFrame.y * 10) / 10));
-    const zoom = Math.max(100, Math.min(250, Math.round(nextFrame.zoom)));
-    patchPb({
-      framing: {
-        ...(pbRef.current.framing || {}),
-        [key]: { x, y, zoom },
-      },
-    });
+  function handleDropFiles(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOverStage(false);
+    const dropped = e.dataTransfer?.files;
+    if (dropped && dropped.length > 0) {
+      handleMultiUpload(dropped);
+    }
   }
 
   function handleToggleDecoration(deco) {
@@ -427,14 +605,16 @@ export function PhotoboothStudioModal({
     patchPb({ overlayItems: resetItems });
   }
 
-  const stageCaption = uploadProgress
-    ? `Uploading photo ${uploadProgress.current} of ${uploadProgress.total}…`
+  const stageCaption = uploadBusy
+    ? activeUploads === 1
+      ? "Saving 1 photo in the background…"
+      : `Saving ${activeUploads} photos in the background…`
     : selectedOverlayId
       ? "Drag sticker to reposition · use toolbar to scale, rotate, or remove"
       : activeKey
         ? `Photo ${selectedSlot + 1} of ${pb.layout} · drag inside frame to pan`
         : filledCount === 0
-          ? "Click any frame slot or add photos to begin"
+          ? "Click a frame, add photos, or drop images right onto the strip"
           : `Slot ${selectedSlot + 1} of ${pb.layout} is empty · click to upload`;
 
   return (
@@ -453,9 +633,19 @@ export function PhotoboothStudioModal({
       }}
     >
       <div className="gift-studio-shell pb-studio-shell">
-        {/* Left Interactive Print Preview Stage */}
+        {/* Left Interactive Print Preview Stage (supports direct drag-and-drop photo files) */}
         <div
-          className="gift-studio-stage pb-studio-stage"
+          className={`gift-studio-stage pb-studio-stage${dragOverStage ? " is-drag-over" : ""}`}
+          onDragOver={(e) => {
+            if (e.dataTransfer?.types?.includes("Files")) {
+              e.preventDefault();
+              if (!dragOverStage) setDragOverStage(true);
+            }
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget === e.target) setDragOverStage(false);
+          }}
+          onDrop={handleDropFiles}
           onPointerDown={(e) => {
             if (e.target === e.currentTarget && selectedOverlayId) {
               setSelectedOverlayId(null);
@@ -477,7 +667,7 @@ export function PhotoboothStudioModal({
               assets={assets}
               variant="studio"
               selectedSlot={selectedSlot}
-              uploadingSlot={uploadProgress ? uploadProgress.slotIndex : -1}
+              optimisticSlots={optimisticSlots}
               selectedOverlayId={selectedOverlayId}
               onSelectSlot={handleSlotClick}
               onUpdateSlotFraming={handleUpdateSlotFraming}
@@ -557,11 +747,11 @@ export function PhotoboothStudioModal({
             ref={scrollRef}
             onScroll={handleScrollSections}
           >
-            {/* Hidden file inputs */}
+            {/* Hidden file inputs accepting universal modern photo formats incl. iPhone HEIC/HEIF */}
             <input
               ref={multiInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={ACCEPTED_IMAGE_ATTR}
               multiple
               className="sr-only"
               aria-label="Upload photobooth photos"
@@ -574,7 +764,7 @@ export function PhotoboothStudioModal({
             <input
               ref={slotInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={ACCEPTED_IMAGE_ATTR}
               className="sr-only"
               aria-label="Upload photo for selected slot"
               onChange={(e) => {
@@ -595,15 +785,17 @@ export function PhotoboothStudioModal({
                 <button
                   type="button"
                   className="pb-upload-primary"
-                  disabled={uploadBusy || filledCount >= pb.layout}
+                  disabled={filledCount >= pb.layout}
                   onClick={() => multiInputRef.current?.click()}
                 >
                   <ImagePlus aria-hidden="true" />
                   <span>
-                    {uploadProgress
-                      ? `Uploading photo ${uploadProgress.current} of ${uploadProgress.total}…`
-                      : filledCount >= pb.layout
-                        ? `All ${pb.layout} frames filled`
+                    {filledCount >= pb.layout
+                      ? uploadBusy
+                        ? "Saving photos…"
+                        : `All ${pb.layout} frames filled`
+                      : uploadBusy
+                        ? "Add more photos (saving…)"
                         : "Add photos (auto-fill empty frames)"}
                   </span>
                 </button>
@@ -855,17 +1047,15 @@ export function PhotoboothStudioModal({
               <label className="gs-inline-field">
                 <span className="gs-legend">
                   <span>Little note on strip (optional)</span>
-                  <span className="gs-legend-hint">{pb.caption.length} / 80</span>
+                  <span className="gs-legend-hint">{captionDraft.length} / 80</span>
                 </span>
                 <input
                   type="text"
                   dir="auto"
                   maxLength={80}
                   placeholder="e.g., Sunday afternoon by the pier"
-                  value={pb.caption}
-                  onChange={(e) =>
-                    patchPb({ caption: sanitizeSingleLine(e.target.value, 80) })
-                  }
+                  value={captionDraft}
+                  onChange={(e) => handleCaptionInput(e.target.value)}
                 />
               </label>
 
@@ -896,7 +1086,7 @@ export function PhotoboothStudioModal({
               disabled={uploadBusy}
               onClick={onClose}
             >
-              Done
+              {uploadBusy ? "Saving photos…" : "Done"}
             </button>
           </div>
         </div>

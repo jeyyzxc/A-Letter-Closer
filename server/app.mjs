@@ -42,7 +42,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       "X-Robots-Tag": "noindex, nofollow, noarchive",
       "Referrer-Policy": "no-referrer",
       "Content-Security-Policy":
-        "default-src 'self'; connect-src 'self' https://*.supabase.co https://*.storage.supabase.co; img-src 'self' blob: https://*.mzstatic.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com https://*.itunes.apple.com https://*.mzstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+        "default-src 'self'; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://*.storage.supabase.co; img-src 'self' blob: https://*.mzstatic.com; media-src 'self' blob: https://audio-ssl.itunes.apple.com https://*.itunes.apple.com https://*.mzstatic.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Cross-Origin-Opener-Policy": "same-origin",
@@ -87,6 +87,52 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     if (!validId(t)) return res.redirect(302, "/#read/invalid");
     const suffix = req.query.src === "cal" ? "?src=cal" : "";
     res.redirect(302, "/#read/" + t + suffix);
+  });
+
+  // Cached binary media GET endpoint for instant, browser-cached image loading
+  // (256-bit random immutable keys; enforces exact ownership, share & UTC time-lock rules).
+  app.get("/api/media/:key", async (req, res) => {
+    const site = req.get("sec-fetch-site");
+    if (site && site !== "same-origin" && site !== "none") throw denied();
+    const key = validId(req.params.key) ? req.params.key : "";
+    const shareToken =
+      typeof req.query.token === "string" && validId(req.query.token)
+        ? req.query.token
+        : undefined;
+    const letterId =
+      typeof req.query.id === "string" && validId(req.query.id)
+        ? req.query.id
+        : undefined;
+    if (!key || (!shareToken && !letterId)) {
+      throw problem(404, "This attachment is no longer available.");
+    }
+    const rawCookieToken = req.headers.cookie?.match(pattern)?.[1] || "";
+    const ctx = {
+      deskTokenHash:
+        !shareToken && rawCookieToken ? hashDeskToken(rawCookieToken) : "",
+      share: shareToken || "",
+      write: false,
+    };
+    const result = await store.tx(ctx, (db) =>
+      download(
+        db,
+        shareToken ? { key, token: shareToken, offset: 0 } : { key, id: letterId, offset: 0 },
+        { full: true },
+      ),
+    );
+    const etag = `"${key}"`;
+    const isImage = typeof result.mime === "string" && result.mime.startsWith("image/");
+    if (isImage) {
+      res.set("Cache-Control", "public, max-age=31536000, immutable");
+      res.set("ETag", etag);
+      if (req.get("if-none-match") === etag) {
+        return res.status(304).end();
+      }
+    }
+    const bytes =
+      result.bytes ||
+      (await store.storage.read("media/" + result.key, result.size));
+    res.set("Content-Type", result.mime).send(bytes);
   });
 
   // Public read endpoint with strict server-side UTC time-lock enforcement

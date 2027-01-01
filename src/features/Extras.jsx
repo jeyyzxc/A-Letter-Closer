@@ -28,7 +28,7 @@ import { useToast } from "../components/Toast";
 import { isSystemError } from "../api/client";
 import { TactileCard3D } from "./gifts/TactileCard3D";
 import { GiftArtwork3D } from "./gifts/GiftArtwork3D";
-import { useAssetUrl } from "./gifts/useAssetUrl";
+import { buildMediaUrl, useAssetUrl } from "./gifts/useAssetUrl";
 import { GiftStudioModal } from "./gifts/GiftStudioModal";
 import { KeepsakeGiftBox } from "./gifts/KeepsakeGiftBox";
 import {
@@ -58,56 +58,10 @@ function formatClock(seconds) {
  * and backward-compatible attachment views.
  */
 export function Asset({ asset, id, token, index = 0, miniature = false }) {
-  const [url, setURL] = useState(""),
-    [failed, fail] = useState(false),
-    [attempt, retry] = useState(0);
+  const [failed, fail] = useState(false);
+  const [attempt, retry] = useState(0);
   const picture = asset.mime.startsWith("image/");
-  useEffect(() => {
-    const controller = new AbortController();
-    let objectURL;
-    fail(false);
-    setURL("");
-    async function load() {
-      const blocks = [];
-      for (let offset = 0; offset < asset.size; ) {
-        const r = await fetch("/api/media", {
-          method: "POST",
-          headers: { "X-Letter": "1", "Content-Type": "application/json" },
-          body: JSON.stringify(
-            token
-              ? { key: asset.key, token, offset }
-              : { key: asset.key, id, offset },
-          ),
-          signal: controller.signal,
-        });
-        if (!r.ok || r.headers.get("content-type") !== asset.mime)
-          throw Error();
-        const block = await r.blob();
-        if (!block.size || offset + block.size > asset.size) throw Error();
-        blocks.push(block);
-        offset += block.size;
-      }
-      const blob = new Blob(blocks, { type: asset.mime });
-      if (!controller.signal.aborted) {
-        objectURL = URL.createObjectURL(blob);
-        setURL(objectURL);
-      }
-    }
-    const timeout = setTimeout(() => {
-      controller.abort();
-      fail(true);
-    }, 90000);
-    load()
-      .catch(() => {
-        if (!controller.signal.aborted) fail(true);
-      })
-      .finally(() => clearTimeout(timeout));
-    return () => {
-      clearTimeout(timeout);
-      controller.abort();
-      if (objectURL) URL.revokeObjectURL(objectURL);
-    };
-  }, [asset.key, asset.mime, asset.size, token, id, attempt]);
+  const directUrl = picture ? buildMediaUrl(asset.key, { id, token }) : "";
   if (failed && miniature) return <Art type="Flower" />;
   if (failed)
     return (
@@ -116,22 +70,30 @@ export function Asset({ asset, id, token, index = 0, miniature = false }) {
         <button
           type="button"
           className="text-link"
-          onClick={() => retry((n) => n + 1)}
+          onClick={() => {
+            fail(false);
+            retry((n) => n + 1);
+          }}
         >
           Retry
         </button>
       </div>
     );
-  if (!url) return <span role="status">Loading…</span>;
-  return picture ? (
+  if (!picture) {
+    return (
+      <VoiceNoteKeepsake asset={asset} letterId={id} token={token} assets={[asset]} />
+    );
+  }
+  return (
     <img
-      src={url}
+      key={`${asset.key}-${attempt}`}
+      src={directUrl}
+      decoding="async"
+      loading={miniature ? "lazy" : "eager"}
       draggable="false"
       alt={"Letter photo " + (index + 1)}
       onError={() => fail(true)}
     />
-  ) : (
-    <VoiceNoteKeepsake asset={asset} letterId={id} token={token} assets={[asset]} />
   );
 }
 
@@ -545,10 +507,13 @@ function MediaStudioPanel({ d, change, transfer, busy }) {
           ? "8-frame double strip"
           : `${photobooth.layout}-frame strip`;
 
-  async function uploadPhotoboothBlob(blob) {
+  async function uploadPhotoboothBlob(blob, { batch = false } = {}) {
     err(null);
     try {
-      return await transfer(blob, null, false, "photobooth");
+      return await transfer(blob, null, false, "photobooth", {
+        batch,
+        nonBlocking: true,
+      });
     } catch (e) {
       if (isSystemError(e)) toast.error(e.message);
       throw e;
@@ -558,7 +523,7 @@ function MediaStudioPanel({ d, change, transfer, busy }) {
   async function detachAsset(asset) {
     err(null);
     try {
-      return await transfer(null, asset);
+      return await transfer(null, asset, false, "", { nonBlocking: true });
     } catch (e) {
       if (isSystemError(e)) toast.error(e.message);
       throw e;

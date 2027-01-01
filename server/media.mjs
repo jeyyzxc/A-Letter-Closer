@@ -186,8 +186,8 @@ export async function sanitize(bytes, format) {
     "image/webp",
     await image
       .rotate()
-      .resize(2048, 2048, { fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 88 })
+      .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 84, effort: 2 })
       .toBuffer(),
   ];
 }

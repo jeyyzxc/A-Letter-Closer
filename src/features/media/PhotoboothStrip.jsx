@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   Download,
   ImagePlus,
@@ -40,10 +40,13 @@ function wrapDeg(deg) {
  * In `studio` mode, filled frames support direct drag-to-pan (mouse & touch),
  * smooth wheel zoom, and keyboard arrow-key nudging with guaranteed 0-gap clamping.
  */
-function PhotoboothSlotCell({
+const PhotoboothSlotCell = memo(function PhotoboothSlotCell({
   index,
   photoKey,
-  framing,
+  optimisticSlot,
+  framingX = 50,
+  framingY = 50,
+  framingZoom = 100,
   letterId,
   token,
   assets,
@@ -56,15 +59,31 @@ function PhotoboothSlotCell({
 }) {
   const slotRef = useRef(null);
   const dragRef = useRef(null);
+  const rafRef = useRef(0);
+  const pendingPanRef = useRef(null);
   const [dragging, setDragging] = useState(false);
 
-  const url = useAssetUrl(photoKey, { id: letterId, token, assets });
-  const posX = typeof framing?.x === "number" ? framing.x : 50;
-  const posY = typeof framing?.y === "number" ? framing.y : 50;
-  const zoom = typeof framing?.zoom === "number" ? framing.zoom : 100;
+  const assetUrl = useAssetUrl(photoKey, { id: letterId, token, assets });
+  const optPreview = optimisticSlot?.previewUrl || "";
+  const optStatus = optimisticSlot?.status || "";
+  const displayUrl = optPreview || (photoKey ? assetUrl : "");
+  const isDecoding = optStatus === "decoding";
+  const isSyncing = Boolean(uploading || optStatus === "uploading");
+  const hasVisualPhoto = Boolean(displayUrl);
+  const posX = framingX;
+  const posY = framingY;
+  const zoom = framingZoom;
   const isStudio = variant === "studio";
   const isMini = variant === "mini";
+  const isEager = isStudio || variant === "lightbox";
   const canPan = isStudio && Boolean(photoKey) && Boolean(onUpdateSlotFraming);
+
+  useEffect(
+    () => () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    },
+    [],
+  );
 
   // Attach non-passive wheel listener on selected filled studio slots for smooth scroll-zoom
   useEffect(() => {
@@ -127,7 +146,14 @@ function PhotoboothSlotCell({
       0,
       100,
     );
-    onUpdateSlotFraming(photoKey, { x: nextX, y: nextY, zoom });
+    pendingPanRef.current = { x: nextX, y: nextY, zoom };
+    if (!rafRef.current) {
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        const next = pendingPanRef.current;
+        if (next) onUpdateSlotFraming(photoKey, next);
+      });
+    }
   }
 
   function handlePointerUp(e) {
@@ -136,6 +162,14 @@ function PhotoboothSlotCell({
     dragRef.current = null;
     setDragging(false);
     e.currentTarget.releasePointerCapture?.(e.pointerId);
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+      if (pendingPanRef.current) {
+        onUpdateSlotFraming(photoKey, pendingPanRef.current);
+        pendingPanRef.current = null;
+      }
+    }
     if (!wasMoved) {
       onSelectSlot?.(index, { fromPan: true });
     }
@@ -169,19 +203,32 @@ function PhotoboothSlotCell({
 
   const content = (
     <>
-      {uploading ? (
-        <span className="pb-slot-empty is-uploading">
-          <span className="pb-slot-pulse" aria-hidden="true" />
-          {isStudio && <span>Uploading…</span>}
+      {hasVisualPhoto ? (
+        <>
+          <img
+            src={displayUrl}
+            alt={`Photobooth shot ${index + 1}`}
+            decoding="async"
+            loading={isEager ? "eager" : "lazy"}
+            draggable="false"
+            className={`pb-slot-img${dragging ? " is-dragging" : ""}${isSyncing ? " is-optimistic" : ""}`}
+            style={imgStyle}
+          />
+          {isSyncing && isStudio && (
+            <span
+              className="pb-slot-sync-pill"
+              role="status"
+              aria-label={`Saving photo ${index + 1}`}
+            >
+              <span className="pb-slot-spinner is-tiny" aria-hidden="true" />
+            </span>
+          )}
+        </>
+      ) : isDecoding || isSyncing ? (
+        <span className="pb-slot-empty is-uploading" role="status">
+          <span className="pb-slot-spinner" aria-hidden="true" />
+          {isStudio && <span>{isDecoding ? "Decoding…" : "Uploading…"}</span>}
         </span>
-      ) : photoKey && url ? (
-        <img
-          src={url}
-          alt={`Photobooth shot ${index + 1}`}
-          draggable="false"
-          className={`pb-slot-img${dragging ? " is-dragging" : ""}`}
-          style={imgStyle}
-        />
       ) : (
         <span className="pb-slot-empty">
           {!isMini && <ImagePlus aria-hidden="true" />}
@@ -203,16 +250,16 @@ function PhotoboothSlotCell({
         type="button"
         className={[
           "pb-slot is-interactive",
-          photoKey ? "is-filled" : "",
+          hasVisualPhoto ? "is-filled" : "",
           canPan ? "is-pannable" : "",
           selected ? "is-selected" : "",
           dragging ? "is-dragging" : "",
-          uploading ? "is-uploading" : "",
+          isDecoding || isSyncing ? "is-uploading" : "",
         ]
           .filter(Boolean)
           .join(" ")}
         aria-label={
-          photoKey
+          hasVisualPhoto
             ? `Photo slot ${index + 1} — drag or use arrow keys to frame, plus or minus to zoom`
             : `Upload photo to slot ${index + 1}`
         }
@@ -230,11 +277,11 @@ function PhotoboothSlotCell({
   }
 
   return (
-    <div className={`pb-slot${photoKey ? " is-filled" : ""}`}>
+    <div className={`pb-slot${hasVisualPhoto ? " is-filled" : ""}`}>
       {content}
     </div>
   );
-}
+});
 
 /**
  * Crisp, lively photobooth sticker SVG motifs keyed by (kind, variant).
@@ -790,6 +837,7 @@ export function PhotoboothStrip({
   variant = "print",
   selectedSlot = -1,
   uploadingSlot = -1,
+  optimisticSlots = null,
   selectedOverlayId = null,
   onSelectSlot,
   onUpdateSlotFraming,
@@ -850,23 +898,30 @@ export function PhotoboothStrip({
       )}
 
       <div className="pb-strip-grid">
-        {slots.map((key, idx) => (
-          <PhotoboothSlotCell
-            key={idx}
-            index={idx}
-            photoKey={key}
-            framing={key ? pb.framing?.[key] : null}
-            letterId={letterId}
-            token={token}
-            assets={assets}
-            variant={variant}
-            selected={selectedSlot === idx && !selectedOverlayId}
-            uploading={uploadingSlot === idx}
-            showFilmNumbers={hasBoothMarks}
-            onSelectSlot={onSelectSlot}
-            onUpdateSlotFraming={onUpdateSlotFraming}
-          />
-        ))}
+        {slots.map((key, idx) => {
+          const f = key ? pb.framing?.[key] : null;
+          const opt = optimisticSlots ? optimisticSlots[idx] || null : null;
+          return (
+            <PhotoboothSlotCell
+              key={idx}
+              index={idx}
+              photoKey={key}
+              optimisticSlot={opt}
+              framingX={typeof f?.x === "number" ? f.x : 50}
+              framingY={typeof f?.y === "number" ? f.y : 50}
+              framingZoom={typeof f?.zoom === "number" ? f.zoom : 100}
+              letterId={letterId}
+              token={token}
+              assets={assets}
+              variant={variant}
+              selected={selectedSlot === idx && !selectedOverlayId}
+              uploading={uploadingSlot === idx}
+              showFilmNumbers={hasBoothMarks}
+              onSelectSlot={onSelectSlot}
+              onUpdateSlotFraming={onUpdateSlotFraming}
+            />
+          );
+        })}
       </div>
 
       {(pb.caption || dateLabel || pb.layout === 1) && (

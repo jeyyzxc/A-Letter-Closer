@@ -2154,6 +2154,13 @@ html[data-theme="dark"] .gbox-stage-col {
   border-color: #362830;
 }
 
+html[data-theme="dark"] .pb-studio-stage.is-drag-over .pb-studio-mat {
+  border-color: #d9899d;
+  border-style: dashed;
+  background: #241920;
+  box-shadow: inset 0 0 0 2px rgba(217, 137, 157, 0.16);
+}
+
 html[data-theme="dark"] .gift-studio-head,
 html[data-theme="dark"] .gbox-controls-head,
 html[data-theme="dark"] .pb-lightbox-head,

@@ -92,9 +92,10 @@ export async function api(action, values = {}) {
 // One request in flight per editor. While the server is busy, coalesce new
 // keystrokes into the latest snapshot, without losing the saved revision.
 let pending = Promise.resolve();
+let activeTransfers = 0;
 let unsaved = false;
 export const flush = () => pending;
-export const hasUnsaved = () => unsaved;
+export const hasUnsaved = () => unsaved || activeTransfers > 0;
 export const discardUnsaved = () => {
   unsaved = false;
 };
@@ -110,7 +111,7 @@ export function draftWriter(initial, onStatus) {
         next = null;
         try {
           const saved = await api("save", { ...snapshot, updated });
-          updated = saved.updated;
+          updated = Math.max(updated, saved.updated);
         } catch (error) {
           if (next && ![401, 404, 409].includes(error.status)) continue;
           next = null;
@@ -129,11 +130,13 @@ export function draftWriter(initial, onStatus) {
     next = snapshot;
     unsaved = true;
     onStatus("Saving…", null);
-    if (!saving) pending = write();
+    if (!saving) pending = pending.then(() => write());
   };
   writeDraft.revision = () => updated;
   writeDraft.advance = (version) => {
-    updated = version;
+    if (Number.isFinite(version)) {
+      updated = Math.max(updated, version);
+    }
   };
   return writeDraft;
 }
@@ -178,7 +181,14 @@ async function fetchUploadWithRetry(url, init, retries = 1) {
   );
 }
 
-export async function uploadMedia(file, id, updated, rights, purpose = "") {
+export async function uploadMedia(
+  file,
+  id,
+  updated,
+  rights,
+  purpose = "",
+  { batch = false } = {},
+) {
   const cleanMime = normalizeUploadMime(file?.type);
   let bytes;
   try {
@@ -192,6 +202,7 @@ export async function uploadMedia(file, id, updated, rights, purpose = "") {
     updated,
     rights,
     purpose: purpose || undefined,
+    batch: batch || undefined,
     mime: cleanMime,
     size: byteSize,
   });
@@ -219,6 +230,7 @@ export async function uploadMedia(file, id, updated, rights, purpose = "") {
       updated,
       key: target.key,
       purpose: purpose || undefined,
+      batch: batch || undefined,
     });
   }
   const headers = {
@@ -228,7 +240,10 @@ export async function uploadMedia(file, id, updated, rights, purpose = "") {
     "X-Revision": String(updated),
     "X-Audio-Rights": rights ? "yes" : "no",
   };
+  const backup = legacyDeskCode();
+  if (backup) headers["X-Desk-Backup"] = backup;
   if (purpose) headers["X-Asset-Purpose"] = purpose;
+  if (batch) headers["X-Batch-Upload"] = "1";
   const response = await fetchUploadWithRetry(
     "/api/upload",
     {
@@ -255,12 +270,17 @@ export async function uploadMedia(file, id, updated, rights, purpose = "") {
   return result;
 }
 
-// Guard hash navigation and refresh while a file is being replaced or stored.
+// Guard hash navigation and refresh while one or more files are being transferred.
 export function trackTransfer(task) {
+  activeTransfers += 1;
   unsaved = true;
-  const run = task().finally(() => {
-    unsaved = false;
-  });
-  pending = run.catch(() => {});
+  const run = Promise.resolve()
+    .then(task)
+    .finally(() => {
+      activeTransfers = Math.max(0, activeTransfers - 1);
+      if (activeTransfers === 0) unsaved = false;
+    });
+  const prev = pending;
+  pending = Promise.allSettled([prev, run]).then(() => {});
   return run;
 }

@@ -1,0 +1,92 @@
+import {withTestSite,click,button} from '../../../tests/helpers/browser.mjs'
+import sharp from 'sharp'
+import fs from 'node:fs'
+const dir='promo/social/studio/friends/', cache='promo/social/studio/cache/'
+const paths=[]
+for(const [index,file] of ['TabiTayo','NextStop'].entries()){
+ if(!fs.existsSync(dir+file+'.png'))continue
+ const src=sharp(dir+file+'.png')
+ const {width,height}=await src.metadata()
+ console.log(file,width,height)
+ for(let j=0;j<4;j++){
+  const w=Math.floor(width/2),h=Math.floor(height/2),n=j+index*4
+  const name=cache+'bb'+n+'.png'
+  await src.clone().extract({left:w*(j%2)+4,top:h*Math.floor(j/2)+4,width:w-8,height:h-8}).png().toFile(name)
+  paths.push(name)
+ }
+}
+if(process.argv.includes('artonly'))process.exit(0)
+const snap=async(p,name,obj)=>{
+ await p.evaluate(async()=>{document.activeElement?.blur();await document.fonts.ready})
+ await p.waitForTimeout(335)
+ const buf=await (obj||p).screenshot({path:cache+'bb'+name+'.png',animations:'disabled',caret:'hide'})
+ const {width,height}=await sharp(buf).metadata()
+ console.log(name,width,height)
+ await sharp(buf).resize(Math.min(390,width)).toFile(cache+'bb'+name+'sm.png')
+}
+await withTestSite(async(b,base)=>{
+ const opts={viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,reducedMotion:'reduce'}
+ const p=await b.newPage(opts)
+ await p.clock.setFixedTime(new Date('2026-06-05T13:20:00Z'))
+ p.setDefaultTimeout(5800)
+ await p.goto(base)
+ await click(p,'Write to someone')
+ await p.getByPlaceholder('Recipient name').fill('Mika')
+ await p.getByPlaceholder('Your name').fill('Lia')
+ await p.locator('[name=message]').fill('Ang daming bakanteng upuan noon. Buti na lang sa tabi mo ako umupo.\n\nSalamat sa apat na taon, bestie. Proud na proud ako sa’yo.')
+ await p.locator('[name=signature]').fill('Ang forever mong katabi,')
+ await p.locator('[name=inlineSign]').fill('Lia')
+ await p.evaluate(()=>scrollTo(0,216));await snap(p,'type')
+ await click(p,'Add hidden postscript')
+ await p.locator('#letter-ps').fill('Anong seat number mo bukas?')
+ await click(p,'Done editing hidden P.S.')
+ await click(p,'Continue')
+ await p.locator('.sets').waitFor()
+ await click(p,'Graduation')
+ await snap(p,'grad')
+ console.log((await p.locator('.sets').ariaSnapshot()).slice(0,550))
+ if(await p.locator('.sets button').first().getAttribute('aria-pressed')!=='true')throw Error('Missing Honors Folio')
+ await snap(p,'folio')
+ await click(p,'Go to Gifts & media')
+ await p.getByRole('button',{name:/Open Photobooth Studio/}).click()
+ const dlg=p.locator('dialog[open]').last()
+ await dlg.getByRole('button',{name:'4 Strip',exact:true}).click()
+ await p.getByLabel('Upload photobooth photos').setInputFiles([paths[0],paths[1],paths[2],paths[3]])
+ await p.getByText('All 4 frames filled').first().waitFor({timeout:10000})
+ const cap=dlg.locator('input[maxlength="80"],textarea[maxlength="80"]').first()
+ if(await cap.count())await cap.fill('Tabi tayo?')
+ await dlg.locator('.pb-studio-scroll').evaluate(el=>el.scrollTop=0)
+ await snap(p,'studio')
+ await dlg.getByRole('button',{name:'Done',exact:true}).click()
+ await click(p,'Opening style')
+ await button(p,'Golden Sky Lanterns').click()
+ await snap(p,'lanterns')
+ await click(p,'Preview')
+ await p.locator('.delivery').waitFor()
+ await click(p,'Create shareable link')
+ await click(p,'Create link')
+ const url=await p.getByLabel('Share link').inputValue()
+ if(!url.startsWith(base))throw new Error('local only')
+ const r=await b.newPage(opts);r.setDefaultTimeout(6500)
+ await r.clock.setFixedTime(new Date('2026-06-05T13:25:00Z'))
+ await r.goto(url)
+ await button(r,'Open letter').waitFor()
+ await snap(r,'receiver')
+ await click(r,'Open letter')
+ await r.locator('article.paper').waitFor()
+ await snap(r,'read')
+ await snap(r,'letter',r.locator('article.paper').first())
+ const sleeve=r.locator('.photo-sleeve-trigger').first()
+ await sleeve.scrollIntoViewIfNeeded()
+ await snap(r,'sleeve',r.locator('.photo-sleeve-section').first())
+ await sleeve.click()
+ const strip=r.locator('.pb-print-trigger').first()
+ await strip.waitFor()
+ await r.waitForTimeout(730)
+ await snap(r,'strip',strip)
+ await snap(r,'keepsake')
+ await strip.click()
+ await r.waitForTimeout(540)
+ await snap(r,'save')
+})
+
