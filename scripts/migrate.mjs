@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { digest } from "../server/postgres.mjs";
-import { validId } from "../server/common.mjs";
+import { token, validId } from "../server/common.mjs";
 const directory = new URL("../supabase/migrations/", import.meta.url);
 
 export async function transaction(pool, fn, mode = "") {
@@ -76,11 +76,42 @@ export async function migrate(pool, stage) {
 const columns = {
   users: "name,salt,password,password_salt,accepted_terms_at,terms_version",
   sessions: "hash,owner,expires",
-  letters: "id,owner,body,status,token,created,updated",
+  desks: "id,recovery_code_hash,recovery_code_cipher,created_at,last_seen_at",
+  letters:
+    "id,owner,desk_id,body,status,token,is_time_capsule,open_at,created,updated",
+  received_letters:
+    "id,desk_id,letter_id,first_opened_at,last_opened_at,hidden_at",
   attachments: "key,letter,mime,size",
 };
 export const counts = (rows) =>
   Object.fromEntries(Object.keys(columns).map((t) => [t, rows[t].length]));
+
+// Older archives predate desk ownership and separate time-capsule columns.
+export function normalizeRecords(rows) {
+  rows.desks ??= [];
+  rows.received_letters ??= [];
+  for (const d of rows.desks) {
+    d.created_at = Number(d.created_at);
+    d.last_seen_at = Number(d.last_seen_at);
+  }
+  for (const r of rows.received_letters) {
+    r.first_opened_at = Number(r.first_opened_at);
+    r.last_opened_at = Number(r.last_opened_at);
+    if (r.hidden_at != null) r.hidden_at = Number(r.hidden_at);
+  }
+  for (const l of rows.letters) {
+    l.desk_id ??= l.owner;
+    const opensAt = l.status === "private" && JSON.parse(l.body).opensAt;
+    l.is_time_capsule = Boolean(l.is_time_capsule || opensAt);
+    l.open_at =
+      l.open_at || opensAt
+        ? new Date(l.open_at || opensAt).toISOString()
+        : null;
+    l.created = Number(l.created);
+    l.updated = Number(l.updated);
+  }
+  return rows;
+}
 export async function records(client, includeSessions = true) {
   const rows = {};
   for (const [table, fields] of Object.entries(columns)) {
@@ -104,11 +135,7 @@ export async function records(client, includeSessions = true) {
       u.accepted_terms_at = Number(u.accepted_terms_at);
   }
   for (const s of rows.sessions) s.expires = Number(s.expires);
-  for (const l of rows.letters) {
-    l.created = Number(l.created);
-    l.updated = Number(l.updated);
-  }
-  return rows;
+  return normalizeRecords(rows);
 }
 export async function sqliteSnapshot(path) {
   const { DatabaseSync } = await import("node:sqlite");
@@ -122,33 +149,41 @@ export async function sqliteSnapshot(path) {
     )
       throw Error("Unsupported or damaged SQLite source");
     const rows = {};
-    const userFields = new Set(
-      db
-        .prepare("PRAGMA table_info(users)")
-        .all()
-        .map((c) => c.name),
-    );
     for (const [table, fields] of Object.entries(columns)) {
       if (table === "attachments") continue;
-      // Older SQLite databases predate the extra salt and consent fields.
-      const projection =
-        table === "users"
-          ? fields
-              .split(",")
-              .map((name) =>
-                ["password_salt", "accepted_terms_at", "terms_version"].includes(name) &&
-                !userFields.has(name)
-                  ? "NULL AS " + name
-                  : name,
-              )
-              .join(",")
-          : fields;
+      const available = new Set(
+        db
+          .prepare("PRAGMA table_info(" + table + ")")
+          .all()
+          .map((c) => c.name),
+      );
+      if (!available.size && ["desks", "received_letters"].includes(table)) {
+        rows[table] = [];
+        continue;
+      }
+      const projection = fields
+        .split(",")
+        .map((name) =>
+          !available.has(name) &&
+          [
+            "password_salt",
+            "accepted_terms_at",
+            "terms_version",
+            "desk_id",
+            "is_time_capsule",
+            "open_at",
+          ].includes(name)
+            ? "NULL AS " + name
+            : name,
+        )
+        .join(",");
       rows[table] = db
         .prepare("SELECT " + projection + " FROM " + table + " ORDER BY 1")
         .all();
     }
     for (const u of rows.users) {
-      if (u.password != null) u.password = Buffer.from(u.password).toString("hex");
+      if (u.password != null)
+        u.password = Buffer.from(u.password).toString("hex");
     }
     const assets = db
       .prepare(
@@ -163,7 +198,7 @@ export async function sqliteSnapshot(path) {
       : [];
     rows.attachments = assets;
     return {
-      rows,
+      rows: normalizeRecords(rows),
       read: (key) =>
         Buffer.from(
           db.prepare("SELECT bytes FROM attachments WHERE key=?").get(key)
@@ -189,7 +224,7 @@ export async function install(pool, storage, { rows, read }) {
   });
   const empty = async (client) => {
     const r = await client.query(
-      "SELECT alc.storage_ready() AND NOT EXISTS (SELECT FROM alc.users) AND NOT EXISTS (SELECT FROM alc.letters) AND NOT EXISTS (SELECT FROM alc.attachments) AS ok",
+      "SELECT alc.storage_ready() AND NOT EXISTS (SELECT FROM alc.users) AND NOT EXISTS (SELECT FROM alc.desks) AND NOT EXISTS (SELECT FROM alc.letters) AND NOT EXISTS (SELECT FROM alc.attachments) AS ok",
     );
     if (!r.rows[0].ok) throw Error("Target database must be empty");
   };
@@ -203,16 +238,19 @@ export async function install(pool, storage, { rows, read }) {
   });
   return transaction(pool, async (client) => {
     await client.query(
-      "LOCK TABLE alc.users,alc.letters,alc.attachments,alc.sessions IN ACCESS EXCLUSIVE MODE",
+      "LOCK TABLE alc.users,alc.desks,alc.letters,alc.received_letters,alc.attachments,alc.sessions IN ACCESS EXCLUSIVE MODE",
     );
     await empty(client);
     for (const [table, fields] of Object.entries(columns)) {
       const names = fields.split(",");
+      // Device cookies are never backed up. Fill the legacy NOT NULL column
+      // with a fresh random value that cannot authenticate any browser.
+      if (table === "desks") names.push("desk_token_hash");
       const sql =
         "INSERT INTO alc." +
         table +
         "(" +
-        fields +
+        names.join(",") +
         ") VALUES(" +
         names.map((_, i) => "$" + (i + 1)).join(",") +
         ")";
@@ -220,9 +258,11 @@ export async function install(pool, storage, { rows, read }) {
         await client.query(
           sql,
           names.map((name) =>
-            name === "password" && row[name] != null
-              ? Buffer.from(row[name], "hex")
-              : row[name],
+            name === "desk_token_hash"
+              ? token()
+              : name === "password" && row[name] != null
+                ? Buffer.from(row[name], "hex")
+                : row[name],
           ),
         );
         if (table === "attachments") {

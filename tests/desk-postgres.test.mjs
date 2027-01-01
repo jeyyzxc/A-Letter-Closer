@@ -26,6 +26,21 @@ await cluster(async (admin, runtime) => {
     return { body: await res.json(), cookie: issued?.split(";")[0] || cookie };
   }
   try {
+    const guardrails = await admin.query(`
+      SELECT bool_and(rowsecurity
+        AND NOT has_table_privilege('anon', 'alc.' || tablename, 'SELECT,INSERT,UPDATE,DELETE')
+        AND NOT has_table_privilege('authenticated', 'alc.' || tablename, 'SELECT,INSERT,UPDATE,DELETE')
+      ) AS private FROM pg_tables WHERE schemaname = 'alc'`);
+    assert.equal(guardrails.rows[0].private, true);
+    const appRole = runtime();
+    for (const query of [
+      "SELECT * FROM alc.sessions",
+      "SELECT * FROM alc.users",
+      "UPDATE alc.users SET password = NULL WHERE false",
+      "UPDATE alc.desks SET recovery_code_hash = NULL WHERE false",
+      "DELETE FROM alc.environment WHERE false",
+    ])
+      await assert.rejects(appRole.query(query), { code: "42501" });
     const health = () => fetch(url + "health");
     assert.equal((await health()).status, 200);
     const first = await post("desk");
@@ -51,6 +66,12 @@ await cluster(async (admin, runtime) => {
     );
     const again = await post("list", {}, restored.cookie);
     assert.equal(again.body.letters[0].id, draft.body.id);
+    await admin.query("DELETE FROM alc.desk_tokens WHERE desk_id = $1", [
+      first.body.desk.id,
+    ]);
+    const disconnected = await post("list", { withDesk: true }, first.cookie);
+    assert.notEqual(disconnected.body.desk.id, first.body.desk.id);
+    assert.equal(disconnected.body.data.letters.length, 0);
 
     // Simulate an incomplete migration on this disposable cluster.
     await admin.query(

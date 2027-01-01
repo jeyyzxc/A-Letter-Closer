@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { readFile, writeFile, readdir } from "node:fs/promises";
 import { cluster } from "./helpers/pg.mjs";
 import { gateway } from "./helpers/objects.mjs";
-import { openBrowser, account, click, button, openMenu } from "./helpers/browser.mjs";
+import { openBrowser, click, button } from "./helpers/browser.mjs";
 import { postcard, silence } from "./helpers/fixtures.mjs";
 import { backup, restore, prune } from "../scripts/backup.mjs";
 import { install, sqliteSnapshot, migrate } from "../scripts/migrate.mjs";
@@ -131,7 +131,7 @@ await cluster(async (admin, runtime, dir, config) => {
     return { id: d.id, key: ticket.key, updated: d.updated };
   }
   const clean = async () =>
-    admin.query("TRUNCATE alc.users, alc.cleanup, alc.throttle CASCADE");
+    admin.query("TRUNCATE alc.users, alc.desks, alc.letters, alc.cleanup, alc.throttle CASCADE");
   try {
     const db = postgres(runtime(), edge.storage);
     await assert.rejects(migrate(admin, "production"));
@@ -181,7 +181,7 @@ await cluster(async (admin, runtime, dir, config) => {
           Date.now() + 86400000,
         );
         run(
-          "INSERT INTO letters VALUES(?,?,?,?,?,?,?)",
+          "INSERT INTO letters(id,owner,body,status,token,created,updated) VALUES(?,?,?,?,?,?,?)",
           id,
           "legacy",
           body,
@@ -205,6 +205,8 @@ await cluster(async (admin, runtime, dir, config) => {
     try {
       assert.deepEqual(await install(admin, edge.storage, snapshot), {
         users: 2,
+        desks: 0,
+        received_letters: 0,
         letters: 1,
         attachments: 1,
         sessions: 2,
@@ -226,10 +228,9 @@ await cluster(async (admin, runtime, dir, config) => {
       await db.tx({}, (db) => db.all("SELECT * FROM attachments")),
       [],
     );
-    assert.equal(
-      (await db.tx({}, (db) => db.all("SELECT * FROM users"))).length,
-      0,
-    );
+    await assert.rejects(db.tx({}, (db) => db.all("SELECT * FROM users")), { code: "42501" });
+    await assert.rejects(readOnly.query("SELECT token_hash FROM alc.desk_tokens"), { code: "42501" });
+    await assert.rejects(readOnly.query("SELECT desk_token_hash FROM alc.desks"), { code: "42501" });
     await deploy(resolve("dist"));
     browser = await openBrowser();
     const page = async (width) => {
@@ -245,15 +246,9 @@ await cluster(async (admin, runtime, dir, config) => {
       other = await page(390);
     const migrated = await page(390);
     await migrated.context().addCookies([{ name: "alc", value: firstSession, url }]);
-    assert.deepEqual(await post(migrated, "account"), { hasPassword: false });
-    const firstPassword = "A#FirstPassword2027";
-    await post(migrated, "password", {
-      account: firstLogin,
-      newPassword: firstPassword,
-      confirmPassword: firstPassword,
-    });
-    await post(migrated, "logout");
-    await post(migrated, "login", { email: firstLogin, password: firstPassword });
+    for (const action of ["login", "register", "account", "password", "delete-account"])
+      await post(migrated, action, {}, 404);
+    assert.deepEqual(await post(migrated, "list"), { letters: [], received: [] });
     await migrated.close();
     assert.equal(
       (await post(reader, "read", { token: link })).message,
@@ -273,9 +268,8 @@ await cluster(async (admin, runtime, dir, config) => {
     assert.equal((await fetch(url + "api/maintenance")).status, 403);
     await writer.goto(url);
     await click(writer, "Write to someone");
-    await writer.waitForURL(url + "#login/someone");
-    await button(writer.locator("form"), "Sign in").waitFor();
-    await account(writer, "alice@example.com");
+    await writer.getByPlaceholder("Recipient name").waitFor();
+    const originalDesk = (await post(writer, "desk")).desk;
     await writer.getByPlaceholder("Recipient name").fill("Mira");
     await writer
       .locator("textarea")
@@ -311,44 +305,21 @@ await cluster(async (admin, runtime, dir, config) => {
     const voice = await transfer(writer, withPhoto, silence(5 * 1024 * 1024), "audio/wav");
     await post(writer, "complete", { ...voice, purpose: "voice" });
     assert.equal(edge.direct, 2);
-    const invalidLogin = {
-      email: "ALICE@example.com",
-      password: "Incorrect#Password123",
-    };
-    for (let attempt = 0; attempt < 5; attempt++)
-      await post(other, "login", invalidLogin, 401);
     await deploy(resolve("dist"));
-    const locked = await other.request.post(url + "api/login", {
-      headers: { "X-Letter": "1" },
-      data: { ...invalidLogin, email: "alice@example.com" },
-    });
-    assert.equal(locked.status(), 429);
-    assert(Number(locked.headers()["retry-after"]) > 0);
+    assert.equal((await post(writer, "desk")).desk.id, originalDesk.id);
     await writer.reload();
     await button(writer, "Play audio").waitFor();
     const draft = await post(writer, "get", { id: letter });
-    const consent = async () =>
-      (
-        await admin.query(
-          "SELECT accepted_terms_at,terms_version FROM alc.users WHERE name=$1",
-          ["alice@example.com"],
-        )
-      ).rows[0];
-    const originalConsent = await consent();
-    assert(originalConsent.accepted_terms_at && originalConsent.terms_version);
     assert.equal(draft.paper, "Lilac");
     assert.equal(draft.gifts[0].type, "flowers");
     assert.equal(draft.assets.length, 2);
-    const [summary] = await post(writer, "list");
+    const [summary] = (await post(writer, "list")).letters;
     for (const key of ["envelope", "seal", "sealDesign"])
       assert.equal(summary[key], draft[key]);
     assert(summary.hasGifts && summary.hasPhotos && summary.hasAudio);
     assert(!("token" in summary || "message" in summary));
-    await post(other, "register", {
-      email: "bob@example.com",
-      password: "Synthetic#Letter2026!",
-      acceptedTerms: true,
-    });
+    const otherDesk = (await post(other, "desk")).desk;
+    assert.notEqual(otherDesk.id, originalDesk.id);
     await post(other, "get", { id: letter }, 404);
     for (const asset of draft.assets)
       await post(other, "media", { id: letter, key: asset.key }, 404);
@@ -436,6 +407,8 @@ await cluster(async (admin, runtime, dir, config) => {
       secret = randomBytes(32).toString("base64");
     const first = await backup(readOnly, edge.storage, vault, secret);
     assert.equal(first.attachments, 3);
+    assert.equal(first.desks, 3);
+    assert.equal(first.received_letters, 1);
     const manifest = join(vault, first.dir, "manifest.alc");
     const encrypted = await readFile(manifest);
     assert(!encrypted.includes("A fictional note"));
@@ -467,61 +440,10 @@ await cluster(async (admin, runtime, dir, config) => {
     await sweep();
     assert(!edge.files.has("alc-private/media/" + audio.key));
     await post(writer, "delete", { ...trash, confirmDelete: true });
-    await post(
-      other,
-      "delete-account",
-      {
-        confirmDelete: true,
-        password: "incorrect",
-        account: "bob@example.com",
-      },
-      403,
-    );
-    await other.goto(url + "#letters");
-    await other.locator(".collection").waitFor();
-    assert.equal(await other.locator(".collection details").count(), 0);
-    await openMenu(other);
-    await other.getByRole("menuitem", { name: "Account settings", exact: true }).click();
-    await other.getByRole("heading", { name: "Password", exact: true }).waitFor();
-    const email = "bob@example.com";
-    const oldPassword = "Synthetic#Letter2026!";
-    const newPassword = "Renewed#Letter2027!";
-    await post(reader, "account", {}, 401);
-    await post(reader, "login", { email, password: oldPassword });
-    assert.deepEqual(await post(other, "account"), { hasPassword: true });
-    const change = { account: email, currentPassword: oldPassword, newPassword, confirmPassword: newPassword };
-    await post(other, "password", { ...change, account: "alice@example.com" }, 401);
-    await post(other, "password", { ...change, confirmPassword: oldPassword }, 400);
-    await other.getByLabel("Current password", { exact: true }).fill(oldPassword);
-    await other.getByLabel("New password", { exact: true }).fill(newPassword);
-    await other.getByLabel("Confirm new password", { exact: true }).fill(newPassword);
-    await click(other, "Update password");
-    await other.getByText("Password updated", { exact: true }).waitFor();
-    assert.equal((await post(reader, "session")).owner, null);
-    assert.equal((await post(other, "session")).owner, email);
-    assert.equal((await post(writer, "session")).owner, "alice@example.com");
-    await post(reader, "login", { email, password: oldPassword }, 401);
-    await post(reader, "login", { email, password: newPassword });
-    await click(other, "Delete account");
-    await click(other, "Cancel");
-    await click(other, "Delete account");
-    const dialog = other.getByRole("dialog");
-    assert(await button(dialog, "Permanently delete account").isDisabled());
-    await dialog.getByLabel("Current password", { exact: true }).fill(oldPassword);
-    await click(dialog, "Permanently delete account");
-    await dialog.getByText("Your current password is incorrect.").waitFor();
-    await dialog.getByLabel("Current password", { exact: true }).fill(newPassword);
-    await click(other, "Permanently delete account");
-    await button(other, "Write to someone").waitFor();
-    assert.equal((await post(other, "session")).owner, null);
-    assert.equal((await post(reader, "session")).owner, null);
+    await post(writer, "delete", { ...privateLetter, updated: bob.updated, confirmDelete: true }, 404);
+    await post(other, "delete", { ...privateLetter, updated: bob.updated, confirmDelete: true });
+    assert.deepEqual((await post(reader, "list")).received, []);
     assert(!edge.files.has("alc-private/media/" + bob.assets[0].key));
-    await post(
-      other,
-      "login",
-      { email, password: newPassword },
-      401,
-    );
     await admin.query(
       "UPDATE alc.cleanup SET due=0; UPDATE alc.uploads SET expires=0",
     );
@@ -531,7 +453,7 @@ await cluster(async (admin, runtime, dir, config) => {
       1,
     );
     console.log(
-      "Authorization, revocation, failed delete retry, account confirmation, sessions and media cleanup passed.",
+      "Desk authorization, revocation, failed delete retry and media cleanup passed.",
     );
     await stop();
     await clean();
@@ -546,7 +468,9 @@ await cluster(async (admin, runtime, dir, config) => {
       restore(admin, target.storage, target.storage, vault, secret, first.dir),
     );
     assert.deepEqual(await recover(), {
-      users: 1,
+      users: 0,
+      desks: 3,
+      received_letters: 0,
       letters: 1,
       sessions: 0,
       attachments: 1,
@@ -554,7 +478,7 @@ await cluster(async (admin, runtime, dir, config) => {
     const result = (await admin.query("SELECT token,status FROM alc.letters"))
       .rows[0];
     assert.deepEqual(result, { token: null, status: "draft" });
-    assert.deepEqual(await consent(), originalConsent);
+    assert.equal((await admin.query("SELECT count(*) AS n FROM alc.desk_tokens")).rows[0].n, "0");
     assert(
       target.files
         .get("alc-private/media/" + draft.assets[0].key)
@@ -575,10 +499,9 @@ await cluster(async (admin, runtime, dir, config) => {
       return r.json();
     };
     try {
-      await request("login", {
-        email: "alice@example.com",
-        password: "Synthetic#Letter2026!",
-      });
+      await request("get", { id: letter }, 404);
+      const recovered = await request("desk-restore", { code: originalDesk.code });
+      assert.equal(recovered.desk.id, originalDesk.id);
       const current = await request("get", { id: letter });
       await request("read", { token: shared.token }, 404);
       assert.equal(current.assets.length, 1);

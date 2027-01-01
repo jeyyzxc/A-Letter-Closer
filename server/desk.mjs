@@ -109,6 +109,7 @@ export async function createDesk(db) {
       now,
     );
     if (!inserted.changes) continue;
+    await db.setDesk({ id, code });
     await db.run(
       "INSERT INTO desk_tokens(token_hash, desk_id, created_at, last_seen_at) VALUES(?,?,?,?)",
       tokenHash,
@@ -180,6 +181,9 @@ export async function restoreDeskByCode(
   if (currentDeskId && row.id === currentDeskId) {
     return { id: row.id, code: normalized, alreadyActive: true };
   }
+  // Bind the verified desk before minting or pruning that desk's tokens.
+  await db.setDesk({ id: row.id, code: normalized });
+  if (db.cloud) await db.lock(row.id);
   const rawToken = await mintDeviceToken(db, row.id);
   return { id: row.id, code: normalized, rawToken, restored: true };
 }

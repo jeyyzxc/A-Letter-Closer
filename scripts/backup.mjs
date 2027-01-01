@@ -15,7 +15,13 @@ import {
 import { join, isAbsolute, relative } from "node:path";
 import { marker, ledgerBucket } from "../server/storage.mjs";
 import { digest } from "../server/postgres.mjs";
-import { transaction, records, install, counts } from "./migrate.mjs";
+import {
+  transaction,
+  records,
+  install,
+  counts,
+  normalizeRecords,
+} from "./migrate.mjs";
 
 const day = 86400000,
   pattern = /^alc-(\d{13})-[a-f0-9-]{36}$/;
@@ -112,7 +118,7 @@ export async function backup(pool, storage, path, secret) {
     "application/octet-stream",
     ledgerBucket,
   );
-  const manifest = { version: 1, stage, dir, rows, checksums, markers };
+  const manifest = { version: 2, stage, dir, rows, checksums, markers };
   await box.write(dir, "manifest", Buffer.from(JSON.stringify(manifest)));
   return { dir, ...counts(rows) };
 }
@@ -124,7 +130,7 @@ export async function restore(pool, target, live, path, secret, dir) {
     .stage;
   if (stage !== snapshot.stage) throw Error("Wrong recovery environment");
   if (
-    snapshot.version !== 1 ||
+    ![1, 2].includes(snapshot.version) ||
     snapshot.dir !== dir ||
     Number(pattern.exec(dir)[1]) < Date.now() - 30 * day
   )
@@ -142,19 +148,43 @@ export async function restore(pool, target, live, path, secret, dir) {
     throw Error("Incomplete deletion register");
   const gone = (type, value) => deleted.has(marker(type, value));
   const { rows, checksums } = snapshot;
+  normalizeRecords(rows);
+  const known = new Set([
+    ...rows.users.map((u) => u.name),
+    ...rows.desks.map((d) => d.id),
+  ]);
+  if (rows.letters.some((l) => !known.has(l.owner) || l.desk_id !== l.owner))
+    throw Error("Archive is missing desk ownership data");
   rows.users = rows.users.filter((u) => !gone("account", u.salt));
   rows.sessions = [];
-  const owners = new Set(rows.users.map((u) => u.name));
+  const owners = new Set([
+    ...rows.users.map((u) => u.name),
+    ...rows.desks.map((d) => d.id),
+  ]);
   rows.letters = rows.letters.filter(
     (l) => owners.has(l.owner) && !gone("letter", l.id),
   );
   for (const l of rows.letters) {
     if (l.token && gone("share", l.token)) {
+      if (l.is_time_capsule) {
+        const data = JSON.parse(l.body);
+        delete data.opensAt;
+        delete data.openedAt;
+        l.body = JSON.stringify(data);
+      }
       l.status = "draft";
       l.token = null;
+      l.is_time_capsule = false;
+      l.open_at = null;
     }
   }
   const ids = new Set(rows.letters.map((l) => l.id));
+  const shared = new Set(
+    rows.letters.filter((l) => l.status === "shared").map((l) => l.id),
+  );
+  rows.received_letters = rows.received_letters.filter((r) =>
+    shared.has(r.letter_id),
+  );
   rows.attachments = rows.attachments.filter(
     (a) => ids.has(a.letter) && !gone("asset", a.key),
   );

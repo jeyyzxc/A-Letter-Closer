@@ -147,10 +147,6 @@ export function local(
                JOIN desks d ON d.id = t.desk_id
                WHERE t.token_hash = ?`,
               ctx.deskTokenHash,
-            ) ||
-            get(
-              "SELECT id, recovery_code_cipher, last_seen_at FROM desks WHERE desk_token_hash = ?",
-              ctx.deskTokenHash,
             );
         }
         const handle = {

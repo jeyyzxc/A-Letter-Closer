@@ -357,14 +357,9 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
 
     // Quiet anti-spam guardrails (always run outside store.tx to prevent nested pool checkouts)
     const deskThrottleKey = rawCookieToken ? hashDeskToken(rawCookieToken) : ip;
-    if (action === "unlock-ps") {
-      if (store.cloud) {
-        await throttle(store, ip, "ps-ip", 20, 60000, "Too many PIN attempts. Try again in a minute.");
-      }
-      if (share) {
-        await throttle(store, share, "ps-link", 8, 60000, "Too many PIN attempts. Try again in a minute.");
-      }
-    } else if (action === "desk-restore") {
+    // Automatic recovery must consume the same budget as manual restoration,
+    // including when the original request also has its own rate limit.
+    if (action === "desk-restore" || restoreCodeNorm) {
       await throttle(
         store,
         ip,
@@ -373,6 +368,14 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         60000,
         "Too many restore attempts. Please wait a minute.",
       );
+    }
+    if (action === "unlock-ps") {
+      if (store.cloud) {
+        await throttle(store, ip, "ps-ip", 20, 60000, "Too many PIN attempts. Try again in a minute.");
+      }
+      if (share) {
+        await throttle(store, share, "ps-link", 8, 60000, "Too many PIN attempts. Try again in a minute.");
+      }
     } else if (["new", "finish"].includes(action)) {
       if (store.cloud) {
         await throttle(
@@ -443,7 +446,6 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       ["get", "list", "seal", "new"].includes(action);
 
     let mintedToken = null;
-    let resolvedDeskId = null;
 
     const result = await store.tx(ctx, async (db) => {
       // Auto-provision anonymous desk on first visitor request (except anonymous share media fetch)
@@ -458,17 +460,9 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
             silent: true,
           });
         }
-        if (recovered) {
-          await db.setDesk({ id: recovered.id, code: recovered.code });
-          mintedToken = recovered.rawToken;
-        } else {
-          const created = await createDesk(db);
-          await db.setDesk({ id: created.id, code: created.code });
-          mintedToken = created.rawToken;
-        }
+        const active = recovered ?? (await createDesk(db));
+        mintedToken = active.rawToken;
       }
-
-      resolvedDeskId = db.deskId;
 
       const deskPayload = () =>
         db.deskId ? { id: db.deskId, code: db.deskCode } : null;
@@ -484,7 +478,6 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
           currentDeskId: db.deskId,
         });
         if (restored.rawToken) mintedToken = restored.rawToken;
-        await db.setDesk({ id: restored.id, code: restored.code });
         return {
           desk: { id: restored.id, code: restored.code },
           restored: Boolean(restored.restored),
@@ -690,7 +683,6 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       }
     }
 
-    void resolvedDeskId;
     res.status(action === "new" ? 201 : 200).json(result);
   });
 

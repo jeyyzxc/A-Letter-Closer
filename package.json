@@ -8,7 +8,7 @@
     "dev": "node --watch server/index.mjs",
     "start": "node server/index.mjs",
     "references": "node tests/features.test.mjs --screenshots && node tests/references.mjs",
-    "test:production": "node tests/production.test.mjs",
+    "test:production": "node tests/desk-postgres.test.mjs && node tests/production.test.mjs",
     "ops": "node scripts/ops.mjs"
   },
   "keywords": [],

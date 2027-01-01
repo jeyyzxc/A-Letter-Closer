@@ -189,6 +189,7 @@ export async function letters(store, db, req, action) {
     status === "private" &&
     (!letter.opensAt || letter.openedAt)
   ) {
+    if (row.token) await store.storage?.record("share", row.token);
     status = "draft";
     shareKey = null;
     isTimeCapsule = false;

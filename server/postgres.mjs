@@ -86,6 +86,11 @@ function operations(client) {
         "last_seen_at",
       ])
         if (row[k] != null) row[k] = Number(row[k]);
+    // Do not lose the millisecond portion of a time capsule's release time
+    // when the shared handler parses the PostgreSQL timestamp.
+    for (const row of result.rows) {
+      if (row.open_at instanceof Date) row.open_at = row.open_at.toISOString();
+    }
     return { changes: result.rowCount, rows: result.rows };
   }
   const all = async (...args) => (await run(...args)).rows;
@@ -180,18 +185,14 @@ export function postgres(pool, storage, stage = "development") {
       };
 
       if (ctx.deskTokenHash) {
-        const find = async () =>
-          (await db.get(
+        const find = () =>
+          db.get(
             `SELECT d.id, d.recovery_code_cipher, d.last_seen_at
              FROM desk_tokens t
              JOIN desks d ON d.id = t.desk_id
              WHERE t.token_hash = ?`,
             ctx.deskTokenHash,
-          )) ||
-          (await db.get(
-            "SELECT id, recovery_code_cipher, last_seen_at FROM desks WHERE desk_token_hash = ?",
-            ctx.deskTokenHash,
-          ));
+          );
         let desk = await find();
         if (desk && ctx.write) {
           await db.lock(desk.id);
