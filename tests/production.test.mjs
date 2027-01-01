@@ -481,8 +481,8 @@ await cluster(async (admin, runtime, dir, config) => {
     await other.locator(".collection").waitFor();
     assert.equal(await other.locator(".collection details").count(), 0);
     await openMenu(other);
-    await other.getByRole("link", { name: "Account", exact: true }).click();
-    await other.getByRole("heading", { name: "Change password" }).waitFor();
+    await other.getByRole("menuitem", { name: "Account settings", exact: true }).click();
+    await other.getByRole("heading", { name: "Password", exact: true }).waitFor();
     const email = "bob@example.com";
     const oldPassword = "Synthetic#Letter2026!";
     const newPassword = "Renewed#Letter2027!";

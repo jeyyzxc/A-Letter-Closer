@@ -1,6 +1,10 @@
 # Verification report
 
-## Local results
+## Node.js 26 compatibility
+
+On Windows with Node.js 26.15.1 and npm 11.21.3, a clean `npm ci --include=optional`, `npm run build`, `npm test` and `npm run test:production` passed. Both Vercel API entry points loaded on that runtime. The production rehearsal used disposable PostgreSQL and simulated storage. The live Vercel runtime still needs verification after deployment.
+
+## Earlier local results
 
 Windows, Node.js 22.14, installed Chromium-family browser through Playwright and embedded PostgreSQL 17. The hosted path uses the actual PostgreSQL schema, roles, AWS S3 SDK and Express handlers. The tests use local HTTP simulation for Storage and a small simulation of Supabase’s bucket metadata tables. No real services or songs were used.
 

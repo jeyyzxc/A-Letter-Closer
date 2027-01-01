@@ -2072,31 +2072,146 @@ html[data-theme="dark"] dialog.pb-studio-dialog input[type="text"] {
   color: #f4eae3;
 }
 
+/* Step 3 Soundtrack Card & Minimalist Editorial Song Search Modal */
+html[data-theme="dark"] button.soundtrack-empty-trigger {
+  background: #1c1419;
+  border-color: #3e2f38;
+  color: #f4eae3;
+}
+
+html[data-theme="dark"] .soundtrack-vinyl-badge {
+  background: #2b1e26;
+  border-color: #4d3844;
+  color: #e69aad;
+}
+
+html[data-theme="dark"] .soundtrack-empty-title {
+  color: #f4eae3;
+}
+
+html[data-theme="dark"] .soundtrack-empty-sub {
+  color: #b8a3aa;
+}
+
+html[data-theme="dark"] .soundtrack-empty-cue {
+  color: #b39ba2;
+}
+
+html[data-theme="dark"] .soundtrack-selected-card {
+  background: #1c1419;
+  border-color: #3e2f38;
+}
+
+html[data-theme="dark"] .soundtrack-selected-card.is-playing {
+  border-color: #9e5067;
+}
+
+html[data-theme="dark"] .soundtrack-title {
+  color: #f4eae3;
+}
+
+html[data-theme="dark"] .soundtrack-sub-line {
+  color: #b8a3aa;
+}
+
+html[data-theme="dark"] button.soundtrack-change-btn {
+  background: transparent;
+  border-color: transparent;
+  color: #d8c2c9;
+}
+
+html[data-theme="dark"] button.soundtrack-remove-btn {
+  background: transparent;
+  border-color: transparent;
+  color: #b8a0a8;
+}
+
+html[data-theme="dark"] .soundtrack-card-progress {
+  background: rgba(232, 156, 176, 0.14);
+}
+
+html[data-theme="dark"] .soundtrack-card-progress-fill {
+  background: #d6738c;
+}
+
+html[data-theme="dark"] dialog.music-library {
+  background: #1f171c;
+  border-color: #3e2e37;
+}
+
+html[data-theme="dark"] .music-search .music-search-icon,
+html[data-theme="dark"] .music-search-spinner {
+  color: #a68f97;
+}
+
+html[data-theme="dark"] .music-search input::placeholder {
+  color: #967f87;
+}
+
+html[data-theme="dark"] .music-search input:focus {
+  border-color: #c96b83;
+  box-shadow: 0 0 0 3px rgba(201, 107, 131, 0.18);
+}
+
+html[data-theme="dark"] button.music-search-clear {
+  background: transparent;
+  border-color: transparent;
+  color: #b5a0a7;
+}
+
+html[data-theme="dark"] button.music-mood-chip {
+  background: transparent;
+  border-color: transparent;
+  color: #cbb5bc;
+}
+
 html[data-theme="dark"] .music-library .music-results,
-html[data-theme="dark"] .music-result + .music-result,
-html[data-theme="dark"] .music-skeleton-row + .music-skeleton-row {
+html[data-theme="dark"] .music-footer {
   border-color: #362830;
 }
 
-html[data-theme="dark"] .music-library .music-close,
-html[data-theme="dark"] .music-library .music-genres .stationery-button,
-html[data-theme="dark"] .music-library .music-result .music-use {
-  background: #271e24;
-  border-color: #4b3842;
-  color: #f3e8e1;
+html[data-theme="dark"] .music-row.is-selected {
+  background: #33202a;
 }
 
-html[data-theme="dark"] .music-library .music-genres .stationery-button[aria-pressed="true"] {
-  background: #8f3850;
-  border-color: #8f3850;
+html[data-theme="dark"] .music-row.is-playing:not(.is-selected) {
+  background: #2a2026;
+}
+
+html[data-theme="dark"] dialog.music-library button.music-row-pick {
+  background: transparent;
+  border-color: transparent;
+  color: inherit;
+}
+
+html[data-theme="dark"] .music-row-title {
+  color: #f4eae3;
+}
+
+html[data-theme="dark"] .music-artist-line {
+  color: #b8a3aa;
+}
+
+html[data-theme="dark"] .music-row-err,
+html[data-theme="dark"] .vinyl-audio-err {
+  color: #f29aa9;
+}
+
+html[data-theme="dark"] .music-row-cue {
+  color: #e69db0;
+}
+
+html[data-theme="dark"] .music-row-check {
+  background: #a4415c;
   color: #fffaf5;
 }
 
-html[data-theme="dark"] .music-use[aria-pressed="true"],
-html[data-theme="dark"] .music-library .music-result .music-use[aria-pressed="true"] {
-  color: #c2e0c5;
-  background: #1f3023;
-  border-color: #416146;
+html[data-theme="dark"] .music-row-progress-track {
+  background: rgba(232, 156, 176, 0.14);
+}
+
+html[data-theme="dark"] .music-row-progress-fill {
+  background: #d6738c;
 }
 
 html[data-theme="dark"] .song-explicit-badge {
@@ -2135,70 +2250,84 @@ html[data-theme="dark"] button.soundtrack-undo-btn {
   color: #f2b7c6;
 }
 
-html[data-theme="dark"] button.music-search-clear {
-  border-color: transparent;
-  color: #b5a0a7;
-}
-
-html[data-theme="dark"] .step5-song-credit-row {
-  background: #1b1419;
-  border-top-color: #362830;
-}
-
-html[data-theme="dark"] .vinyl-inline-trackbar {
-  background: #362830;
-}
-
-html[data-theme="dark"] .vinyl-inline-trackbar-fill {
-  background: #c8647d;
-}
-
 html[data-theme="dark"] .music-skel-art,
-html[data-theme="dark"] .music-skel-line,
-html[data-theme="dark"] .music-skel-btn {
+html[data-theme="dark"] .music-skel-line {
   background: linear-gradient(90deg, #261d22 25%, #32262e 50%, #261d22 75%);
   background-size: 200% 100%;
 }
 
-html[data-theme="dark"] .music-empty strong {
-  color: #f4eae3;
-}
-
-html[data-theme="dark"] .music-empty-sub {
+html[data-theme="dark"] .music-empty-line {
   color: #b5a0a7;
 }
 
-html[data-theme="dark"] .song-credit a,
-html[data-theme="dark"] a.apple-music-link,
-html[data-theme="dark"] .song-source a,
-html[data-theme="dark"] .music-footer a {
-  color: #e69aad;
+html[data-theme="dark"] button.music-empty-action {
+  background: #281e24;
+  border-color: #4d3944;
+  color: #f4eae3;
 }
 
-html[data-theme="dark"] a.apple-music-link {
-  border-bottom-color: rgba(230, 154, 173, 0.34);
+/* Quiet Muted Editorial Apple Music Attribution (Zero Harsh Pink Glare) */
+html[data-theme="dark"] a.apple-music-micro,
+html[data-theme="dark"] a.music-footer-apple,
+html[data-theme="dark"] .song-credit {
+  color: #b59fa6;
 }
 
-html[data-theme="dark"] .vinyl-mini-credit .song-credit {
-  background: rgba(34, 25, 31, 0.9);
-  border-color: #553f4b;
+html[data-theme="dark"] .song-credit a:not(.apple-music-micro) {
+  color: #d8a6b4;
 }
 
 @media (hover: hover) {
-  html[data-theme="dark"] .music-library .music-close:hover,
-  html[data-theme="dark"] .music-library .music-genres .stationery-button:not([aria-pressed="true"]):hover,
-  html[data-theme="dark"] .music-library .music-result .music-use:not([aria-pressed="true"]):hover,
+  html[data-theme="dark"] button.soundtrack-empty-trigger:hover:not(:disabled) {
+    background: #251b21;
+    border-color: #6b4c5b;
+    box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.65);
+  }
+
+  html[data-theme="dark"] button.soundtrack-empty-trigger:hover:not(:disabled) .soundtrack-vinyl-badge {
+    background: #3a232e;
+    border-color: #7d4c60;
+    color: #f5b9c9;
+  }
+
+  html[data-theme="dark"] button.soundtrack-empty-trigger:hover:not(:disabled) .soundtrack-empty-cue {
+    color: #e69aad;
+  }
+
+  html[data-theme="dark"] button.soundtrack-change-btn:hover:not(:disabled) {
+    background: #2e2229;
+    border-color: #553e4a;
+    color: #fff8f3;
+  }
+
+  html[data-theme="dark"] button.soundtrack-remove-btn:hover:not(:disabled) {
+    background: #3c202a;
+    border-color: #76384b;
+    color: #ffb8c7;
+  }
+
+  html[data-theme="dark"] button.music-mood-chip:hover {
+    background: #2d2128;
+    border-color: transparent;
+    color: #fff6f1;
+  }
+
+  html[data-theme="dark"] .music-row:hover:not(.is-selected) {
+    background: #2a2026;
+  }
+
   html[data-theme="dark"] button.soundtrack-undo-btn:hover:not(:disabled),
-  html[data-theme="dark"] button.music-search-clear:hover {
+  html[data-theme="dark"] button.music-search-clear:hover,
+  html[data-theme="dark"] button.music-empty-action:hover {
     background: #33262e;
     border-color: #705060;
     color: #fff8f3;
   }
 
-  html[data-theme="dark"] a.apple-music-link:hover,
+  html[data-theme="dark"] a.apple-music-micro:hover,
   html[data-theme="dark"] a.music-footer-apple:hover {
-    color: #ffd3df;
-    border-bottom-color: #e695aa;
+    color: #f4e2e7;
+    text-decoration-color: rgba(244, 226, 231, 0.42);
   }
 }
 
@@ -2473,36 +2602,68 @@ html[data-theme="dark"] .step5-pb-cue {
   color: #f2dce2;
 }
 
-html[data-theme="dark"] .vinyl-inline-sub,
-html[data-theme="dark"] .vinyl-micro-hint,
-html[data-theme="dark"] .vinyl-micro-track {
-  color: #c7b1b8;
+html[data-theme="dark"] .step5-turntable-card:has(.vinyl-mini-dock.is-playing) {
+  border-color: #8f485c;
 }
 
-html[data-theme="dark"] .vinyl-micro-action {
-  color: #f3e8e1;
+html[data-theme="dark"] button.vinyl-inline-thumb-btn,
+html[data-theme="dark"] button.vinyl-pill-disc-hit {
+  background: transparent;
+  border-color: transparent;
+}
+
+html[data-theme="dark"] .vinyl-inline-sub,
+html[data-theme="dark"] .vinyl-micro-hint,
+html[data-theme="dark"] .vinyl-micro-track,
+html[data-theme="dark"] .vinyl-pill-sub {
+  color: #b8a3aa;
+}
+
+html[data-theme="dark"] .vinyl-micro-action,
+html[data-theme="dark"] .vinyl-pill-title {
+  color: #f4eae3;
+}
+
+html[data-theme="dark"] .vinyl-inline-trackbar {
+  background: #362830;
+}
+
+html[data-theme="dark"] .vinyl-inline-trackbar-fill {
+  background: #d6738c;
+}
+
+html[data-theme="dark"] .vinyl-mini-dock.is-inline:not(.has-progress):not(.is-playing) .vinyl-inline-trackbar-fill {
+  background: #5a434e;
+}
+
+html[data-theme="dark"] button.vinyl-inline-play-btn,
+html[data-theme="dark"] button.vinyl-pill-play {
+  background: #9c3b55;
+  border-color: transparent;
+  color: #fffaf5;
 }
 
 @media (hover: hover) {
   html[data-theme="dark"] button.vinyl-deck-hit:hover .vinyl-micro-action {
     color: #f0adc0;
   }
-}
 
-html[data-theme="dark"] .vinyl-mini-bar {
-  background: rgba(34, 25, 31, 0.92);
-  border-color: #553f4b;
-  box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.65);
-}
-
-html[data-theme="dark"] .vinyl-mini-dock.is-playing .vinyl-mini-bar {
-  border-color: #d67e94;
-}
-
-@media (hover: hover) {
-  html[data-theme="dark"] button.vinyl-mini-btn.is-sculpted:hover .vinyl-mini-bar {
-    border-color: #8f5c6e;
+  html[data-theme="dark"] button.vinyl-inline-play-btn:hover:not(:disabled),
+  html[data-theme="dark"] button.vinyl-pill-play:hover:not(:disabled) {
+    background: #b34764;
   }
+}
+
+html[data-theme="dark"] .vinyl-pill-shell {
+  background: rgba(28, 20, 25, 0.9);
+  border-color: #4c3944;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.28),
+    0 12px 28px -12px rgba(0, 0, 0, 0.68);
+}
+
+html[data-theme="dark"] .vinyl-mini-pill.is-playing .vinyl-pill-shell {
+  border-color: #a6546b;
 }
 
 html[data-theme="dark"] .vinyl-mini-eq i {

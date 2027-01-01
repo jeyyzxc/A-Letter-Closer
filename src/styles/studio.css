@@ -10109,9 +10109,13 @@ button.vinyl-deck-hit:focus-visible {
 }
 .vinyl-micro-hint {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  font: 500 12.5px/1.2 var(--sans);
+  justify-content: center;
+  gap: 5px;
+  max-width: min(278px, 76vw);
+  text-align: center;
+  font: 500 12.5px/1.3 var(--sans);
   color: #6b4752;
   transition: color 0.15s ease;
 }
@@ -10131,142 +10135,138 @@ button.vinyl-deck-hit:focus-visible {
   }
 }
 .vinyl-audio-err {
-  margin: 0;
+  margin: 4px 0 0;
   font: 500 12px/1.3 var(--sans);
   color: #8a2338;
 }
+.vinyl-audio-err.is-inline {
+  padding: 0 15px 10px;
+  margin-top: -2px;
+}
 
-/* Sculptural Front-3/4 Open-Lid Walnut Mini Turntable Dock */
-.vinyl-mini-dock {
+/* Compact Horizontal Floating Mini-Turntable Pill (~54px, Opened Letter View) */
+.vinyl-mini-dock.vinyl-mini-pill {
   position: fixed;
   left: 18px;
   bottom: 18px;
   z-index: 38;
+  max-width: min(296px, calc(100vw - 36px));
 }
-button.vinyl-mini-btn.is-sculpted {
+.vinyl-pill-shell {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0;
+  gap: 10px;
+  height: 54px;
+  padding: 7px 10px 7px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(220, 200, 187, 0.92);
+  background: rgba(255, 253, 249, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 2px 6px rgba(48, 18, 28, 0.06),
+    0 12px 26px -14px rgba(48, 18, 28, 0.3);
+  transition: border-color 0.16s ease, box-shadow 0.18s ease;
+}
+.vinyl-mini-pill.is-playing .vinyl-pill-shell {
+  border-color: rgba(139, 64, 86, 0.56);
+  box-shadow:
+    0 2px 6px rgba(48, 18, 28, 0.08),
+    0 14px 28px -14px rgba(92, 34, 52, 0.36);
+}
+button.vinyl-pill-disc-hit {
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
   padding: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: 50%;
   background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-}
-@media (hover: hover) {
-  button.vinyl-mini-btn.is-sculpted:hover:not(:disabled) {
-    transform: translateY(-2px);
-  }
-}
-button.vinyl-mini-btn:focus-visible {
-  outline: 2px solid var(--wine);
-  outline-offset: 4px;
-}
-
-.vinyl-mini-stage {
-  position: relative;
-  width: 158px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  perspective: 440px;
-  margin-bottom: -3px;
-}
-.vinyl-mini-lid-pivot {
-  width: 158px;
-  margin-bottom: -17px;
-  transform-origin: center bottom;
-  transform: rotateX(-20deg);
-  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
-  z-index: 1;
-}
-@media (hover: hover) {
-  button.vinyl-mini-btn.is-sculpted:hover:not(:disabled) .vinyl-mini-lid-pivot {
-    transform: rotateX(-10deg);
-  }
-}
-.vinyl-mini-dock.is-playing .vinyl-mini-lid-pivot {
-  transform: rotateX(0deg);
-}
-.vinyl-mini-lid-svg {
-  width: 100%;
-  height: auto;
-  display: block;
-  filter: drop-shadow(0 6px 10px rgba(42, 18, 24, 0.14));
-}
-.vinyl-mini-body-svg {
-  position: relative;
-  z-index: 2;
-  width: 158px;
-  height: auto;
-  display: block;
-}
-
-/* Front-3/4 Tonearm Engage + Animated Spinning LP Glint & Strobe */
-.vinyl-mini-arm {
-  transform: rotate(15deg) translate(4.5px, -2.2px);
-  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.vinyl-mini-arm.is-engaged {
-  transform: rotate(-1.5deg) translate(0px, 0px);
-}
-.vinyl-mini-glint {
-  opacity: 0.55;
-  transform: translateX(0);
-}
-.vinyl-mini-dock.is-playing .vinyl-mini-glint {
-  animation: vinylMiniGlint 2.2s ease-in-out infinite alternate;
-}
-@keyframes vinylMiniGlint {
-  0% { transform: translateX(-10px); opacity: 0.48; }
-  50% { transform: translateX(10px); opacity: 0.85; }
-  100% { transform: translateX(-6px); opacity: 0.58; }
-}
-.vinyl-mini-dock.is-playing .vinyl-mini-strobe-dots {
-  animation: vinylMiniStrobe 0.55s linear infinite;
-}
-@keyframes vinylMiniStrobe {
-  from { transform: translateX(0); }
-  to { transform: translateX(10px); }
-}
-.vinyl-mini-dock.is-playing .vinyl-mini-label-dot {
-  animation: vinylLabelOrbit 1.8s ease-in-out infinite;
-}
-@keyframes vinylLabelOrbit {
-  0% { transform: translateX(0); opacity: 0.9; }
-  50% { transform: translateX(-16px); opacity: 0.35; }
-  100% { transform: translateX(0); opacity: 0.9; }
-}
-
-/* Sleek Frosted Editorial Track Bar Integrated Beneath Turntable */
-.vinyl-mini-bar {
-  position: relative;
-  z-index: 3;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-width: 158px;
-  max-width: 196px;
-  padding: 5px 6px 5px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(214, 193, 180, 0.92);
-  background: rgba(255, 253, 249, 0.94);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 12px 26px -14px rgba(48, 18, 28, 0.34);
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.16s ease;
 }
-.vinyl-mini-dock.is-playing .vinyl-mini-bar {
-  border-color: var(--wine);
-  box-shadow: 0 14px 28px -14px rgba(92, 34, 52, 0.4);
+.vinyl-pill-disc-svg {
+  width: 38px;
+  height: 38px;
+  display: block;
 }
 @media (hover: hover) {
-  button.vinyl-mini-btn.is-sculpted:hover .vinyl-mini-bar {
-    border-color: #bfa097;
+  button.vinyl-pill-disc-hit:hover:not(:disabled) {
+    transform: scale(1.04);
   }
 }
+button.vinyl-pill-disc-hit:focus-visible,
+button.vinyl-pill-play:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
+}
+.vinyl-pill-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+}
+.vinyl-pill-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+.vinyl-pill-title {
+  font: 600 12.5px/1.2 var(--sans);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vinyl-pill-sub {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  font: 400 11.5px/1.2 var(--sans);
+  color: #7c6066;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vinyl-pill-sub a.apple-music-micro {
+  font-size: 11px;
+}
+button.vinyl-pill-play {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--wine);
+  color: #fffaf5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+button.vinyl-pill-play svg {
+  width: 13.5px;
+  height: 13.5px;
+  fill: currentColor;
+}
+@media (hover: hover) {
+  button.vinyl-pill-play:hover:not(:disabled) {
+    background: #572635;
+    transform: scale(1.04);
+  }
+}
+
 .vinyl-mini-eq {
   display: inline-flex;
   align-items: flex-end;
@@ -10287,32 +10287,6 @@ button.vinyl-mini-btn:focus-visible {
 @keyframes vinylMiniEq {
   from { transform: scaleY(0.32); }
   to { transform: scaleY(1); }
-}
-.vinyl-mini-title {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  font: 600 12px/1.15 var(--sans);
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.vinyl-mini-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--wine);
-  color: #fffaf5;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.vinyl-mini-icon svg {
-  width: 11px;
-  height: 11px;
-  fill: currentColor;
 }
 .silk {
   position: absolute;
@@ -10973,9 +10947,18 @@ button.vinyl-mini-btn:focus-visible {
     font-size: 19px;
     max-width: 36%;
   }
-  .vinyl-mini-dock {
+  .vinyl-mini-dock.vinyl-mini-pill {
+    left: 12px;
     right: 12px;
     bottom: 12px;
+    max-width: none;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .vinyl-mini-dock.vinyl-mini-pill .vinyl-pill-shell {
+    pointer-events: auto;
+    max-width: min(320px, calc(100vw - 24px));
   }
   .catalog-head {
     margin-bottom: 14px;
@@ -11042,50 +11025,18 @@ button.vinyl-mini-btn:focus-visible {
   .keepsakes-media-band.is-cols-2 {
     grid-template-columns: minmax(0, 1fr);
   }
-  .vinyl-mini-dock {
+  .vinyl-mini-dock.vinyl-mini-pill {
     left: 12px;
     right: 12px;
     bottom: 12px;
+    max-width: none;
     display: flex;
     justify-content: center;
     pointer-events: none;
   }
-  .vinyl-mini-dock button.vinyl-mini-btn.is-sculpted {
+  .vinyl-mini-dock.vinyl-mini-pill .vinyl-pill-shell {
     pointer-events: auto;
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 7px 4px 9px;
-    border-radius: 999px;
-    border: 1px solid rgba(214, 193, 180, 0.92);
-    background: rgba(255, 253, 249, 0.94);
-    backdrop-filter: blur(12px);
-    box-shadow: 0 12px 26px -14px rgba(48, 18, 28, 0.34);
-    max-width: calc(100vw - 24px);
-  }
-  .vinyl-mini-dock.is-playing button.vinyl-mini-btn.is-sculpted {
-    border-color: var(--wine);
-  }
-  .vinyl-mini-stage {
-    width: 48px;
-    margin-bottom: 0;
-    flex-shrink: 0;
-  }
-  .vinyl-mini-lid-pivot {
-    width: 48px;
-    margin-bottom: -5px;
-  }
-  .vinyl-mini-body-svg {
-    width: 48px;
-  }
-  .vinyl-mini-bar {
-    min-width: 0;
-    max-width: 210px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    backdrop-filter: none;
-    box-shadow: none;
+    max-width: min(320px, calc(100vw - 24px));
   }
   .experience .open {
     margin-top: 16px;
@@ -11337,9 +11288,6 @@ button.vinyl-mini-btn:focus-visible {
   .vinyl-platter-spin,
   .vinyl-eq-bars i,
   .vinyl-mini-eq i,
-  .vinyl-mini-glint,
-  .vinyl-mini-strobe-dots,
-  .vinyl-mini-label-dot,
   .unbox-open-pill,
   .unbox-opened-shell,
   .voice-reel-spin,
@@ -11355,8 +11303,7 @@ button.vinyl-mini-btn:focus-visible {
     animation: none !important;
   }
   .vinyl-tonearm,
-  .vinyl-mini-lid-pivot,
-  .vinyl-mini-arm,
+  .vinyl-inline-arm,
   .photo-sleeve-peek-strip {
     transition: none !important;
   }
@@ -11426,14 +11373,10 @@ button.vinyl-mini-btn:focus-visible {
     0 1px 2px rgba(72, 34, 44, 0.03),
     0 6px 18px -12px rgba(72, 34, 44, 0.12);
   overflow: hidden;
+  transition: border-color 180ms ease;
 }
-.step5-song-credit-row {
-  padding: 6px 16px 10px;
-  border-top: 1px solid #f2e6dc;
-  background: #fcf8f3;
-}
-.step5-song-credit-row .song-credit {
-  margin: 0;
+.step5-turntable-card:has(.vinyl-mini-dock.is-playing) {
+  border-color: #c89ca4;
 }
 .step5-voice-wrap {
   width: 100%;
@@ -11450,7 +11393,7 @@ button.vinyl-mini-btn:focus-visible {
     0 6px 18px -12px rgba(72, 34, 44, 0.12);
 }
 
-/* Inline Sculpted Mini Vinyl Turntable Full-Width Editorial Card */
+/* Sleek Single-Row Editorial Audio Strip (Step 5 Preview) */
 .vinyl-mini-dock.is-inline {
   position: static;
   left: auto;
@@ -11458,44 +11401,53 @@ button.vinyl-mini-btn:focus-visible {
   bottom: auto;
   z-index: auto;
   width: 100%;
+  max-width: none;
   display: block;
   pointer-events: auto;
 }
-.vinyl-mini-dock.is-inline button.vinyl-mini-btn.is-sculpted {
-  width: 100%;
-  max-width: none;
-  min-height: 0;
-  flex-direction: row;
+.vinyl-inline-row {
+  display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px 16px;
-  border-radius: 14px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
+  padding: 12px 15px;
   text-align: left;
-  transition: background-color 180ms ease;
 }
-.step5-turntable-card:has(.vinyl-mini-dock.is-playing) {
-  border-color: #c89ca4;
+button.vinyl-inline-thumb-btn {
+  width: 52px;
+  height: 52px;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+.vinyl-inline-disc-svg {
+  width: 52px;
+  height: 52px;
+  display: block;
+}
+.vinyl-inline-arm {
+  transform: rotate(-10deg);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vinyl-mini-dock.is-inline.is-playing .vinyl-inline-arm {
+  transform: rotate(10deg);
 }
 @media (hover: hover) {
-  .vinyl-mini-dock.is-inline button.vinyl-mini-btn.is-sculpted:hover:not(:disabled) {
-    transform: none;
-    background: #fcf7f1;
+  button.vinyl-inline-thumb-btn:hover:not(:disabled) {
+    transform: scale(1.03);
   }
 }
-.vinyl-mini-dock.is-inline .vinyl-mini-stage {
-  width: 68px;
-  margin-bottom: 0;
-  flex-shrink: 0;
-}
-.vinyl-mini-dock.is-inline .vinyl-mini-lid-pivot {
-  width: 68px;
-  margin-bottom: -8px;
-}
-.vinyl-mini-dock.is-inline .vinyl-mini-body-svg {
-  width: 68px;
+button.vinyl-inline-thumb-btn:focus-visible,
+button.vinyl-inline-play-btn:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
 }
 .vinyl-inline-meta {
   flex: 1;
@@ -11511,24 +11463,36 @@ button.vinyl-mini-btn:focus-visible {
   min-width: 0;
 }
 .vinyl-mini-dock.is-inline .vinyl-mini-title {
-  font: 600 15px/1.2 var(--sans);
+  font: 600 14.5px/1.25 var(--sans);
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .vinyl-inline-sub {
-  font: 400 12.5px/1.2 var(--sans);
-  color: #775a60;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  font: 400 12.5px/1.25 var(--sans);
+  color: #74585f;
+}
+.vinyl-inline-artist {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.vinyl-inline-dot {
+  opacity: 0.55;
+  flex-shrink: 0;
 }
 .vinyl-inline-trackbar {
   position: relative;
   display: block;
   width: 100%;
-  height: 4px;
+  height: 3px;
   border-radius: 999px;
   background: #efe3d9;
   overflow: hidden;
@@ -11536,10 +11500,14 @@ button.vinyl-mini-btn:focus-visible {
 .vinyl-inline-trackbar-fill {
   display: block;
   height: 100%;
-  width: 24%;
+  width: 0%;
   border-radius: 999px;
-  background: #d2b6ae;
-  transition: width 260ms ease, background-color 200ms ease;
+  background: var(--wine);
+  transition: width 220ms linear, background-color 200ms ease;
+}
+.vinyl-mini-dock.is-inline:not(.has-progress):not(.is-playing) .vinyl-inline-trackbar-fill {
+  width: 18%;
+  background: #d5bbb2;
 }
 @keyframes vinylProgressGlide {
   0% {
@@ -11549,34 +11517,34 @@ button.vinyl-mini-btn:focus-visible {
     transform: translateX(340%);
   }
 }
-.vinyl-mini-dock.is-inline.is-playing .vinyl-inline-trackbar-fill {
+.vinyl-mini-dock.is-inline.is-playing:not(.has-progress) .vinyl-inline-trackbar-fill {
   width: 34%;
   background: var(--wine);
   animation: vinylProgressGlide 2.6s ease-in-out infinite;
 }
-.vinyl-inline-ctrl {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-.vinyl-mini-dock.is-inline .vinyl-mini-icon.is-inline-play {
+button.vinyl-inline-play-btn {
   width: 36px;
   height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
   background: var(--wine);
   color: #fffaf5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
   transition: background-color 160ms ease, transform 160ms ease;
 }
-.vinyl-mini-dock.is-inline .vinyl-mini-icon.is-inline-play svg {
+button.vinyl-inline-play-btn svg {
   width: 15px;
   height: 15px;
+  fill: currentColor;
 }
 @media (hover: hover) {
-  .vinyl-mini-dock.is-inline button.vinyl-mini-btn.is-sculpted:hover .vinyl-mini-icon.is-inline-play {
+  button.vinyl-inline-play-btn:hover:not(:disabled) {
     background: #572635;
     transform: scale(1.04);
   }
@@ -13147,7 +13115,7 @@ label.qr-recipient-toggle input[type="checkbox"] {
   .step5-pb-fit-box {
     transition: none;
   }
-  .vinyl-mini-dock.is-inline.is-playing .vinyl-inline-trackbar-fill {
+  .vinyl-mini-dock.is-inline.is-playing:not(.has-progress) .vinyl-inline-trackbar-fill {
     animation: none;
     width: 55%;
   }

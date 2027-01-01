@@ -338,13 +338,14 @@ export function Reveal({
             )}
           </div>
 
-          {/* Subtle Non-Overlapping Bottom-Left Mini Vinyl Dock (only when audio exists) */}
+          {/* Subtle Compact Floating Mini Vinyl Pill (only when audio exists) */}
           {soundtrack && (
             <VinylTurntable
               soundtrack={soundtrack}
               playing={audioCtrl.playing}
               loading={audioCtrl.loading}
               audioError={audioCtrl.audioError}
+              progress={audioCtrl.progress || 0}
               onToggle={audioCtrl.toggle}
               paper={letter?.paper || design?.paper}
               seal={letter?.seal || design?.seal}

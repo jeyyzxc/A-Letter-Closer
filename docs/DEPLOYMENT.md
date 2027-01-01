@@ -4,7 +4,7 @@ The A Letter Closer launch uses an empty production database. Keep the existing 
 
 ## 1. Check the source locally
 
-Use Node.js 22.14 or newer within 22.x, npm and a current PostgreSQL `psql` client. From a clean extraction use the following commands.
+Use Node.js 26.x, npm and a current PostgreSQL `psql` client. From a clean extraction use the following commands.
 
 ```sh
 npm ci --include=optional
@@ -107,7 +107,7 @@ git push -u origin main
 
 Stop before committing if there are personal images, database files, backups, runtime environment files, secret keys or user data. Only the synthetic screenshots and brand assets belong in the repository.
 
-2. Vercel → Add New Project → import only that repository. Use the repository root, Vite preset, Node 22.x, `npm ci --include=optional`, `npm run build`, output `dist`. The [Node function](https://vercel.com/docs/functions/runtimes/node-js) at `api/[action].js` serves single-segment API paths. React uses hash navigation. No wildcard SPA rewrite should intercept `/api/*`.
+2. Vercel → Add New Project → import only that repository. Use the repository root, Vite preset, Node.js 26.x, `npm ci --include=optional`, `npm run build`, output `dist`. Keep the [Node.js version in Vercel](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) aligned with `engines.node` in `package.json`, which takes precedence for builds and functions. The [Node function](https://vercel.com/docs/functions/runtimes/node-js) at `api/[action].js` serves single-segment API paths. React uses hash navigation. No wildcard SPA rewrite should intercept `/api/*`.
 3. **Connecting GitHub can automatically deploy.** For an approved preview-only trial use a separate protected Vercel project and synthetic database. In its Production scope use an isolated database bound to `production` containing fictional data only, or leave the Production scope unconfigured and test a nonproduction branch with the Preview credentials. Keep deployment protection enabled. Never expose live credentials on a preview. See [Vercel environments](https://vercel.com/docs/deployments/environments) and [GitHub integration](https://vercel.com/docs/git/vercel-for-github).
 4. Execute the [hosted acceptance checklist](VERIFICATION.md) on an approved preview. For live cutover use the private production project and stable HTTPS domain with the production environment variables. Deploy from the approved main commit only after data verification, backup, monitoring, and release approval. Set branch protections and disable unintended auto-deployments. Changes to secrets require a new deployment.
 5. Confirm `GET /api/health` returns `{"ok":true}`. Check [cron authentication](https://vercel.com/docs/cron-jobs/manage-cron-jobs) and configure the [backup and monitoring runner](SECURITY-RECOVERY.md) separately. Repeat the hosted smoke tests and document results before opening traffic.

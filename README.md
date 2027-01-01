@@ -4,7 +4,7 @@
 
 ## Run locally
 
-Use Node.js 22.14+ within 22.x and npm. For local SQLite development keep cloud settings out of your shell. From this folder run
+Use Node.js 26.x and npm. For local SQLite development keep cloud settings out of your shell. From this folder run
 
 ```sh
 npm ci

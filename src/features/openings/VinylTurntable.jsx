@@ -5,7 +5,7 @@ import { MUSICBOX_MELODIES } from "../../../shared/gifts.mjs";
 import { createMusicBoxPlayer } from "../gifts/musicBoxAudio";
 import { claimAudioFocus, subscribeAudioYield } from "../media/audioCoordinator";
 import { useSongPlayer } from "../media/useSongPlayer";
-import { ExplicitBadge, SongCredit } from "../media/MusicPanel";
+import { AppleMusicLink, ExplicitBadge } from "../media/MusicPanel";
 import { resolveSongDescriptor } from "../../../shared/music.mjs";
 
 async function fetchAudioBlob({ key, id, token, size = 0, mime = "audio/webm" }) {
@@ -118,7 +118,7 @@ function formatSec(sec) {
  * Strictly plays ONLY on explicit user click/tap (never autoplays, never fetches on mount).
  */
 export function useLetterSoundtrack({ soundtrack, letterId, token }) {
-  const songPlayer = useSongPlayer();
+  const songPlayer = useSongPlayer(true);
   const isSong = soundtrack?.kind === "song";
   const songKey = isSong ? soundtrack.id : "";
   useEffect(() => songPlayer.stop, [songKey, songPlayer.stop]);
@@ -227,28 +227,94 @@ export function useLetterSoundtrack({ soundtrack, letterId, token }) {
       toggle: () => songPlayer.toggle(soundtrack),
     };
   }
-  return { playing, loading, audioError, toggle, stop };
+  return { playing, loading, audioError, progress: 0, toggle, stop };
+}
+
+function MiniVinylDiscSvg({ uid, artworkUrl, labelTint, accentTint, framed = false }) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      className={framed ? "vinyl-inline-disc-svg" : "vinyl-pill-disc-svg"}
+      aria-hidden="true"
+      shapeRendering="geometricPrecision"
+    >
+      <defs>
+        <radialGradient id={`${uid}-dlp`} cx="45%" cy="42%" r="58%">
+          <stop offset="0%" stopColor="#2d2a33" />
+          <stop offset="45%" stopColor="#141218" />
+          <stop offset="100%" stopColor="#0a090d" />
+        </radialGradient>
+        <linearGradient id={`${uid}-dsheen`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="46%" stopColor="#ffffff" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id={`${uid}-dart-clip`}>
+          <circle cx="24" cy="24" r="9.8" />
+        </clipPath>
+      </defs>
+      {framed && (
+        <>
+          <rect x="1" y="1" width="46" height="46" rx="9" fill="#5e361e" stroke="#361c0d" strokeWidth="1" />
+          <rect x="4" y="4" width="40" height="40" rx="6" fill="#18151b" />
+        </>
+      )}
+      <g className="vinyl-platter-spin" style={{ transformOrigin: "24px 24px" }}>
+        <circle cx="24" cy="24" r={framed ? 17.5 : 21.5} fill={`url(#${uid}-dlp)`} stroke="#36323c" strokeWidth="0.7" />
+        <circle cx="24" cy="24" r={framed ? 15 : 18.4} fill="none" stroke="#ffffff" strokeOpacity="0.09" strokeWidth="0.6" />
+        <circle cx="24" cy="24" r={framed ? 12.6 : 15.2} fill="none" stroke="#ffffff" strokeOpacity="0.07" strokeWidth="0.6" />
+        <circle cx="24" cy="24" r="10.2" fill={labelTint} stroke={accentTint} strokeWidth="1" />
+        {artworkUrl ? (
+          <image
+            href={artworkUrl}
+            x="14.2"
+            y="14.2"
+            width="19.6"
+            height="19.6"
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${uid}-dart-clip)`}
+          />
+        ) : (
+          <>
+            <circle cx="24" cy="24" r="7.2" fill="none" stroke={accentTint} strokeOpacity="0.34" strokeWidth="0.6" />
+            <circle cx="24" cy="18.2" r="1" fill={accentTint} />
+          </>
+        )}
+        <circle cx="24" cy="24" r="2.2" fill="#e6e2dc" stroke="#3e3936" strokeWidth="0.6" />
+        <circle cx="23.5" cy="23.5" r="0.7" fill="#ffffff" />
+      </g>
+      <path
+        d={framed ? "M24,24 L11,11 A17.5,17.5 0 0,1 22,6.5 Z" : "M24,24 L8.5,8.5 A21.5,21.5 0 0,1 21,2.5 Z"}
+        fill={`url(#${uid}-dsheen)`}
+        pointerEvents="none"
+      />
+      {framed && (
+        <g className="vinyl-inline-arm" style={{ transformOrigin: "39px 10px" }}>
+          <circle cx="39" cy="10" r="2.7" fill="#b7b2aa" stroke="#221f25" strokeWidth="0.7" />
+          <path d="M39,10 L38.5,24 Q38,31 33.5,35.5" fill="none" stroke="#dbd7d0" strokeWidth="1.4" strokeLinecap="round" />
+          <rect x="31.5" y="34.5" width="3.2" height="4.4" rx="0.8" transform="rotate(24 33 36.5)" fill={accentTint} />
+        </g>
+      )}
+    </svg>
+  );
 }
 
 /**
- * Realistic Vintage Wooden Vinyl Turntable:
- * - `variant="stage"`: Elevated top-down hi-fi walnut turntable with bookmatched grain,
- *   brushed gunmetal chassis, strobe-lit aluminum platter, soft-specular micro-grooved LP,
- *   stationery-matched center record label, and articulated chrome S-tonearm with cast shadow.
- * - `variant="mini"`: Sculptural front-3/4 walnut turntable inspired by classic open-lid
- *   audiophile decks — hinged translucent smoked-acrylic dust cover (lifts smoothly when
- *   playing), brushed machined-aluminum platter edge, spinning foreshortened vinyl LP,
- *   articulated tonearm, walnut cabinet with isolation feet, and sleek integrated control bar.
+ * Realistic Vintage Wooden Vinyl Turntable & Compact Editorial Audio Players:
+ * - `variant="stage"`: Elevated top-down hi-fi walnut turntable for Step 4 / Receiver sealed stage.
+ * - `variant="inline"`: Sleek, single-row editorial audio strip for Step 5 Preview (inline `Artist · Apple Music ↗`).
+ * - `variant="mini"`: Compact horizontal floating pill (~54px) with spinning mini vinyl LP for opened letters.
  */
 export function VinylTurntable({
   soundtrack,
   playing,
   loading = false,
   audioError = false,
+  progress = 0,
   onToggle,
   paper = "Cream",
   seal = "Bordeaux",
-  variant = "stage", // "stage" | "mini"
+  variant = "stage", // "stage" | "inline" | "mini"
 }) {
   const uid = useId().replace(/:/g, "");
   const labelTint = useMemo(
@@ -262,397 +328,148 @@ export function VinylTurntable({
 
   if (!soundtrack) return null;
 
-  const isMini = variant === "mini" || variant === "inline";
-  const isInline = variant === "inline";
+  const isAppleSong =
+    soundtrack.kind === "song" &&
+    (soundtrack.provider === "apple" || soundtrack.trackViewUrl?.includes("apple.com"));
   const ctaLabel = loading ? "Loading…" : playing ? "Pause" : "Play";
-  const inlineSub =
+  const artistText =
     soundtrack.kind === "song"
-      ? soundtrack.artist || "30s soundtrack clip"
+      ? soundtrack.artist || ""
       : soundtrack.kind === "musicBox"
         ? "Music box soundtrack"
         : soundtrack.subtitle || "Voice soundtrack";
+  const hasRealProgress = soundtrack.kind === "song" && (playing || progress > 0);
+  const progressWidth = hasRealProgress
+    ? `${Math.max(4, Math.min(100, Math.round(progress * 100)))}%`
+    : undefined;
 
-  if (isMini) {
-    const Wrapper = isInline ? "div" : "aside";
+  // Compact Horizontal Floating Mini-Turntable Pill (Opened Letter View)
+  if (variant === "mini") {
     return (
-      <Wrapper
-        className={`vinyl-mini-dock is-sculpted${isInline ? " is-inline" : ""}${playing ? " is-playing" : ""}`}
-        aria-label={isInline ? undefined : "Letter soundtrack player"}
+      <aside
+        className={`vinyl-mini-dock vinyl-mini-pill${playing ? " is-playing" : ""}`}
+        aria-label="Letter soundtrack player"
       >
-        <button
-          type="button"
-          className="vinyl-mini-btn is-sculpted"
-          aria-pressed={playing}
-          aria-label={playing ? `Pause ${soundtrack.title}` : `Play ${soundtrack.title}`}
-          disabled={loading}
-          onClick={onToggle}
-        >
-          {/* Sculptural Front-3/4 Walnut Turntable with Hinged Smoked-Acrylic Dust Cover */}
-          <span className="vinyl-mini-stage" aria-hidden="true">
-            <span className="vinyl-mini-lid-pivot">
-              {/* Hinged Translucent Smoked-Acrylic Dust Cover */}
-              <svg
-                viewBox="0 0 180 78"
-                className="vinyl-mini-lid-svg"
-                shapeRendering="geometricPrecision"
-              >
-                <defs>
-                  <linearGradient id={`${uid}-lid-tint`} x1="0" y1="0" x2="0.15" y2="1">
-                    <stop offset="0%" stopColor="#9c8a7c" stopOpacity="0.34" />
-                    <stop offset="16%" stopColor="#d8cbc0" stopOpacity="0.22" />
-                    <stop offset="68%" stopColor="#c7b8aa" stopOpacity="0.26" />
-                    <stop offset="100%" stopColor="#7a685b" stopOpacity="0.36" />
-                  </linearGradient>
-                  <linearGradient id={`${uid}-lid-top`} x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0%" stopColor="#b09e8e" stopOpacity="0.46" />
-                    <stop offset="50%" stopColor="#ede4da" stopOpacity="0.36" />
-                    <stop offset="100%" stopColor="#9f8c7c" stopOpacity="0.46" />
-                  </linearGradient>
-                  <linearGradient id={`${uid}-lid-sheen`} x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
-                    <stop offset="42%" stopColor="#ffffff" stopOpacity="0.32" />
-                    <stop offset="54%" stopColor="#ffffff" stopOpacity="0.06" />
-                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
+        <div className="vinyl-pill-shell">
+          <button
+            type="button"
+            className="vinyl-pill-disc-hit"
+            aria-pressed={playing}
+            aria-label={playing ? `Pause ${soundtrack.title}` : `Play ${soundtrack.title}`}
+            disabled={loading}
+            onClick={onToggle}
+          >
+            <MiniVinylDiscSvg
+              uid={uid}
+              artworkUrl={soundtrack.artworkUrl}
+              labelTint={labelTint}
+              accentTint={accentTint}
+            />
+          </button>
 
-                {/* Top angled acrylic roof lip */}
-                <polygon
-                  points="18,4 162,4 168,14 12,14"
-                  fill={`url(#${uid}-lid-top)`}
-                  stroke="#3a2f2e"
-                  strokeOpacity="0.58"
-                  strokeWidth="1"
-                  strokeLinejoin="round"
-                />
-                {/* Main smoked-acrylic back/front shield */}
-                <polygon
-                  points="12,14 168,14 162,76 18,76"
-                  fill={`url(#${uid}-lid-tint)`}
-                  stroke="#382d2d"
-                  strokeOpacity="0.62"
-                  strokeWidth="1.1"
-                  strokeLinejoin="round"
-                />
-                {/* Diagonal soft window reflection across smoked acrylic */}
-                <polygon
-                  points="32,15 74,15 44,75 20,75"
-                  fill={`url(#${uid}-lid-sheen)`}
-                />
-                <polygon
-                  points="118,15 138,15 120,75 104,75"
-                  fill="#ffffff"
-                  fillOpacity="0.11"
-                />
-                {/* Inner beveled acrylic side edges */}
-                <line x1="18" y1="5" x2="21" y2="75" stroke="#ffffff" strokeOpacity="0.34" strokeWidth="0.9" />
-                <line x1="162" y1="5" x2="159" y2="75" stroke="#362826" strokeOpacity="0.22" strokeWidth="0.9" />
-                {/* Classic minimalist center smoked badge tab (no brand text) */}
-                <rect
-                  x="81"
-                  y="36"
-                  width="18"
-                  height="6"
-                  rx="1.2"
-                  fill="#292224"
-                  fillOpacity="0.82"
-                  stroke="#8b7b72"
-                  strokeOpacity="0.45"
-                  strokeWidth="0.6"
-                />
-                <line x1="85" y1="39" x2="95" y2="39" stroke="#d5c2a8" strokeOpacity="0.65" strokeWidth="0.8" />
-                {/* Dual metallic back lid hinges */}
-                <rect x="33" y="70" width="13" height="7" rx="1.2" fill="#4f4844" stroke="#251f1d" strokeWidth="0.7" />
-                <rect x="134" y="70" width="13" height="7" rx="1.2" fill="#4f4844" stroke="#251f1d" strokeWidth="0.7" />
-              </svg>
-            </span>
-
-            {/* Front-3/4 Walnut Cabinet, Brushed Aluminum Platter, Spinning LP & Tonearm */}
-            <svg
-              viewBox="0 0 180 68"
-              className="vinyl-mini-body-svg"
-              shapeRendering="geometricPrecision"
-            >
-              <defs>
-                {/* Warm American walnut top deck */}
-                <linearGradient id={`${uid}-wtop`} x1="0" y1="0" x2="1" y2="0.4">
-                  <stop offset="0%" stopColor="#94603e" />
-                  <stop offset="45%" stopColor="#7c4b2d" />
-                  <stop offset="100%" stopColor="#653920" />
-                </linearGradient>
-                {/* Rich horizontal-grain walnut front fascia */}
-                <linearGradient id={`${uid}-wfront`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#7a492b" />
-                  <stop offset="32%" stopColor="#65391f" />
-                  <stop offset="78%" stopColor="#4f2a15" />
-                  <stop offset="100%" stopColor="#3c1f0e" />
-                </linearGradient>
-                {/* Machined brushed-silver aluminum platter edge */}
-                <linearGradient id={`${uid}-alu`} x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#767370" />
-                  <stop offset="18%" stopColor="#ece9e4" />
-                  <stop offset="38%" stopColor="#a7a4a0" />
-                  <stop offset="62%" stopColor="#e6e3dd" />
-                  <stop offset="84%" stopColor="#85817e" />
-                  <stop offset="100%" stopColor="#5c5957" />
-                </linearGradient>
-                {/* Foreshortened glossy black vinyl LP */}
-                <linearGradient id={`${uid}-vlp`} x1="0" y1="0" x2="1" y2="0.3">
-                  <stop offset="0%" stopColor="#121115" />
-                  <stop offset="28%" stopColor="#2c2a32" />
-                  <stop offset="50%" stopColor="#100f13" />
-                  <stop offset="76%" stopColor="#29272f" />
-                  <stop offset="100%" stopColor="#0c0b0e" />
-                </linearGradient>
-                {/* Brushed brass hardware */}
-                <linearGradient id={`${uid}-mbrass`} x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#f0d79d" />
-                  <stop offset="55%" stopColor="#bd914d" />
-                  <stop offset="100%" stopColor="#7f5b25" />
-                </linearGradient>
-                {/* Soft contact shadow beneath isolation feet */}
-                <radialGradient id={`${uid}-mshad`} cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#2b141c" stopOpacity="0.32" />
-                  <stop offset="72%" stopColor="#2b141c" stopOpacity="0.1" />
-                  <stop offset="100%" stopColor="#2b141c" stopOpacity="0" />
-                </radialGradient>
-                <clipPath id={`${uid}-platter-clip`}>
-                  <ellipse cx="76" cy="24" rx="50" ry="11.5" />
-                </clipPath>
-                <clipPath id={`${uid}-mini-art-clip`}>
-                  <ellipse cx="76" cy="23.2" rx="17" ry="3.7" />
-                </clipPath>
-              </defs>
-
-              {/* Soft Grounded Desk Contact Shadow */}
-              <ellipse cx="90" cy="63" rx="80" ry="4.5" fill={`url(#${uid}-mshad)`} />
-
-              {/* Matte-Black Low-Profile Isolation Feet */}
-              <path d="M23,55 L39,55 L37.5,61 Q31,62.5 24.5,61 Z" fill="#1b191d" stroke="#0d0c0f" strokeWidth="0.7" />
-              <line x1="25" y1="57.5" x2="37" y2="57.5" stroke="#454149" strokeWidth="0.7" />
-              <path d="M141,55 L157,55 L155.5,61 Q149,62.5 142.5,61 Z" fill="#1b191d" stroke="#0d0c0f" strokeWidth="0.7" />
-              <line x1="143" y1="57.5" x2="155" y2="57.5" stroke="#454149" strokeWidth="0.7" />
-
-              {/* Walnut Plinth Top Perspective Plane */}
-              <polygon
-                points="18,16 162,16 173,36 7,36"
-                fill={`url(#${uid}-wtop)`}
-                stroke="#3d2111"
-                strokeWidth="0.9"
-                strokeLinejoin="round"
-              />
-              {/* Dark recessed brushed deck inlay plate on top surface */}
-              <polygon
-                points="23,18.5 157,18.5 165.5,33.5 14.5,33.5"
-                fill="#1d1b20"
-                stroke="#111013"
-                strokeWidth="0.8"
-              />
-              {/* Subtle brushed metallic deck trim line */}
-              <line x1="16" y1="33" x2="164" y2="33" stroke="#ffffff" strokeOpacity="0.1" strokeWidth="0.7" />
-
-              {/* Walnut Front Fascia */}
-              <rect
-                x="7"
-                y="36"
-                width="166"
-                height="20"
-                rx="2.4"
-                fill={`url(#${uid}-wfront)`}
-                stroke="#341a0c"
-                strokeWidth="1"
-              />
-              {/* Top front bevel highlight */}
-              <line x1="8" y1="36.8" x2="172" y2="36.8" stroke="#c8926a" strokeOpacity="0.48" strokeWidth="0.9" />
-              {/* Organic horizontal walnut grain lines */}
-              <g stroke="#2a1308" strokeOpacity="0.28" strokeWidth="0.75" fill="none">
-                <path d="M9,41 Q52,39.5 96,41.5 T171,40.5" />
-                <path d="M9,46 Q62,48 114,45.5 T171,47" />
-                <path d="M9,51.5 Q46,50.5 88,52.5 T171,51" />
-              </g>
-              {/* Recessed minimalist brass center emblem plate (no trademark text) */}
-              <rect
-                x="80"
-                y="43.5"
-                width="20"
-                height="5"
-                rx="1"
-                fill="#221918"
-                stroke={`url(#${uid}-mbrass)`}
-                strokeWidth="0.75"
-              />
-              <circle cx="90" cy="46" r="1.2" fill={`url(#${uid}-mbrass)`} />
-              <line x1="83.5" y1="46" x2="87.2" y2="46" stroke="#d8b371" strokeOpacity="0.7" strokeWidth="0.6" />
-              <line x1="92.8" y1="46" x2="96.5" y2="46" stroke="#d8b371" strokeOpacity="0.7" strokeWidth="0.6" />
-
-              {/* Subtle Front Warm-Amber Power LED Indicator */}
-              <circle
-                cx="162"
-                cy="46"
-                r="1.9"
-                fill={playing ? "#f6c667" : "#402b24"}
-                stroke="#1d110c"
-                strokeWidth="0.6"
-              />
-              {playing && (
-                <circle cx="162" cy="46" r="4.5" fill="#f7c86b" opacity="0.34" />
-              )}
-
-              {/* Machined Silver Aluminum Platter Cylinder (side wall + bevel) */}
-              <path
-                d="M25,24 L25,29.8 A51,11.8 0 0 0 127,29.8 L127,24 Z"
-                fill={`url(#${uid}-alu)`}
-                stroke="#3a3736"
-                strokeWidth="0.7"
-              />
-              {/* Animated strobe-rim sheen dots along aluminum platter edge */}
-              <g className="vinyl-mini-strobe-dots" opacity="0.45">
-                {[34, 44, 54, 64, 74, 84, 94, 104, 114].map((dx) => (
-                  <rect key={dx} x={dx} y="27.2" width="2.4" height="1.2" rx="0.5" fill="#2d2b2e" />
-                ))}
-              </g>
-
-              {/* Black Rubber Platter Rim & Foreshortened Vinyl LP */}
-              <ellipse cx="76" cy="24" rx="51" ry="11.8" fill="#17161a" stroke="#5a585c" strokeWidth="0.65" />
-              <ellipse cx="76" cy="23.2" rx="49.5" ry="11" fill={`url(#${uid}-vlp)`} />
-              {/* Concentric foreshortened LP grooves */}
-              <ellipse cx="76" cy="23.2" rx="44" ry="9.5" fill="none" stroke="#ffffff" strokeOpacity="0.11" strokeWidth="0.65" />
-              <ellipse cx="76" cy="23.2" rx="37" ry="7.9" fill="none" stroke="#ffffff" strokeOpacity="0.08" strokeWidth="0.6" />
-              <ellipse cx="76" cy="23.2" rx="30" ry="6.2" fill="none" stroke="#ffffff" strokeOpacity="0.1" strokeWidth="0.6" />
-
-              {/* Animated Rotating Groove Light Glint when Playing */}
-              <g clipPath={`url(#${uid}-platter-clip)`} className="vinyl-mini-glint">
-                <polygon points="36,12 52,12 72,36 56,36" fill="#ffffff" fillOpacity="0.16" />
-                <polygon points="94,12 106,12 122,36 110,36" fill="#ffffff" fillOpacity="0.12" />
-              </g>
-
-              {/* Stationery-Tinted or Album-Cover Elliptical Center Record Label + Chrome Spindle */}
-              <ellipse cx="76" cy="23.2" rx="18" ry="4.2" fill={labelTint} stroke={accentTint} strokeWidth="1.2" />
-              {soundtrack.artworkUrl ? (
-                <image
-                  href={soundtrack.artworkUrl}
-                  x="58"
-                  y="19"
-                  width="36"
-                  height="8.4"
-                  preserveAspectRatio="xMidYMid slice"
-                  clipPath={`url(#${uid}-mini-art-clip)`}
-                />
-              ) : (
-                <>
-                  <ellipse cx="76" cy="23.2" rx="13" ry="2.8" fill="none" stroke={accentTint} strokeOpacity="0.38" strokeWidth="0.5" />
-                  {/* Subtle moving label highlight dot while spinning */}
-                  <circle cx="84" cy="22.8" r="1" fill={accentTint} className="vinyl-mini-label-dot" />
-                </>
-              )}
-              {/* Gleaming vertical chrome center spindle pin */}
-              <rect x="74.9" y="18.6" width="2.2" height="5" rx="1" fill="#e6e3de" stroke="#45413e" strokeWidth="0.5" />
-              <circle cx="76" cy="18.8" r="0.9" fill="#ffffff" />
-
-              {/* Right-Side Deck Controls (Tiny Speed Knob & Cue Post) */}
-              <ellipse cx="151" cy="29.5" rx="5.2" ry="2.2" fill={`url(#${uid}-alu)`} stroke="#1d1b20" strokeWidth="0.7" />
-              <rect x="145.8" y="27.2" width="10.4" height="2.4" rx="1" fill="#c9c5be" stroke="#2c2a2e" strokeWidth="0.55" />
-
-              {/* Front-3/4 Articulated Tonearm Assembly */}
-              {/* Gimbal base pedestal */}
-              <ellipse cx="143" cy="20.5" rx="7.5" ry="3.4" fill="#2c2930" stroke="#111014" strokeWidth="0.7" />
-              <rect x="139" y="14.5" width="8" height="6" rx="2" fill="#3a373f" stroke="#16151a" strokeWidth="0.65" />
-              {/* Counterweight cylinder behind pivot */}
-              <ellipse cx="149.5" cy="15.2" rx="4.2" ry="3.2" fill={`url(#${uid}-alu)`} stroke="#2a282c" strokeWidth="0.65" />
-              {/* Pivoting Chrome Tonearm Tube & Headshell */}
-              <g className={`vinyl-mini-arm${playing ? " is-engaged" : ""}`} style={{ transformOrigin: "142px 17px" }}>
-                {/* Subtle arm shadow */}
-                <path
-                  d="M142,18.5 Q134,24.5 117,27.5"
-                  fill="none"
-                  stroke="#09080b"
-                  strokeOpacity="0.45"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                />
-                {/* Brushed silver arm tube */}
-                <path
-                  d="M142,16.5 Q134,22.5 117,25.2"
-                  fill="none"
-                  stroke="#ddd9d2"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M142,16 Q134,22 117,24.7"
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeOpacity="0.6"
-                  strokeWidth="0.7"
-                  strokeLinecap="round"
-                />
-                {/* Sculpted cartridge headshell & tiny burgundy stylus */}
-                <g transform="translate(115, 25.4) rotate(-8)">
-                  <rect x="-5.5" y="-2.2" width="8" height="4.2" rx="1.1" fill="#232127" stroke="#85817e" strokeWidth="0.6" />
-                  <rect x="-4.5" y="1.4" width="3" height="2" rx="0.6" fill={accentTint} />
-                </g>
-              </g>
-              {/* Gimbal top cap */}
-              <circle cx="142.5" cy="16" r="2.6" fill="#524f57" stroke="#c8c4be" strokeWidth="0.65" />
-            </svg>
-          </span>
-
-          {/* Sleek Integrated Editorial Track Strip */}
-          {isInline ? (
-            <span className="vinyl-inline-meta">
-              <span className="vinyl-inline-copy">
-                <span className="music-title-row">
-                  <strong className="vinyl-mini-title" dir="auto">
-                    {loading ? "Loading…" : soundtrack.title}
-                  </strong>
-                  {soundtrack.isExplicit && <ExplicitBadge />}
-                </span>
-                <span className="vinyl-inline-sub" dir="auto">
-                  {inlineSub}
-                </span>
-              </span>
-              <span className="vinyl-inline-trackbar" aria-hidden="true">
-                <span className="vinyl-inline-trackbar-fill" />
-              </span>
-            </span>
-          ) : (
-            <span className="vinyl-mini-bar">
-              {playing && (
-                <span className="vinyl-mini-eq" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              )}
-              <span className="vinyl-mini-title">{loading ? "Loading…" : soundtrack.title}</span>
+          <div className="vinyl-pill-meta">
+            <span className="vinyl-pill-title-row">
+              <strong className="vinyl-pill-title" dir="auto">
+                {loading ? "Loading…" : soundtrack.title}
+              </strong>
               {soundtrack.isExplicit && <ExplicitBadge />}
-              <span className="vinyl-mini-icon" aria-hidden="true">
-                {playing ? <Pause /> : <Play />}
-              </span>
             </span>
-          )}
-          {isInline && (
-            <span className="vinyl-inline-ctrl" aria-hidden="true">
-              {playing && (
-                <span className="vinyl-mini-eq">
-                  <i />
-                  <i />
-                  <i />
-                </span>
+            <span className="vinyl-pill-sub">
+              {isAppleSong ? (
+                <AppleMusicLink track={soundtrack} />
+              ) : (
+                <span>{artistText}</span>
               )}
-              <span className="vinyl-mini-icon is-inline-play">
-                {playing ? <Pause /> : <Play />}
-              </span>
             </span>
-          )}
-        </button>
-        {!isInline && soundtrack.kind === "song" && (
-          <div className="vinyl-mini-credit">
-            <SongCredit track={soundtrack} compact />
           </div>
+
+          <button
+            type="button"
+            className="vinyl-pill-play"
+            aria-pressed={playing}
+            aria-label={playing ? `Pause ${soundtrack.title}` : `Play ${soundtrack.title}`}
+            disabled={loading}
+            onClick={onToggle}
+          >
+            {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+          </button>
+        </div>
+        {audioError && (
+          <p role="status" className="vinyl-audio-err">
+            Playback unavailable. Try again.
+          </p>
         )}
-        {audioError && <p role="status" className="vinyl-audio-err">Playback unavailable. Try again.</p>}
-      </Wrapper>
+      </aside>
+    );
+  }
+
+  // Sleek Single-Row Editorial Audio Strip (Step 5 Preview)
+  if (variant === "inline") {
+    return (
+      <div
+        className={`vinyl-mini-dock is-inline${playing ? " is-playing" : ""}${hasRealProgress ? " has-progress" : ""}`}
+      >
+        <div className="vinyl-inline-row">
+          <button
+            type="button"
+            className="vinyl-inline-thumb-btn"
+            aria-pressed={playing}
+            aria-label={playing ? `Pause ${soundtrack.title}` : `Play ${soundtrack.title}`}
+            disabled={loading}
+            onClick={onToggle}
+          >
+            <MiniVinylDiscSvg
+              uid={uid}
+              artworkUrl={soundtrack.artworkUrl}
+              labelTint={labelTint}
+              accentTint={accentTint}
+              framed
+            />
+          </button>
+
+          <div className="vinyl-inline-meta">
+            <div className="vinyl-inline-copy">
+              <span className="music-title-row">
+                <strong className="vinyl-mini-title" dir="auto">
+                  {loading ? "Loading…" : soundtrack.title}
+                </strong>
+                {soundtrack.isExplicit && <ExplicitBadge />}
+              </span>
+              <span className="vinyl-inline-sub" dir="auto">
+                {artistText && <span className="vinyl-inline-artist">{artistText}</span>}
+                {artistText && isAppleSong && (
+                  <span className="vinyl-inline-dot" aria-hidden="true">
+                    ·
+                  </span>
+                )}
+                {isAppleSong && <AppleMusicLink track={soundtrack} />}
+              </span>
+            </div>
+            <span className="vinyl-inline-trackbar" aria-hidden="true">
+              <span
+                className="vinyl-inline-trackbar-fill"
+                style={progressWidth ? { width: progressWidth } : undefined}
+              />
+            </span>
+          </div>
+
+          <button
+            type="button"
+            className="vinyl-inline-play-btn"
+            aria-pressed={playing}
+            aria-label={playing ? `Pause ${soundtrack.title}` : `Play ${soundtrack.title}`}
+            disabled={loading}
+            onClick={onToggle}
+          >
+            {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+          </button>
+        </div>
+        {audioError && (
+          <p role="status" className="vinyl-audio-err is-inline">
+            Playback unavailable. Try again.
+          </p>
+        )}
+      </div>
     );
   }
 
@@ -1056,10 +873,27 @@ export function VinylTurntable({
         </svg>
 
         <span className="vinyl-micro-hint">
-          <span className="vinyl-micro-action">{ctaLabel}</span>
-          <span className="vinyl-micro-sep" aria-hidden="true">·</span>
-          <span className="vinyl-micro-track">{soundtrack.title}</span>
+          {playing && (
+            <span className="vinyl-mini-eq" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
+          <span className="vinyl-micro-action" dir="auto">
+            {loading ? "Loading…" : soundtrack.title}
+          </span>
           {soundtrack.isExplicit && <ExplicitBadge />}
+          {soundtrack.artist && (
+            <>
+              <span className="vinyl-micro-sep" aria-hidden="true">
+                —
+              </span>
+              <span className="vinyl-micro-track" dir="auto">
+                {soundtrack.artist}
+              </span>
+            </>
+          )}
         </span>
       </button>
       {audioError && (

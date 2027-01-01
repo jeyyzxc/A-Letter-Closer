@@ -41,7 +41,7 @@ import { PhotoboothStudioModal } from "./media/PhotoboothStudioModal";
 import { VoiceNoteRecorder } from "./media/VoiceNoteRecorder";
 import { VoiceNoteKeepsake } from "./media/VoiceNoteKeepsake";
 import { VideoNoteKeepsake } from "./media/VideoNoteKeepsake";
-import { MusicPanel, SongCredit } from "./media/MusicPanel";
+import { MusicPanel } from "./media/MusicPanel";
 import {
   VinylTurntable,
   resolveLetterSoundtrack,
@@ -360,16 +360,12 @@ export function Keepsakes({ d, token, compact = false }) {
                     playing={turntableAudio.playing}
                     loading={turntableAudio.loading}
                     audioError={turntableAudio.audioError}
+                    progress={turntableAudio.progress || 0}
                     onToggle={turntableAudio.toggle}
                     paper={d.paper}
                     seal={d.seal}
                     variant="inline"
                   />
-                  {inlineSoundtrack?.kind === "song" && (
-                    <div className="step5-song-credit-row">
-                      <SongCredit track={inlineSoundtrack} />
-                    </div>
-                  )}
                 </div>
               )}
 

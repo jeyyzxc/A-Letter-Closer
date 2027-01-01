@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Check,
+  Disc3,
   LoaderCircle,
   Music2,
   Pause,
   Play,
   RotateCcw,
   Search,
-  Trash2,
   X,
 } from "lucide-react";
 import { resolveSongDescriptor } from "../../../shared/music.mjs";
@@ -36,43 +36,61 @@ export function ExplicitBadge() {
   );
 }
 
-export function SongCredit({ track, compact = false }) {
+/**
+ * Quiet, refined inline Apple Music attribution micro-link (`Apple Music ↗`).
+ * Strictly compliant (`trackViewUrl` proximate to every player) without clashing underlines or bright glare.
+ */
+export function AppleMusicLink({ track, className = "" }) {
   if (!track) return null;
   if (track.provider === "apple" || track.trackViewUrl?.includes("apple.com")) {
     const href = track.trackViewUrl || track.url || APPLE_MUSIC_HOME;
     return (
+      <a
+        href={href}
+        {...EXTERNAL_LINK}
+        className={`apple-music-micro ${className}`.trim()}
+      >
+        <span>Apple Music</span>
+        <ArrowUpRight aria-hidden="true" />
+      </a>
+    );
+  }
+  return null;
+}
+
+export function SongCredit({ track, compact = false }) {
+  if (!track) return null;
+  if (track.provider === "apple" || track.trackViewUrl?.includes("apple.com")) {
+    return (
       <div className={`song-credit is-apple${compact ? " is-compact" : ""}`}>
-        <a href={href} {...EXTERNAL_LINK} className="apple-music-link">
-          <span>Listen on Apple Music</span>
-          <ArrowUpRight aria-hidden="true" />
-        </a>
+        <AppleMusicLink track={track} />
       </div>
     );
   }
   return (
-    <div className="song-credit">
+    <div className={`song-credit${compact ? " is-compact" : ""}`}>
       <a href={track.url} {...EXTERNAL_LINK}>
         {track.title}
       </a>{" "}
       by {track.artist}
       {track.featuring && <> feat. {track.featuring}</>}
-      {" · "}ccMixter ·{" "}
+      {" · "}
       <a href={CC_LICENSE} {...EXTERNAL_LINK}>
         CC BY 3.0
-      </a>{" "}
-      · 30s edit
+      </a>
     </div>
   );
 }
 
-function ArtworkPlayButton({ track, player, size = "md" }) {
+function ArtworkPlayButton({ track, player, size = "md", showRing = false }) {
   const key = track.id || `itunes-${track.trackId}`;
   const current = player.id === key;
   const playing = current && player.playing;
   const loading = current && player.loading;
   const progress = current ? player.progress || 0 : 0;
   const Icon = loading ? LoaderCircle : playing ? Pause : Play;
-  const radius = size === "lg" ? 27 : 23;
+  const radius = size === "lg" ? 25 : 21;
+  const box = size === "lg" ? 54 : 46;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - progress);
   const title = track.trackName || track.title || "song";
@@ -85,7 +103,10 @@ function ArtworkPlayButton({ track, player, size = "md" }) {
       aria-label={`${playing ? "Pause" : "Preview"} ${title}${artist ? ` by ${artist}` : ""}`}
       aria-pressed={playing}
       aria-busy={loading}
-      onClick={() => player.toggle(track)}
+      onClick={(e) => {
+        e.stopPropagation();
+        player.toggle(track);
+      }}
     >
       {track.artworkUrl ? (
         <img
@@ -104,22 +125,22 @@ function ArtworkPlayButton({ track, player, size = "md" }) {
       <span className="song-art-scrim" aria-hidden="true">
         <Icon className={loading ? "is-spin" : undefined} />
       </span>
-      {(playing || (current && progress > 0)) && (
+      {showRing && (playing || (current && progress > 0)) && (
         <svg
           className="song-art-ring"
-          viewBox={size === "lg" ? "0 0 58 58" : "0 0 50 50"}
+          viewBox={`0 0 ${box} ${box}`}
           aria-hidden="true"
         >
           <circle
             className="song-ring-track"
-            cx={size === "lg" ? 29 : 25}
-            cy={size === "lg" ? 29 : 25}
+            cx={box / 2}
+            cy={box / 2}
             r={radius}
           />
           <circle
             className="song-ring-fill"
-            cx={size === "lg" ? 29 : 25}
-            cy={size === "lg" ? 29 : 25}
+            cx={box / 2}
+            cy={box / 2}
             r={radius}
             strokeDasharray={circumference}
             strokeDashoffset={offset}
@@ -132,7 +153,6 @@ function ArtworkPlayButton({ track, player, size = "md" }) {
 
 function SongSearchModal({ activeTrackId, close, onSelect }) {
   const [query, setQuery] = useState("");
-  const [activeChip, setActiveChip] = useState("");
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -143,7 +163,6 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
   const abortRef = useRef(null);
   const debounceRef = useRef(null);
 
-  // Autofocus search input smoothly on open & stop audition audio on close/unmount
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       inputRef.current?.focus({ preventScroll: true });
@@ -201,7 +220,6 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
 
   function handleQueryChange(nextVal) {
     setQuery(nextVal);
-    setActiveChip("");
     clearTimeout(debounceRef.current);
     if (!nextVal.trim()) {
       runSearch("");
@@ -209,12 +227,11 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
     }
     debounceRef.current = setTimeout(() => {
       runSearch(nextVal);
-    }, 400);
+    }, 380);
   }
 
   function handleChipClick(chip) {
     player.stop();
-    setActiveChip(chip.id);
     setQuery(chip.query);
     runSearch(chip.query);
   }
@@ -229,25 +246,15 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
     onSelect(track);
   }
 
+  // Hide mood suggestions once a search is active or results are shown
+  const showMoods = !hasSearched && !query.trim();
+
   return (
     <StationeryDialog
-      title="Search songs"
+      title="Add a song"
       className="music-library"
-      descriptionId="music-description"
       cancel={handleClose}
     >
-      <button
-        type="button"
-        className="stationery-button is-quiet music-close"
-        onClick={handleClose}
-        aria-label="Close song search"
-      >
-        <X aria-hidden="true" />
-      </button>
-      <p id="music-description">
-        Choose a 30-second song preview for your letter’s vinyl turntable.
-      </p>
-
       <form
         className="music-search"
         onSubmit={(e) => {
@@ -255,45 +262,52 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
           runSearch(query);
         }}
       >
-        <Search aria-hidden="true" />
+        <Search className="music-search-icon" aria-hidden="true" />
         <input
           ref={inputRef}
           type="search"
           aria-label="Search song or artist"
-          placeholder="Search song or artist — e.g. Ben&Ben, Hev Abi..."
+          placeholder="Search song or artist…"
           value={query}
           onChange={(e) => handleQueryChange(e.target.value)}
           maxLength={100}
           autoComplete="off"
         />
-        {query && (
-          <button
-            type="button"
-            className="music-search-clear"
-            aria-label="Clear search"
-            onClick={() => {
-              handleQueryChange("");
-              inputRef.current?.focus({ preventScroll: true });
-            }}
-          >
-            <X aria-hidden="true" />
-          </button>
+        {loading ? (
+          <span className="music-search-spinner" aria-hidden="true">
+            <LoaderCircle className="is-spin" />
+          </span>
+        ) : (
+          query && (
+            <button
+              type="button"
+              className="music-search-clear"
+              aria-label="Clear search"
+              onClick={() => {
+                handleQueryChange("");
+                inputRef.current?.focus({ preventScroll: true });
+              }}
+            >
+              <X aria-hidden="true" />
+            </button>
+          )
         )}
       </form>
 
-      <div className="music-genres" role="group" aria-label="Quick moods and genres">
-        {MOOD_CHIPS.map((chip) => (
-          <button
-            type="button"
-            key={chip.id}
-            className="stationery-button is-compact"
-            aria-pressed={activeChip === chip.id}
-            onClick={() => handleChipClick(chip)}
-          >
-            {chip.label}
-          </button>
-        ))}
-      </div>
+      {showMoods && (
+        <div className="music-moods" role="group" aria-label="Suggested moods">
+          {MOOD_CHIPS.map((chip) => (
+            <button
+              type="button"
+              key={chip.id}
+              className="music-mood-chip"
+              onClick={() => handleChipClick(chip)}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div
         className="music-results"
@@ -303,7 +317,11 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
         tabIndex={0}
       >
         {loading && (
-          <div className="music-skeleton-list" aria-busy="true" aria-label="Searching songs">
+          <div
+            className="music-skeleton-list"
+            aria-busy="true"
+            aria-label="Searching songs"
+          >
             {[0, 1, 2, 3].map((i) => (
               <div className="music-skeleton-row" key={i}>
                 <span className="music-skel-art" />
@@ -311,7 +329,6 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
                   <span className="music-skel-line is-title" />
                   <span className="music-skel-line is-sub" />
                 </div>
-                <span className="music-skel-btn" />
               </div>
             ))}
           </div>
@@ -319,11 +336,10 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
 
         {!loading && error && (
           <div className="music-empty" role="alert">
-            <strong>Search unavailable</strong>
-            <p className="music-empty-sub">{error}</p>
+            <p className="music-empty-line">{error}</p>
             <button
               type="button"
-              className="stationery-button is-compact"
+              className="music-empty-action"
               onClick={() => runSearch(query)}
             >
               Try again
@@ -333,22 +349,16 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
 
         {!loading && !error && !hasSearched && (
           <div className="music-empty is-prompt">
-            <strong>Find a song for your letter</strong>
-            <p className="music-empty-sub">
-              Type any OPM or global song, or pick a mood above to audition 30-second previews.
-            </p>
+            <p className="music-empty-line">Search any OPM or global song.</p>
           </div>
         )}
 
         {!loading && !error && hasSearched && results.length === 0 && (
           <div className="music-empty">
-            <strong>No matching songs</strong>
-            <p className="music-empty-sub">
-              Try searching by artist name or a shorter song title.
-            </p>
+            <p className="music-empty-line">No matching songs found.</p>
             <button
               type="button"
-              className="stationery-button is-compact"
+              className="music-empty-action"
               onClick={() => {
                 handleQueryChange("");
                 inputRef.current?.focus({ preventScroll: true });
@@ -366,9 +376,11 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
             const selected = activeTrackId === track.trackId;
             const current = player.id === key;
             const playing = current && player.playing;
+            const progress = current ? player.progress || 0 : 0;
+            const showBar = current && (playing || progress > 0);
             return (
               <div
-                className={`music-result${selected ? " is-selected" : ""}${playing ? " is-playing" : ""}`}
+                className={`music-row${selected ? " is-selected" : ""}${playing ? " is-playing" : ""}`}
                 key={track.trackId}
               >
                 <ArtworkPlayButton
@@ -376,72 +388,55 @@ function SongSearchModal({ activeTrackId, close, onSelect }) {
                   player={player}
                   size="md"
                 />
-                <div className="music-info">
-                  <div className="music-title-row">
-                    <strong>{track.trackName}</strong>
-                    {track.isExplicit && <ExplicitBadge />}
-                  </div>
-                  <span className="music-artist-line">
-                    {track.artistName}
-                    {track.albumName ? ` · ${track.albumName}` : ""}
-                  </span>
-                  <div className="song-source">
-                    <span>
-                      {playing
-                        ? `0:${String(player.elapsed).padStart(2, "0")} / 0:30`
-                        : "0:30 preview"}
-                    </span>
-                    {(playing || selected) && track.trackViewUrl && (
-                      <>
-                        <span aria-hidden="true"> · </span>
-                        <a
-                          href={track.trackViewUrl}
-                          {...EXTERNAL_LINK}
-                          className="apple-music-inline"
-                        >
-                          Listen on Apple Music
-                          <ArrowUpRight aria-hidden="true" />
-                        </a>
-                      </>
-                    )}
-                  </div>
-                  {current && player.audioError && (
-                    <span role="alert" className="music-row-err">
-                      Couldn’t play this preview. Try another track.
-                    </span>
-                  )}
-                </div>
                 <button
                   type="button"
-                  className="stationery-button is-compact music-use"
-                  aria-label={`${selected ? "Selected" : "Select"} ${track.trackName} by ${track.artistName}`}
+                  className="music-row-pick"
+                  aria-label={`${selected ? "Selected" : "Add"} ${track.trackName} by ${track.artistName}`}
                   aria-pressed={selected}
                   onClick={() => handleChoose(track)}
                 >
-                  {selected ? (
-                    <>
-                      <Check aria-hidden="true" />
-                      <span>Selected</span>
-                    </>
-                  ) : (
-                    "Select"
-                  )}
+                  <span className="music-info">
+                    <span className="music-title-row">
+                      <strong className="music-row-title">{track.trackName}</strong>
+                      {track.isExplicit && <ExplicitBadge />}
+                    </span>
+                    <span className="music-artist-line">{track.artistName}</span>
+                    {current && player.audioError && (
+                      <span role="alert" className="music-row-err">
+                        Preview unavailable.
+                      </span>
+                    )}
+                  </span>
+                  <span className="music-row-end" aria-hidden="true">
+                    {selected ? (
+                      <span className="music-row-check">
+                        <Check />
+                      </span>
+                    ) : (
+                      <span className="music-row-cue">Add</span>
+                    )}
+                  </span>
                 </button>
+                {showBar && (
+                  <span className="music-row-progress-track" aria-hidden="true">
+                    <span
+                      className="music-row-progress-fill"
+                      style={{ width: `${Math.min(100, Math.round(progress * 100))}%` }}
+                    />
+                  </span>
+                )}
               </div>
             );
           })}
       </div>
 
       <div className="music-footer">
-        <span role="status">
-          {loading
-            ? "Searching…"
-            : hasSearched
-              ? `${results.length} ${results.length === 1 ? "song" : "songs"}`
-              : "OPM & global catalog"}
-        </span>
-        <a href={APPLE_MUSIC_HOME} {...EXTERNAL_LINK} className="music-footer-apple">
-          30s previews via Apple Music
+        <a
+          href={APPLE_MUSIC_HOME}
+          {...EXTERNAL_LINK}
+          className="music-footer-apple"
+        >
+          <span>30s previews · Apple Music</span>
           <ArrowUpRight aria-hidden="true" />
         </a>
       </div>
@@ -455,6 +450,11 @@ export function MusicPanel({ soundtrack, musicId, change, busy }) {
   const track = resolveSongDescriptor({ soundtrack, musicId });
   const player = useSongPlayer(true);
   const triggerRef = useRef(null);
+
+  const isActiveTrack =
+    track && player.id === (track.id || `itunes-${track.trackId}`);
+  const activeProgress = isActiveTrack ? player.progress || 0 : 0;
+  const activePlaying = Boolean(isActiveTrack && player.playing);
 
   function selectTrack(nextTrack) {
     player.stop();
@@ -493,74 +493,92 @@ export function MusicPanel({ soundtrack, musicId, change, busy }) {
     <section className="extras-panel music-panel" aria-labelledby="music-heading">
       <div className="extras-panel-head">
         <h2 id="music-heading">Soundtrack</h2>
-        <span className="extras-cap-badge">30s preview · 0 MB</span>
       </div>
 
       {track ? (
-        <div className="media-studio-card soundtrack-selected-card">
-          <ArtworkPlayButton track={track} player={player} size="lg" />
-          <div className="media-studio-meta soundtrack-meta">
+        <div
+          className={`soundtrack-selected-card${activePlaying ? " is-playing" : ""}`}
+        >
+          <ArtworkPlayButton
+            track={track}
+            player={player}
+            size="lg"
+            showRing
+          />
+          <div className="soundtrack-meta">
             <div className="music-title-row">
-              <strong className="media-studio-title">{track.title}</strong>
+              <strong className="soundtrack-title">{track.title}</strong>
               {track.isExplicit && <ExplicitBadge />}
             </div>
-            <span className="media-studio-summary">{track.artist}</span>
-            <SongCredit track={track} compact />
-            <div className="soundtrack-card-actions">
-              <button
-                type="button"
-                className="media-studio-trigger is-compact-change"
-                aria-haspopup="dialog"
-                ref={triggerRef}
-                disabled={busy}
-                onClick={() => {
-                  player.stop();
-                  setOpen(true);
-                }}
-              >
-                <Search aria-hidden="true" />
-                Change
-              </button>
-              <button
-                type="button"
-                className="extras-icon-btn is-danger"
-                aria-label="Remove soundtrack"
-                title="Remove soundtrack"
-                disabled={busy}
-                onClick={removeTrack}
-              >
-                <Trash2 aria-hidden="true" />
-              </button>
+            <div className="soundtrack-sub-line">
+              <span className="soundtrack-artist">{track.artist}</span>
+              {(track.provider === "apple" ||
+                track.trackViewUrl?.includes("apple.com")) && (
+                <>
+                  <span className="soundtrack-sub-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <AppleMusicLink track={track} />
+                </>
+              )}
             </div>
           </div>
-        </div>
-      ) : (
-        <div className="media-studio-card soundtrack-empty-card">
-          <span className="music-record" aria-hidden="true">
-            <Music2 />
-          </span>
-          <div className="media-studio-meta">
-            <strong className="media-studio-title">Add a song</strong>
-            <span className="media-studio-summary">
-              Search any song · 30s preview
-            </span>
+          <div className="soundtrack-inline-actions">
             <button
               type="button"
-              className="media-studio-trigger"
+              className="soundtrack-change-btn"
               aria-haspopup="dialog"
               ref={triggerRef}
               disabled={busy}
               onClick={() => {
                 player.stop();
-                setUndoSnapshot(null);
                 setOpen(true);
               }}
             >
-              <Search aria-hidden="true" />
-              Search songs
+              Change
+            </button>
+            <button
+              type="button"
+              className="soundtrack-remove-btn"
+              aria-label="Remove soundtrack"
+              title="Remove soundtrack"
+              disabled={busy}
+              onClick={removeTrack}
+            >
+              <X aria-hidden="true" />
             </button>
           </div>
+          {(activePlaying || activeProgress > 0) && (
+            <span className="soundtrack-card-progress" aria-hidden="true">
+              <span
+                className="soundtrack-card-progress-fill"
+                style={{ width: `${Math.min(100, Math.round(activeProgress * 100))}%` }}
+              />
+            </span>
+          )}
         </div>
+      ) : (
+        <button
+          type="button"
+          className="soundtrack-empty-trigger"
+          aria-haspopup="dialog"
+          ref={triggerRef}
+          disabled={busy}
+          onClick={() => {
+            player.stop();
+            setUndoSnapshot(null);
+            setOpen(true);
+          }}
+        >
+          <span className="soundtrack-vinyl-badge" aria-hidden="true">
+            <Disc3 />
+          </span>
+          <span className="soundtrack-empty-copy">
+            <strong className="soundtrack-empty-title">Add a soundtrack</strong>
+            <span className="soundtrack-empty-sub">Search any song</span>
+          </span>
+          <Search className="soundtrack-empty-cue" aria-hidden="true" />
+        </button>
       )}
 
       {!track && undoSnapshot && (
