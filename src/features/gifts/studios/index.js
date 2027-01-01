@@ -1,21 +1,31 @@
-import { FlowersStudio } from "./FlowersStudio";
-import { ChocolatesStudio } from "./ChocolatesStudio";
-import { MusicBoxStudio } from "./MusicBoxStudio";
-import { BalloonsStudio } from "./BalloonsStudio";
-import { CakeStudio } from "./CakeStudio";
-import { TeddyBearStudio } from "./TeddyBearStudio";
-import { BookStudio } from "./BookStudio";
-import { NecklaceStudio } from "./NecklaceStudio";
-import { DrawingStudio } from "./DrawingStudio";
+import { lazy } from "react";
 
 export const GIFT_STUDIO_COMPONENTS = {
-  flowers: FlowersStudio,
-  chocolates: ChocolatesStudio,
-  musicBox: MusicBoxStudio,
-  balloons: BalloonsStudio,
-  cake: CakeStudio,
-  teddyBear: TeddyBearStudio,
-  book: BookStudio,
-  necklace: NecklaceStudio,
-  drawing: DrawingStudio,
+  flowers: lazy(() =>
+    import("./FlowersStudio").then((m) => ({ default: m.FlowersStudio })),
+  ),
+  chocolates: lazy(() =>
+    import("./ChocolatesStudio").then((m) => ({ default: m.ChocolatesStudio })),
+  ),
+  musicBox: lazy(() =>
+    import("./MusicBoxStudio").then((m) => ({ default: m.MusicBoxStudio })),
+  ),
+  balloons: lazy(() =>
+    import("./BalloonsStudio").then((m) => ({ default: m.BalloonsStudio })),
+  ),
+  cake: lazy(() =>
+    import("./CakeStudio").then((m) => ({ default: m.CakeStudio })),
+  ),
+  teddyBear: lazy(() =>
+    import("./TeddyBearStudio").then((m) => ({ default: m.TeddyBearStudio })),
+  ),
+  book: lazy(() =>
+    import("./BookStudio").then((m) => ({ default: m.BookStudio })),
+  ),
+  necklace: lazy(() =>
+    import("./NecklaceStudio").then((m) => ({ default: m.NecklaceStudio })),
+  ),
+  drawing: lazy(() =>
+    import("./DrawingStudio").then((m) => ({ default: m.DrawingStudio })),
+  ),
 };

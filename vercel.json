@@ -17,6 +17,18 @@
       ]
     },
     {
+      "source": "/(|index.html)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    },
+    {
+      "source": "/(favicon.svg|favicon-32.png|apple-touch-icon.png|grain.svg)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "Referrer-Policy", "value": "no-referrer" },

@@ -13,8 +13,8 @@ import {
   limits,
   sanitizeMultiLine,
   sanitizeSingleLine,
-  unfinished,
-} from "../shared/model.mjs";
+  unfinishedBasic,
+} from "../shared/text.mjs";
 import { Home } from "./features/Home";
 import {
   Alert,
@@ -34,6 +34,9 @@ import {
   editorPages,
   loadData,
   parseHashRoute,
+  peekRouteCache,
+  primeRouteCache,
+  clearRouteCache,
 } from "./api/client";
 import { consumeCalendarSource } from "./utils/calendarReminder";
 
@@ -47,12 +50,45 @@ const route = () => parseHashRoute(location.hash).cleanPath;
 const legalPage = (page) => ["terms", "privacy"].includes(page);
 const legacyAuthPages = new Set(["login", "register", "account"]);
 
+const pageModuleCache = new Map();
+
 function loadPage(page) {
-  if (legalPage(page)) return import("./features/Legal");
-  if (page === "letters" || page === "read")
-    return import("./features/Letters");
-  if (page === "create" || editorPages.includes(page))
-    return import("./features/Compose");
+  const key = legalPage(page)
+    ? "legal"
+    : page === "letters"
+      ? "letters"
+      : page === "read"
+        ? "read"
+        : page === "create" || editorPages.includes(page)
+          ? "compose"
+          : "";
+  if (!key) return Promise.resolve(undefined);
+  if (pageModuleCache.has(key)) return Promise.resolve(pageModuleCache.get(key));
+  const loader =
+    key === "legal"
+      ? import("./features/Legal")
+      : key === "letters"
+        ? import("./features/Letters")
+        : key === "read"
+          ? import("./features/Read")
+          : import("./features/Compose");
+  return loader.then((mod) => {
+    pageModuleCache.set(key, mod);
+    return mod;
+  });
+}
+
+function peekPageModule(page) {
+  const key = legalPage(page)
+    ? "legal"
+    : page === "letters"
+      ? "letters"
+      : page === "read"
+        ? "read"
+        : page === "create" || editorPages.includes(page)
+          ? "compose"
+          : "";
+  return key ? pageModuleCache.get(key) || null : null;
 }
 
 const titles = {
@@ -167,10 +203,90 @@ function App({ bootstrap }) {
       return;
     }
     if (request !== generation.current) return;
+
+    function resolveTarget(viewData) {
+      if (page && page !== "read" && !legalPage(page)) {
+        if (page === "create") {
+          return null;
+        } else if (page === "occasion") {
+          return id ? "write/" + id : "create";
+        } else if (editorPages.includes(page)) {
+          if (viewData.status !== "draft" && page !== "preview")
+            return "preview/" + id;
+          if (
+            page !== "write" &&
+            viewData.status === "draft" &&
+            Boolean(unfinishedBasic(viewData))
+          )
+            return "write/" + id;
+        } else if (page !== "letters") {
+          return "";
+        }
+      }
+      return null;
+    }
+
+    const first = firstRequest.current;
+    firstRequest.current = null;
+    const cached = first?.path === path ? null : peekRouteCache(path);
+    const cachedMod = peekPageModule(page);
+    const canServeSwr =
+      Boolean(cached && cachedMod) &&
+      (page === "letters" ||
+        (editorPages.includes(page) &&
+          (cached.data?.status === "draft" || page === "preview")));
+
+    if (canServeSwr) {
+      const redirect = resolveTarget(cached.data);
+      if (redirect !== null) {
+        go(redirect);
+        return;
+      }
+      if (cached.desk) setDesk(cached.desk);
+      setView({
+        path,
+        data: cached.data,
+        components: cachedMod,
+        loading: false,
+      });
+      // Silent background revalidation (Stale-While-Revalidate)
+      loadData(path)
+        .then((res) => {
+          if (request !== generation.current) return;
+          const payload = res.value || res;
+          if (payload.desk) setDesk(payload.desk);
+          const freshData = payload.data !== undefined ? payload.data : payload;
+          const freshRedirect = resolveTarget(freshData);
+          if (freshRedirect !== null) {
+            go(freshRedirect);
+            return;
+          }
+          // For My Letters or Preview, apply fresh server state cleanly;
+          // for an active draft step, avoid clobbering in-progress edits if already up to date.
+          if (
+            page === "letters" ||
+            page === "preview" ||
+            Number(freshData?.updated || 0) > Number(cached.data?.updated || 0)
+          ) {
+            setView({
+              path,
+              data: freshData,
+              components: cachedMod,
+              loading: false,
+            });
+          }
+        })
+        .catch((err) => {
+          if (request !== generation.current) return;
+          if (err?.status === 404) {
+            setView({ path, error: err, loading: false });
+          }
+        });
+      return;
+    }
+
     setView({ path, loading: true });
     try {
-      const first = firstRequest.current;
-      firstRequest.current = null;
       const [result, components] = await Promise.all([
         first?.path === path ? first.initial : loadData(path),
         loadPage(page),
@@ -180,25 +296,10 @@ function App({ bootstrap }) {
       const payload = result.value || result;
       if (payload.desk) setDesk(payload.desk);
       const viewData = payload.data !== undefined ? payload.data : payload;
+      primeRouteCache(path, viewData, payload.desk || null);
 
-      if (page && page !== "read" && !legalPage(page)) {
-        if (page === "create") {
-          /* Ready to write immediately before persisting a draft */
-        } else if (page === "occasion") {
-          return go(id ? "write/" + id : "create");
-        } else if (editorPages.includes(page)) {
-          if (viewData.status !== "draft" && page !== "preview")
-            return go("preview/" + id);
-          if (
-            page !== "write" &&
-            viewData.status === "draft" &&
-            Boolean(unfinished(viewData))
-          )
-            return go("write/" + id);
-        } else if (page !== "letters") {
-          return go("");
-        }
-      }
+      const redirect = resolveTarget(viewData);
+      if (redirect !== null) return go(redirect);
       setView({ path, data: viewData, components, loading: false });
     } catch (err) {
       if (request !== generation.current) return;
@@ -245,6 +346,7 @@ function App({ bootstrap }) {
           path === route()
         ) {
           discardUnsaved();
+          clearRouteCache();
           setDesk(result.desk);
           navigate();
         }

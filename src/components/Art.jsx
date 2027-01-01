@@ -1,5 +1,5 @@
 import React, { useId } from "react";
-import { paperColors, tones, wraps, wax } from "../../shared/catalog.mjs";
+import { paperColors, tones, wraps, wax } from "../../shared/palette.mjs";
 
 import { heart, Illustration } from "./Illustration";
 export { Art } from "./Illustration";

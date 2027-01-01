@@ -1,5 +1,5 @@
 import React from "react";
-import { tones } from "../../shared/catalog.mjs";
+import { tones } from "../../shared/palette.mjs";
 
 const gold = "#d49c42",
   paper = "#fff3dc",

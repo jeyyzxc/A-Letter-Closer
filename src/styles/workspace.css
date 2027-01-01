@@ -2967,13 +2967,11 @@ button.ps-pin-unlock {
   margin: 18px 0 0;
   padding: 12px 0;
   border-top: 1px solid #e7d8cd;
-  background: #fbf5eef4;
-  backdrop-filter: blur(8px);
+  background: rgba(251, 245, 238, 0.97);
 }
 @media (max-height: 540px) {
   .editor-action-bar {
     position: static;
-    backdrop-filter: none;
   }
 }
 .editor-bar-meta {

@@ -29,10 +29,124 @@ export function parseHashRoute(
   return { cleanPath, page, id, queryString };
 }
 
+// =========================================================================
+// In-Memory Stale-While-Revalidate (SWR) Route Cache
+// Keyed to the active anonymous desk so switching between Write, Steps 1-5,
+// and My Letters renders in 0ms while silently refreshing in the background.
+// Never caches recipient share links (#read/:token) so revocations take effect
+// immediately.
+// =========================================================================
+const MAX_CACHE_ENTRIES = 24;
+const routeCache = new Map();
+let cachedDeskId = null;
+
+function cacheKeyForPath(path) {
+  const { page, id } = parseHashRoute(path);
+  if (page === "letters") return "letters";
+  if (editorPages.includes(page) && id) return "letter:" + id;
+  return "";
+}
+
+function touchDeskScope(desk) {
+  const nextId = desk?.id || null;
+  if (nextId && cachedDeskId && nextId !== cachedDeskId) {
+    routeCache.clear();
+  }
+  if (nextId) cachedDeskId = nextId;
+}
+
+export function clearRouteCache() {
+  routeCache.clear();
+  cachedDeskId = null;
+}
+
+export function invalidateRouteCache(keyOrPrefix = "") {
+  if (!keyOrPrefix) {
+    routeCache.clear();
+    return;
+  }
+  if (routeCache.has(keyOrPrefix)) {
+    routeCache.delete(keyOrPrefix);
+    return;
+  }
+  for (const key of routeCache.keys()) {
+    if (key.startsWith(keyOrPrefix)) routeCache.delete(key);
+  }
+}
+
+export function peekRouteCache(path) {
+  const key = cacheKeyForPath(path);
+  if (!key) return null;
+  const entry = routeCache.get(key);
+  if (!entry) return null;
+  // Refresh LRU order
+  routeCache.delete(key);
+  routeCache.set(key, entry);
+  return entry;
+}
+
+export function primeRouteCache(pathOrKey, data, desk = null) {
+  if (desk) touchDeskScope(desk);
+  const key =
+    pathOrKey === "letters" || pathOrKey.startsWith("letter:")
+      ? pathOrKey
+      : cacheKeyForPath(pathOrKey);
+  if (!key || data === undefined) return;
+  if (routeCache.has(key)) routeCache.delete(key);
+  routeCache.set(key, { data, desk: desk || null, ts: Date.now() });
+  while (routeCache.size > MAX_CACHE_ENTRIES) {
+    const oldest = routeCache.keys().next().value;
+    routeCache.delete(oldest);
+  }
+}
+
+async function fetchLettersSummary() {
+  const headers = { Accept: "application/json" };
+  const backup = legacyDeskCode();
+  if (backup) headers["X-Desk-Backup"] = backup;
+  let response;
+  try {
+    response = await fetch("/api/letters", {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    const error = new Error("Connection error. Please try again.");
+    error.network = true;
+    throw error;
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) {
+    const error = new Error(
+      result?.error ||
+        (response.status >= 500
+          ? "Something went wrong on our end. Please try again."
+          : "Something went wrong. Please try again."),
+    );
+    error.status = response.status;
+    throw error;
+  }
+  if (result?.desk?.code && backup) {
+    try {
+      window.localStorage.removeItem(LEGACY_DESK_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+  if (result?.desk) touchDeskScope(result.desk);
+  const data = {
+    letters: Array.isArray(result.letters) ? result.letters : [],
+    received: Array.isArray(result.received) ? result.received : [],
+  };
+  primeRouteCache("letters", data, result.desk || null);
+  return { desk: result.desk || null, data };
+}
+
 export function loadData(path) {
   const { page, id } = parseHashRoute(path);
   if (page === "read") return api("seal", { token: id, withDesk: true });
-  if (page === "letters") return api("list", { withDesk: true });
+  if (page === "letters") return fetchLettersSummary();
   if (editorPages.includes(page)) return api("get", { id, withDesk: true });
   return api("desk");
 }
@@ -47,17 +161,32 @@ export function isSystemError(error) {
   );
 }
 
+const MUTATING_LIST_ACTIONS = new Set([
+  "new",
+  "save",
+  "save-qr",
+  "finish",
+  "revoke",
+  "edit",
+  "open",
+  "delete",
+  "remove-received",
+  "complete",
+  "detach",
+]);
+
 export async function api(action, values = {}) {
   const headers = { "Content-Type": "application/json", "X-Letter": "1" };
   const backup = action === "desk" || values.withDesk ? legacyDeskCode() : "";
   if (backup) headers["X-Desk-Backup"] = backup;
+  const serialized = JSON.stringify(values);
   let response;
   try {
     response = await fetch("/api/" + action, {
       method: "POST",
       headers,
-      body: JSON.stringify(values),
-      keepalive: action === "save" && JSON.stringify(values).length < 15000,
+      body: serialized,
+      keepalive: action === "save" && serialized.length < 15000,
       signal: AbortSignal.timeout(
         ["complete", "delete", "detach"].includes(action) ? 60000 : 15000,
       ),
@@ -86,32 +215,110 @@ export async function api(action, values = {}) {
       /* The browser may block storage access. */
     }
   }
+
+  // Keep in-memory SWR cache consistent across every API mutation & read
+  if (action === "desk-restore") {
+    clearRouteCache();
+    if (result?.desk) touchDeskScope(result.desk);
+  } else {
+    if (result?.desk) touchDeskScope(result.desk);
+    if (action === "list") {
+      const data = result.data !== undefined ? result.data : result;
+      primeRouteCache("letters", data, result.desk || null);
+    } else if (action === "get" && values?.id) {
+      const data = result.data !== undefined ? result.data : result;
+      primeRouteCache("letter:" + values.id, data, result.desk || null);
+    } else if (action === "new") {
+      const data = result.data !== undefined ? result.data : result;
+      if (data?.id && data.status) {
+        primeRouteCache("letter:" + data.id, data, result.desk || null);
+      }
+      invalidateRouteCache("letters");
+    } else if (action === "delete" && values?.id) {
+      invalidateRouteCache("letter:" + values.id);
+      invalidateRouteCache("letters");
+    } else if (
+      ["finish", "revoke", "edit", "open"].includes(action) &&
+      values?.id
+    ) {
+      if (result?.id) primeRouteCache("letter:" + values.id, result);
+      else invalidateRouteCache("letter:" + values.id);
+      invalidateRouteCache("letters");
+    } else if (MUTATING_LIST_ACTIONS.has(action)) {
+      invalidateRouteCache("letters");
+    }
+  }
   return result;
 }
 
-// One request in flight per editor. While the server is busy, coalesce new
-// keystrokes into the latest snapshot, without losing the saved revision.
+// =========================================================================
+// Debounced Background Autosave with Dirty-Checking & Instant Flush
+// Coalesces rapid typing in Steps 1-3 into a single background write after
+// ~850ms of idle, skips no-op writes, and flushes immediately on navigation
+// or media transfers so zero keystrokes are ever lost.
+// =========================================================================
+const AUTOSAVE_DEBOUNCE_MS = 850;
 let pending = Promise.resolve();
 let activeTransfers = 0;
 let unsaved = false;
-export const flush = () => pending;
+let activeFlusher = null;
+
+export const flush = () => {
+  if (activeFlusher) activeFlusher();
+  return pending;
+};
 export const hasUnsaved = () => unsaved || activeTransfers > 0;
 export const discardUnsaved = () => {
   unsaved = false;
 };
+
+function draftFingerprint(obj) {
+  if (!obj || typeof obj !== "object") return "";
+  const {
+    id,
+    status,
+    token,
+    created,
+    updated,
+    assets,
+    isTimeCapsule,
+    openAt,
+    ...editable
+  } = obj;
+  try {
+    return JSON.stringify(editable);
+  } catch {
+    return String(Date.now());
+  }
+}
+
 export function draftWriter(initial, onStatus) {
   let updated = initial.updated;
-  let next,
-    saving = false;
+  let lastSavedSig = draftFingerprint(initial);
+  let next = null;
+  let saving = false;
+  let debounceTimer = 0;
+
   async function write() {
     saving = true;
     try {
       while (next) {
         const snapshot = next;
         next = null;
+        const sig = draftFingerprint(snapshot);
+        if (sig === lastSavedSig && !unsaved) {
+          continue;
+        }
         try {
           const saved = await api("save", { ...snapshot, updated });
           updated = Math.max(updated, saved.updated);
+          lastSavedSig = sig;
+          if (snapshot.id) {
+            primeRouteCache("letter:" + snapshot.id, {
+              ...snapshot,
+              updated,
+            });
+          }
         } catch (error) {
           if (next && ![401, 404, 409].includes(error.status)) continue;
           next = null;
@@ -126,17 +333,53 @@ export function draftWriter(initial, onStatus) {
       saving = false;
     }
   }
-  const writeDraft = (snapshot) => {
+
+  function kickNow() {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = 0;
+    }
+    if (next && !saving) {
+      pending = pending.then(() => write());
+    }
+  }
+
+  activeFlusher = kickNow;
+
+  const writeDraft = (snapshot, { immediate = false } = {}) => {
+    const sig = draftFingerprint(snapshot);
+    if (!immediate && !unsaved && !next && sig === lastSavedSig) {
+      return;
+    }
     next = snapshot;
     unsaved = true;
+    if (snapshot?.id) {
+      primeRouteCache("letter:" + snapshot.id, { ...snapshot, updated });
+    }
     onStatus("Saving…", null);
-    if (!saving) pending = pending.then(() => write());
+    if (immediate) {
+      kickNow();
+      return;
+    }
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = 0;
+      if (!saving && next) pending = pending.then(() => write());
+    }, AUTOSAVE_DEBOUNCE_MS);
   };
+
   writeDraft.revision = () => updated;
   writeDraft.advance = (version) => {
     if (Number.isFinite(version)) {
       updated = Math.max(updated, version);
     }
+  };
+  writeDraft.dispose = () => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = 0;
+    }
+    if (activeFlusher === kickNow) activeFlusher = null;
   };
   return writeDraft;
 }
@@ -267,6 +510,7 @@ export async function uploadMedia(
     err.status = response.status;
     throw err;
   }
+  invalidateRouteCache("letters");
   return result;
 }
 

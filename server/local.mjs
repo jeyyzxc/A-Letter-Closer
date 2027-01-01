@@ -82,8 +82,26 @@ export function local(
        AND is_time_capsule = 0`,
   );
   db.exec("CREATE INDEX IF NOT EXISTS byDesk ON letters(desk_id, updated DESC)");
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_letters_desk_status ON letters(desk_id, status, updated DESC)",
+  );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_letters_token_live ON letters(token) WHERE token IS NOT NULL",
+  );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_letters_capsule_due ON letters(is_time_capsule, open_at) WHERE is_time_capsule = 1",
+  );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_received_desk_active ON received_letters(desk_id, last_opened_at DESC) WHERE hidden_at IS NULL",
+  );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_received_letter ON received_letters(letter_id)",
+  );
 
   migrate(db);
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_attachments_letter_mime ON attachments(letter, mime)",
+  );
 
   const get = (sql, ...args) => db.prepare(sql).get(...args);
   const all = (sql, ...args) => db.prepare(sql).all(...args);
@@ -95,17 +113,32 @@ export function local(
     );
   const list = (deskId) =>
     all(
-      `SELECT id,status,token AS shareToken,is_time_capsule AS isTimeCapsule,open_at AS openAt,created,updated,json_extract(body,'$.kind') AS kind,
-     json_extract(body,'$.to') AS "to",json_extract(body,'$.paper') AS paper,
-     json_extract(body,'$.envelope') AS envelope,
-     json_extract(body,'$.seal') AS seal,
-     json_extract(body,'$.sealDesign') AS sealDesign,
-     json_extract(body,'$.gifts[0]') IS NOT NULL AS hasGifts,
-     length(trim(coalesce(json_extract(body,'$.ps'), ''))) > 0 AS hasPs,
-     EXISTS(SELECT 1 FROM attachments WHERE letter=letters.id AND mime LIKE 'image/%') AS hasPhotos,
-     EXISTS(SELECT 1 FROM attachments WHERE letter=letters.id AND mime LIKE 'audio/%') AS hasAudio,
-     CASE WHEN json_extract(body,'$.openedAt') IS NULL THEN json_extract(body,'$.opensAt') END AS opensAt
-     FROM letters WHERE desk_id=? ORDER BY updated DESC`,
+      `SELECT l.id,l.status,l.token AS shareToken,l.is_time_capsule AS isTimeCapsule,l.open_at AS openAt,l.created,l.updated,
+     json_extract(l.body,'$.kind') AS kind,
+     json_extract(l.body,'$.to') AS "to",
+     json_extract(l.body,'$.sender') AS sender,
+     json_extract(l.body,'$.paper') AS paper,
+     json_extract(l.body,'$.envelope') AS envelope,
+     json_extract(l.body,'$.seal') AS seal,
+     json_extract(l.body,'$.sealDesign') AS sealDesign,
+     json_extract(l.body,'$.gifts[0]') IS NOT NULL AS hasGifts,
+     length(trim(coalesce(json_extract(l.body,'$.ps'), ''))) > 0 AS hasPs,
+     (json_extract(l.body,'$.soundtrack') IS NOT NULL OR coalesce(json_extract(l.body,'$.musicId'), '') <> '') AS hasSoundtrack,
+     coalesce(att.hasPhotos, 0) AS hasPhotos,
+     coalesce(att.hasAudio, 0) AS hasAudio,
+     CASE WHEN json_extract(l.body,'$.openedAt') IS NULL THEN json_extract(l.body,'$.opensAt') END AS opensAt
+     FROM letters l
+     LEFT JOIN (
+       SELECT a.letter,
+              MAX(CASE WHEN a.mime LIKE 'image/%' THEN 1 ELSE 0 END) AS hasPhotos,
+              MAX(CASE WHEN a.mime LIKE 'audio/%' THEN 1 ELSE 0 END) AS hasAudio
+       FROM attachments a
+       JOIN letters l2 ON l2.id = a.letter
+       WHERE l2.desk_id = ?
+       GROUP BY a.letter
+     ) att ON att.letter = l.id
+     WHERE l.desk_id=? ORDER BY l.updated DESC`,
+      deskId,
       deskId,
     );
   const listReceived = (deskId) =>
@@ -125,12 +158,23 @@ export function local(
      json_extract(l.body,'$.sealDesign') AS sealDesign,
      json_extract(l.body,'$.gifts[0]') IS NOT NULL AS hasGifts,
      length(trim(coalesce(json_extract(l.body,'$.ps'), ''))) > 0 AS hasPs,
-     EXISTS(SELECT 1 FROM attachments WHERE letter=l.id AND mime LIKE 'image/%') AS hasPhotos,
-     EXISTS(SELECT 1 FROM attachments WHERE letter=l.id AND mime LIKE 'audio/%') AS hasAudio
+     (json_extract(l.body,'$.soundtrack') IS NOT NULL OR coalesce(json_extract(l.body,'$.musicId'), '') <> '') AS hasSoundtrack,
+     coalesce(att.hasPhotos, 0) AS hasPhotos,
+     coalesce(att.hasAudio, 0) AS hasAudio
      FROM received_letters r
      JOIN letters l ON l.id = r.letter_id
+     LEFT JOIN (
+       SELECT a.letter,
+              MAX(CASE WHEN a.mime LIKE 'image/%' THEN 1 ELSE 0 END) AS hasPhotos,
+              MAX(CASE WHEN a.mime LIKE 'audio/%' THEN 1 ELSE 0 END) AS hasAudio
+       FROM attachments a
+       JOIN received_letters r2 ON r2.letter_id = a.letter
+       WHERE r2.desk_id = ? AND r2.hidden_at IS NULL
+       GROUP BY a.letter
+     ) att ON att.letter = l.id
      WHERE r.desk_id=? AND r.hidden_at IS NULL AND l.status='shared' AND l.token IS NOT NULL
      ORDER BY r.last_opened_at DESC`,
+      deskId,
       deskId,
     );
   let tail = Promise.resolve();

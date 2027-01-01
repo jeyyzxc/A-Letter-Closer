@@ -1357,13 +1357,12 @@ html[data-theme="dark"] article.paper {
     0 24px 54px -20px rgba(0, 0, 0, 0.68);
 }
 
-/* Step 1–4 Sticky Bottom Action Bar (seamlessly matches --cream canvas at rest, frosts paper on scroll) */
+/* Step 1–4 Sticky Bottom Action Bar (seamlessly matches --cream canvas at rest without scroll blur jank) */
 html[data-theme="dark"] .editor-action-bar,
 html[data-theme="dark"] .bar.editor-action-bar,
 html[data-theme="dark"] .actions-row,
 html[data-theme="dark"] .bar.actions-row {
-  background: rgba(22, 16, 20, 0.94);
-  backdrop-filter: blur(12px);
+  background: rgba(22, 16, 20, 0.97);
   border-top-color: #362830;
   color: #c8b4ba;
 }

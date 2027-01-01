@@ -20,23 +20,21 @@ import {
 import { Envelope } from "../components/Art";
 import {
   CalendarReminderActions,
-  TimeCapsuleWaitingStage,
   showDate,
   useClock,
-} from "./Schedule";
+} from "./CalendarUi";
 import { formatSealedDateTime } from "../utils/calendarReminder";
-import { Reveal } from "./Opening";
 import {
   Alert,
   Confirm,
   StationeryDialog,
-  Unavailable,
   WriteMyselfIcon,
   WriteSomeoneIcon,
   useAction,
 } from "../components/ui";
 import { useToast } from "../components/Toast";
-import { api, go } from "../api/client";
+import { api, go, primeRouteCache } from "../api/client";
+import "../styles/workspace.css";
 import "../styles/letters.css";
 
 const filters = [
@@ -626,38 +624,107 @@ export function Collection({ initial, desk, onDeskChange, start }) {
   function confirm() {
     const { action, letter } = pending;
     setPending(null);
+    const prevOwned = owned;
+    const prevReceived = received;
+    const prevFilter = filter;
+
+    if (action === "remove-received") {
+      const nextReceived = prevReceived.filter(
+        (item) =>
+          item.receivedId !== letter.receivedId && item.id !== letter.id,
+      );
+      setReceived(nextReceived);
+      primeRouteCache("letters", { letters: prevOwned, received: nextReceived });
+      requestAnimationFrame(() =>
+        activeFilter.current?.focus({ preventScroll: true }),
+      );
+      run(async () => {
+        try {
+          await api("remove-received", { id: letter.receivedId || letter.id });
+          toast.success("Removed from Received.");
+        } catch (err) {
+          setReceived(prevReceived);
+          primeRouteCache("letters", {
+            letters: prevOwned,
+            received: prevReceived,
+          });
+          throw err;
+        }
+      });
+      return;
+    }
+
+    if (action === "delete") {
+      const { id, updated } = letter;
+      const nextOwned = prevOwned.filter((item) => item.id !== id);
+      setOwned(nextOwned);
+      primeRouteCache("letters", { letters: nextOwned, received: prevReceived });
+      requestAnimationFrame(() =>
+        activeFilter.current?.focus({ preventScroll: true }),
+      );
+      run(async () => {
+        try {
+          await api("delete", { id, updated, confirmDelete: true });
+          toast.success("Letter removed.");
+        } catch (err) {
+          setOwned(prevOwned);
+          primeRouteCache("letters", {
+            letters: prevOwned,
+            received: prevReceived,
+          });
+          throw err;
+        }
+      });
+      return;
+    }
+
+    const { id, updated } = letter;
+    if (action !== "edit") {
+      const optimisticOwned = [
+        { ...letter, status: "draft", shareToken: null },
+        ...prevOwned.filter((item) => item.id !== id),
+      ];
+      setOwned(optimisticOwned);
+      setFilter(filters[2]); // Drafts
+      primeRouteCache("letters", {
+        letters: optimisticOwned,
+        received: prevReceived,
+      });
+      requestAnimationFrame(() =>
+        activeFilter.current?.focus({ preventScroll: true }),
+      );
+    }
     run(async () => {
-      if (action === "remove-received") {
-        await api("remove-received", { id: letter.receivedId || letter.id });
-        setReceived((current) =>
-          current.filter(
-            (item) =>
-              item.receivedId !== letter.receivedId && item.id !== letter.id,
-          ),
-        );
-        toast.success("Removed from Received.");
-      } else if (action === "delete") {
-        const { id, updated } = letter;
-        await api("delete", { id, updated, confirmDelete: true });
-        setOwned((current) => current.filter((item) => item.id !== id));
-        toast.success("Letter removed.");
-      } else {
-        const { id, updated } = letter;
+      try {
         const draft = await api("revoke", { id, updated });
         if (action === "edit") {
           go("write/" + id);
           return;
         }
-        setOwned((current) => [
-          { ...letter, status: draft.status, updated: draft.updated },
-          ...current.filter((item) => item.id !== id),
-        ]);
-        setFilter(filters[2]); // Drafts
+        setOwned((current) => {
+          const synced = current.map((item) =>
+            item.id === id
+              ? { ...item, status: draft.status, updated: draft.updated, shareToken: null }
+              : item,
+          );
+          primeRouteCache("letters", {
+            letters: synced,
+            received: prevReceived,
+          });
+          return synced;
+        });
         toast.success("Link revoked. Your letter is back in Drafts.");
+      } catch (err) {
+        if (action !== "edit") {
+          setOwned(prevOwned);
+          setFilter(prevFilter);
+          primeRouteCache("letters", {
+            letters: prevOwned,
+            received: prevReceived,
+          });
+        }
+        throw err;
       }
-      requestAnimationFrame(() =>
-        activeFilter.current?.focus({ preventScroll: true }),
-      );
     });
   }
 
@@ -787,26 +854,4 @@ export function Collection({ initial, desk, onDeskChange, start }) {
       )}
     </section>
   );
-}
-
-export function Receiver({ token, design }) {
-  const [currentDesign, setCurrentDesign] = useState(design);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    setCurrentDesign(design);
-    setError(null);
-  }, [design, token]);
-
-  if (error) return <Unavailable shared error={error} />;
-  if (currentDesign?.locked) {
-    return (
-      <TimeCapsuleWaitingStage
-        token={token}
-        design={currentDesign}
-        onUnlocked={(unlocked) => setCurrentDesign(unlocked)}
-      />
-    );
-  }
-  return <Reveal token={token} design={currentDesign} onError={setError} />;
 }

@@ -76,31 +76,43 @@ export async function letters(store, db, req, action) {
       db.list(deskId),
       db.listReceived(deskId),
     ]);
-    const own = ownedRows.map((row) => ({
-      ...row,
-      shareToken: row.shareToken || null,
-      isTimeCapsule: Boolean(row.isTimeCapsule || row.opensAt),
-      openAt: toUtcIso(row.openAt, row.opensAt),
-      envelope: row.envelope ?? defaults.envelope,
-      seal: row.seal ?? defaults.seal,
-      sealDesign: row.sealDesign ?? defaults.sealDesign,
-      hasGifts: !row.opensAt && Boolean(row.hasGifts),
-      hasPs: !row.opensAt && Boolean(row.hasPs),
-      hasPhotos: !row.opensAt && Boolean(row.hasPhotos),
-      hasAudio: !row.opensAt && Boolean(row.hasAudio),
-    }));
-    const received = receivedRows.map((row) => ({
-      ...row,
-      received: true,
-      status: "received",
-      envelope: row.envelope ?? defaults.envelope,
-      seal: row.seal ?? defaults.seal,
-      sealDesign: row.sealDesign ?? defaults.sealDesign,
-      hasGifts: Boolean(row.hasGifts),
-      hasPs: Boolean(row.hasPs),
-      hasPhotos: Boolean(row.hasPhotos),
-      hasAudio: Boolean(row.hasAudio),
-    }));
+    const own = ownedRows.map((row) => {
+      const sealedFuture = Boolean(row.opensAt);
+      const hasPhotos = !sealedFuture && Boolean(row.hasPhotos);
+      return {
+        ...row,
+        sender: sealedFuture ? "" : row.sender || "",
+        shareToken: row.shareToken || null,
+        isTimeCapsule: Boolean(row.isTimeCapsule || row.opensAt),
+        openAt: toUtcIso(row.openAt, row.opensAt),
+        envelope: row.envelope ?? defaults.envelope,
+        seal: row.seal ?? defaults.seal,
+        sealDesign: row.sealDesign ?? defaults.sealDesign,
+        hasGifts: !sealedFuture && Boolean(row.hasGifts),
+        hasPs: !sealedFuture && Boolean(row.hasPs),
+        hasPhotos,
+        hasPhotobooth: hasPhotos,
+        hasAudio: !sealedFuture && Boolean(row.hasAudio),
+        hasSoundtrack: !sealedFuture && Boolean(row.hasSoundtrack),
+      };
+    });
+    const received = receivedRows.map((row) => {
+      const hasPhotos = Boolean(row.hasPhotos);
+      return {
+        ...row,
+        received: true,
+        status: "received",
+        envelope: row.envelope ?? defaults.envelope,
+        seal: row.seal ?? defaults.seal,
+        sealDesign: row.sealDesign ?? defaults.sealDesign,
+        hasGifts: Boolean(row.hasGifts),
+        hasPs: Boolean(row.hasPs),
+        hasPhotos,
+        hasPhotobooth: hasPhotos,
+        hasAudio: Boolean(row.hasAudio),
+        hasSoundtrack: Boolean(row.hasSoundtrack),
+      };
+    });
     return { letters: own, received };
   }
   if (action === "remove-received") {

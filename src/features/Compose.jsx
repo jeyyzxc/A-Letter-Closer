@@ -1,14 +1,12 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { Suspense, lazy, useState, useRef, useEffect } from "react";
 import { flushSync } from "react-dom";
+import "../styles/letterFonts";
+import "../styles/workspace.css";
+import "../styles/studio.css";
 import {
   Check,
   ChevronDown,
-  Clock3,
-  CloudCheck,
-  CircleAlert,
-  LoaderCircle,
   Lock,
-  Link2,
   ArrowRight,
   PenLine,
   Pencil,
@@ -16,30 +14,7 @@ import {
   Type,
   X,
   Trash2,
-  Copy,
-  BookHeart,
-  CalendarDays,
-  Stamp,
-  Gift,
-  MailOpen,
-  Eye,
-  QrCode,
-  Download,
-  Share2,
-  SlidersHorizontal,
 } from "lucide-react";
-import {
-  CalendarReminderActions,
-  Schedule,
-  TimeCapsule,
-  showDate,
-  useLiveCountdown,
-} from "./Schedule";
-import {
-  formatCountdown,
-  formatSealedDateTime,
-  parseLocalDateTime,
-} from "../utils/calendarReminder";
 import { signMarks, signStyles } from "../../shared/catalog.mjs";
 import {
   blankLetter,
@@ -60,219 +35,58 @@ import {
   trackTransfer,
   uploadMedia,
 } from "../api/client";
-import { Alert, Confirm, useAction } from "../components/ui";
+import { Alert, Loading, useAction } from "../components/ui";
 import { useToast } from "../components/Toast";
-import { Paper, Stationery } from "./Stationery";
-import { Extras, Keepsakes } from "./Extras";
-import { Opening, TestOpening } from "./Opening";
-import {
-  DEFAULT_QR_CARD,
-  QrKeepsakeCard,
-  QrPersonalizationModal,
-  buildQrFilename,
-  downloadQrKeepsakePng,
-  renderQrKeepsakeBlob,
-} from "./media/QrKeepsakeCard";
-import { normalizeQrCard } from "../../shared/gifts.mjs";
+import { Progress } from "./ProgressBar";
 import {
   CursiveSignature,
-  Envelope,
   FountainPenArt,
   HandwrittenSignature,
   SignMark,
 } from "../components/Art";
 
-const routes = ["write", "style", "extras", "opening", "preview"];
-const stages = [
-  { name: "Letter", route: "write", icon: PenLine },
-  { name: "Stationery", shortName: "Style", route: "style", icon: Stamp },
-  { name: "Gifts & media", shortName: "Gifts", route: "extras", icon: Gift },
-  { name: "Opening", route: "opening", icon: MailOpen },
-  { name: "Preview", route: "preview", icon: Eye },
+const LazyStationery = lazy(() =>
+  import("./Stationery").then((m) => ({ default: m.Stationery })),
+);
+const LazyExtras = lazy(() =>
+  import("./Extras").then((m) => ({ default: m.Extras })),
+);
+const LazyOpening = lazy(() =>
+  import("./Opening").then((m) => ({ default: m.Opening })),
+);
+const LazyPreview = lazy(() =>
+  import("./Preview").then((m) => ({ default: m.Preview })),
+);
+
+const stepPreloaders = [
+  () => import("./Stationery"),
+  () => import("./Extras"),
+  () => import("./Opening"),
+  () => import("./Preview"),
 ];
 
-// Preserves the last validated step across route remounts so the connecting string
-// animates smoothly forward or backward only after a real transition succeeds.
-let lastProgress = { id: null, step: 0, ts: 0 };
-
-function prefersReducedMotion() {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
-  );
-}
-
-function Progress({
-  step,
-  draftId = null,
-  saved,
-  retry,
-  navigate,
-  ready = true,
-}) {
-  const [motion] = useState(() => {
-    const recent = Date.now() - lastProgress.ts < 8000;
-    const sameFlow =
-      recent &&
-      lastProgress.id !== null &&
-      (lastProgress.id === draftId ||
-        (lastProgress.id === "__create__" && draftId && draftId !== "__create__"));
-    const fromStep =
-      sameFlow && !prefersReducedMotion() && lastProgress.step !== step
-        ? lastProgress.step
-        : step;
-    return { fromStep, dir: step > fromStep ? 1 : step < fromStep ? -1 : 0 };
-  });
-
-  const [visualStep, setVisualStep] = useState(motion.fromStep);
-  const [animDir, setAnimDir] = useState(motion.dir);
-  const [animOrigin, setAnimOrigin] = useState(motion.fromStep);
-  const prevPropStepRef = useRef(step);
-
-  useEffect(() => {
-    if (draftId) {
-      lastProgress = { id: draftId, step, ts: Date.now() };
-    }
-  }, [draftId, step]);
-
-  // Animate on mount after a validated route change (two rAFs guarantee the
-  // starting scaleX state paints before transitioning to the target step).
-  useEffect(() => {
-    if (motion.fromStep === step) return;
-    let raf2 = 0;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        setVisualStep(step);
-      });
-    });
+function scheduleIdlePreload(loader) {
+  if (!loader || typeof window === "undefined") return () => {};
+  let cancelled = false;
+  const run = () => {
+    if (!cancelled) loader().catch(() => {});
+  };
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(run, { timeout: 2200 });
     return () => {
-      cancelAnimationFrame(raf1);
-      if (raf2) cancelAnimationFrame(raf2);
+      cancelled = true;
+      window.cancelIdleCallback?.(id);
     };
-  }, [motion.fromStep, step]);
-
-  // Also support in-place step changes if Progress stays mounted.
-  useEffect(() => {
-    const prev = prevPropStepRef.current;
-    if (prev === step) return;
-    prevPropStepRef.current = step;
-    if (prefersReducedMotion()) {
-      setAnimDir(0);
-      setAnimOrigin(step);
-      setVisualStep(step);
-      return;
-    }
-    setAnimOrigin(prev);
-    setAnimDir(step > prev ? 1 : -1);
-    setVisualStep(step);
-  }, [step]);
-
-  const SaveIcon =
-    saved === "Saved"
-      ? CloudCheck
-      : saved === "Unsaved"
-        ? CircleAlert
-        : LoaderCircle;
-
-  return (
-    <div className="trail">
-      <nav className="stepper-nav" aria-label="Letter progress">
-        <ol className="stepper-list">
-          {stages.map((stage, i) => {
-            const done = i < step;
-            const active = i === step;
-            const locked = !ready && i > 0;
-            const drawn = i < visualStep;
-            const StepIcon = stage.icon;
-
-            // Gentle sequential stagger when spanning multiple segments at once
-            let delayMs = 0;
-            if (animDir > 0 && i >= animOrigin && i < step) {
-              delayMs = (i - animOrigin) * 120;
-            } else if (animDir < 0 && i >= step && i < animOrigin) {
-              delayMs = (animOrigin - 1 - i) * 90;
-            }
-            const arriving =
-              animDir > 0 && active && visualStep === step && animOrigin < step;
-
-            return (
-              <li
-                key={stage.name}
-                className={[
-                  "stepper-item",
-                  done ? "is-done" : "",
-                  active ? "is-active" : "",
-                  !done && !active ? "is-upcoming" : "",
-                  locked ? "is-locked" : "",
-                  arriving ? "is-arriving" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                aria-current={active ? "step" : undefined}
-              >
-                <button
-                  type="button"
-                  className="stepper-btn"
-                  aria-label={"Go to " + stage.name}
-                  disabled={active || locked}
-                  onClick={() => navigate(stage.route)}
-                >
-                  <span className="stepper-node" aria-hidden="true">
-                    {done ? (
-                      <Check
-                        className="stepper-icon is-check"
-                        strokeWidth={2.35}
-                      />
-                    ) : (
-                      <StepIcon
-                        className="stepper-icon"
-                        strokeWidth={active ? 1.95 : 1.65}
-                      />
-                    )}
-                  </span>
-                  <span className="stepper-label">
-                    {stage.shortName && (
-                      <span className="stepper-short">{stage.shortName}</span>
-                    )}
-                    <span className={stage.shortName ? "stepper-full" : undefined}>
-                      {stage.name}
-                    </span>
-                  </span>
-                </button>
-                {i < stages.length - 1 && (
-                  <span className="stepper-rail" aria-hidden="true">
-                    <span className="stepper-rail-track" />
-                    <span
-                      className={`stepper-rail-fill${drawn ? " is-drawn" : ""}${animDir < 0 ? " is-retracting" : ""}`}
-                      style={
-                        delayMs
-                          ? { transitionDelay: `${delayMs}ms` }
-                          : undefined
-                      }
-                    />
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
-      {saved && (
-        <div className="save-state">
-          <span role="status">
-            <SaveIcon />
-            {saved}
-          </span>
-          {saved === "Unsaved" && (
-            <button type="button" className="text-link" onClick={retry}>
-              Retry
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  }
+  const timer = window.setTimeout(run, 1100);
+  return () => {
+    cancelled = true;
+    window.clearTimeout(timer);
+  };
 }
+
+const routes = ["write", "style", "extras", "opening", "preview"];
+
 const letterDate = new Intl.DateTimeFormat("en-US", {
   month: "long",
   day: "numeric",
@@ -2356,660 +2170,6 @@ function Editor({ d, change, submit, headerExtra = null }) {
   );
 }
 
-function Preview({ initial }) {
-  const [letter, setLetter] = useState(initial);
-  const letterRef = useRef(initial);
-  letterRef.current = letter;
-  const [confirming, setConfirming] = useState(false);
-  const [date, setDate] = useState(null);
-  const [dateError, setDateError] = useState(null);
-  const dateRef = useRef(null);
-  const parsedOpenDate = date ? parseLocalDateTime(date) : null;
-  const openAtIso = parsedOpenDate ? parsedOpenDate.toISOString() : undefined;
-  const opensAt = parsedOpenDate ? parsedOpenDate.getTime() : undefined;
-  const [copied, setCopied] = useState(false);
-  const [qrFeedback, setQrFeedback] = useState("");
-  const [deliveryTab, setDeliveryTab] = useState("link"); // "link" | "qr"
-  const [qrModalOpen, setQrModalOpen] = useState(false);
-  const [qrBusy, setQrBusy] = useState(false);
-  const openPreviewRef = useRef(null);
-  const qrTimerRef = useRef(null);
-  const qrDirtyRef = useRef(false);
-  const qrSaveChainRef = useRef(Promise.resolve());
-  const toast = useToast();
-  const { busy, run, error, clearError } = useAction({
-    onSystemError: (msg) => toast.error(msg),
-  });
-  const self = letter.kind === "self",
-    draft = letter.status === "draft";
-  const qrConfig = normalizeQrCard(letter.qrCard || DEFAULT_QR_CARD);
-  const link = letter.token
-    ? location.origin + location.pathname + "#read/" + letter.token
-    : null;
-  const qrPreviewValue =
-    link || `${location.origin}${location.pathname}#read/preview-${letter.id}`;
-  const canNativeShare =
-    typeof navigator !== "undefined" && typeof navigator.share === "function";
-  const input = useRef();
-
-  function persistQrNow(nextQr) {
-    qrDirtyRef.current = false;
-    qrSaveChainRef.current = qrSaveChainRef.current
-      .catch(() => {})
-      .then(async () => {
-        const cur = letterRef.current;
-        if (!cur || cur.sealed) return;
-        const payloadQr = normalizeQrCard(nextQr);
-        if (cur.status === "draft") {
-          const res = await api("save", { ...cur, qrCard: payloadQr });
-          const nextLetter = {
-            ...letterRef.current,
-            qrCard: payloadQr,
-            updated: res.updated,
-          };
-          letterRef.current = nextLetter;
-          setLetter(nextLetter);
-        } else if (cur.status === "shared") {
-          const res = await api("save-qr", {
-            id: cur.id,
-            updated: cur.updated,
-            qrCard: payloadQr,
-          });
-          const nextLetter = {
-            ...letterRef.current,
-            qrCard: normalizeQrCard(res.qrCard || payloadQr),
-            updated: res.updated,
-          };
-          letterRef.current = nextLetter;
-          setLetter(nextLetter);
-        }
-      });
-    return qrSaveChainRef.current;
-  }
-
-  async function flushQrSave() {
-    clearTimeout(qrTimerRef.current);
-    if (qrDirtyRef.current) {
-      await persistQrNow(letterRef.current.qrCard);
-    } else {
-      await qrSaveChainRef.current.catch(() => {});
-    }
-  }
-
-  function handleQrChange(nextQr) {
-    const clean = normalizeQrCard(nextQr);
-    const nextLetter = { ...letterRef.current, qrCard: clean };
-    letterRef.current = nextLetter;
-    setLetter(nextLetter);
-    qrDirtyRef.current = true;
-    clearTimeout(qrTimerRef.current);
-    qrTimerRef.current = setTimeout(() => {
-      persistQrNow(letterRef.current.qrCard).catch(() => {});
-    }, 260);
-  }
-
-  useEffect(
-    () => () => {
-      clearTimeout(qrTimerRef.current);
-    },
-    [],
-  );
-
-  function finish() {
-    setConfirming(false);
-    run(async () => {
-      await flushQrSave();
-      const cur = letterRef.current;
-      const saved = await api("finish", {
-        id: cur.id,
-        updated: cur.updated,
-        confirmShare: !self,
-        openAt: openAtIso,
-        opensAt,
-      });
-      letterRef.current = saved;
-      setLetter(saved);
-      toast.success(
-        opensAt
-          ? "Letter sealed for later."
-          : self
-            ? "Private letter saved."
-            : "Shareable link created.",
-      );
-      document.getElementById("result-title")?.focus();
-    });
-  }
-
-  /**
-   * Seamlessly guarantees a live shareable link exists before downloading or sharing
-   * a QR keepsake card, without forcing the sender through an awkward extra step.
-   */
-  async function ensureShareLink() {
-    await flushQrSave();
-    const cur = letterRef.current;
-    if (cur.token) {
-      return location.origin + location.pathname + "#read/" + cur.token;
-    }
-    const saved = await api("finish", {
-      id: cur.id,
-      updated: cur.updated,
-      confirmShare: true,
-    });
-    letterRef.current = saved;
-    setLetter(saved);
-    return location.origin + location.pathname + "#read/" + saved.token;
-  }
-
-  async function copy(targetLink = link) {
-    setCopied(false);
-    try {
-      await navigator.clipboard.writeText(targetLink);
-      setCopied(true);
-      toast.success("Link copied to clipboard.");
-    } catch {
-      input.current?.select();
-      throw new Error(
-        "Clipboard unavailable. Copy the selected link manually.",
-      );
-    }
-  }
-
-  async function handleShareLink() {
-    if (!link) return;
-    if (canNativeShare) {
-      try {
-        await navigator.share({
-          title: letter.to ? `A letter for ${letter.to}` : "A Letter Closer",
-          url: link,
-        });
-        return;
-      } catch (err) {
-        if (err?.name === "AbortError") return;
-      }
-    }
-    await copy(link);
-  }
-
-  async function handleDownloadQr() {
-    if (qrBusy || busy) return;
-    setQrBusy(true);
-    clearError();
-    try {
-      const wasDraft = !letterRef.current.token;
-      const liveUrl = await ensureShareLink();
-      const cur = letterRef.current;
-      await downloadQrKeepsakePng({
-        url: liveUrl,
-        recipient: cur.to,
-        config: cur.qrCard,
-        letter: cur,
-      });
-      toast.success(
-        wasDraft ? "Shareable link created & QR saved." : "QR card downloaded.",
-      );
-    } catch (err) {
-      toast.error(err?.message || "Could not create QR code. Please try again.");
-    } finally {
-      setQrBusy(false);
-    }
-  }
-
-  async function handleShareQr() {
-    if (qrBusy || busy) return;
-    setQrBusy(true);
-    clearError();
-    setQrFeedback("");
-    try {
-      const liveUrl = await ensureShareLink();
-      const cur = letterRef.current;
-      const blob = await renderQrKeepsakeBlob({
-        url: liveUrl,
-        recipient: cur.to,
-        config: cur.qrCard,
-        letter: cur,
-      });
-      const filename = buildQrFilename(cur.to);
-      const isMobileShare =
-        typeof navigator !== "undefined" &&
-        (Boolean(navigator.userAgentData?.mobile) ||
-          /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
-          Boolean(window.matchMedia?.("(pointer: coarse)")?.matches));
-
-      // 1. Mobile devices & touch tablets: native OS Web Share API with PNG file
-      if (isMobileShare && canNativeShare) {
-        try {
-          const file = new File([blob], filename, { type: "image/png" });
-          if (navigator.canShare?.({ files: [file] })) {
-            await navigator.share({
-              title: cur.to ? `A letter for ${cur.to}` : "A Letter Closer",
-              files: [file],
-              url: liveUrl,
-            });
-            setQrFeedback("Shared");
-            return;
-          }
-        } catch (err) {
-          if (err?.name === "AbortError") return;
-        }
-      }
-
-      // 2. Desktop browsers: copy high-res PNG QR card directly to clipboard for instant paste
-      if (
-        typeof navigator !== "undefined" &&
-        typeof navigator.clipboard?.write === "function" &&
-        typeof window.ClipboardItem === "function"
-      ) {
-        try {
-          await navigator.clipboard.write([
-            new window.ClipboardItem({ "image/png": blob }),
-          ]);
-          setQrFeedback("QR card copied");
-          toast.success("QR card copied to clipboard.");
-          return;
-        } catch {
-          // Fall through gracefully to native share or clipboard link copy
-        }
-      }
-
-      // 3. Fallback: Web Share API (file or URL) when available
-      if (canNativeShare) {
-        try {
-          await navigator.share({
-            title: cur.to ? `A letter for ${cur.to}` : "A Letter Closer",
-            url: liveUrl,
-          });
-          setQrFeedback("Shared");
-          return;
-        } catch (err) {
-          if (err?.name === "AbortError") return;
-        }
-      }
-
-      // 4. Universal fallback: copy live shareable link to clipboard
-      await navigator.clipboard.writeText(liveUrl);
-      setQrFeedback("Link copied");
-      toast.success("Link copied to clipboard.");
-    } catch (err) {
-      toast.error(err?.message || "Could not share QR. Please try again.");
-    } finally {
-      setQrBusy(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 3000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  useEffect(() => {
-    if (!qrFeedback) return;
-    const timer = setTimeout(() => setQrFeedback(""), 3000);
-    return () => clearTimeout(timer);
-  }, [qrFeedback]);
-  const sealedOpenMs = letter.sealed
-    ? letter.openAt
-      ? Date.parse(letter.openAt)
-      : Number(letter.opensAt || 0)
-    : 0;
-  const sealedNow = useLiveCountdown(sealedOpenMs || undefined);
-  const sealedReady = Boolean(letter.sealed && sealedOpenMs > 0 && sealedNow >= sealedOpenMs);
-
-  if (sealedReady) return <TimeCapsule letter={letter} />;
-
-  if (letter.sealed) {
-    const sealedLabel = formatSealedDateTime(sealedOpenMs);
-    const countdownText = formatCountdown(sealedOpenMs, sealedNow);
-    return (
-      <>
-        <h1 id="result-title" tabIndex={-1}>
-          Sealed for your future self
-        </h1>
-        <div className="display preview step5-layout">
-          <div className="finished step5-preview-col">
-            <div className="step5-sealed-stage">
-              <div className="step5-sealed-envelope" aria-hidden="true">
-                <Envelope d={letter} />
-              </div>
-              <p className="step5-sealed-countdown" role="status" aria-live="off">
-                <Clock3 aria-hidden="true" />
-                <span>{countdownText}</span>
-              </p>
-            </div>
-          </div>
-
-          <div
-            className="delivery step5-delivery-card is-sealed-capsule"
-            role="region"
-            aria-label="Time capsule reminder"
-          >
-            <div className="step5-env-head is-compact">
-              <h2 className="step5-recipient-title tc-sealed-heading">
-                Sealed until {sealedLabel}
-              </h2>
-            </div>
-
-            <div className="step5-self-panel">
-              <CalendarReminderActions
-                openAt={letter.openAt || new Date(sealedOpenMs).toISOString()}
-                token={letter.token}
-                title="For myself"
-              />
-              <a
-                className="stationery-button is-quiet full tc-letters-link"
-                href="#letters"
-              >
-                <BookHeart aria-hidden="true" />
-                <span>My Letters</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </>
-    );
-  }
-  function submit(e) {
-    e.preventDefault();
-    clearError();
-    if (self && date !== null) {
-      const parsed = parsedOpenDate ? parsedOpenDate.getTime() : NaN;
-      if (!date || Number.isNaN(parsed) || parsed <= Date.now()) {
-        setDateError("Choose a future date and time.");
-        dateRef.current?.focus();
-        return;
-      }
-      setDateError(null);
-    }
-    if (self && date === null) finish();
-    else setConfirming(true);
-  }
-  return (
-    <>
-      {draft && (
-        <Progress
-          step={4}
-          draftId={letter.id}
-          saved="Saved"
-          navigate={(p) => go(p + "/" + letter.id)}
-        />
-      )}
-      <h1 id="result-title" tabIndex={-1}>
-        {draft
-          ? "Preview your letter"
-          : self
-            ? "Saved privately"
-            : "Your shared letter"}
-      </h1>
-      <div className="display preview step5-layout">
-        {/* Left Column: Authentic Letter Sheet & Compact Keepsakes Showcase */}
-        <div className="finished step5-preview-col">
-          <div className="step5-paper-wrap">
-            <Paper letter={letter} preview />
-          </div>
-          <Keepsakes d={letter} compact />
-        </div>
-
-        {/* Right Column: Sticky Editorial Delivery Studio Card */}
-        <div
-          className="delivery step5-delivery-card"
-          role="region"
-          aria-label="Letter delivery"
-        >
-          <div className="step5-env-head">
-            <button
-              type="button"
-              className="step5-env-trigger"
-              aria-label="Preview letter opening"
-              onClick={() => openPreviewRef.current?.()}
-            >
-              <Envelope d={letter} />
-            </button>
-            <h2 className="step5-recipient-title" dir="auto">
-              {self ? "For myself" : `For ${letter.to}`}
-            </h2>
-            <TestOpening
-              d={letter}
-              label="Test opening"
-              openRef={openPreviewRef}
-            />
-          </div>
-
-          <Alert error={error} onDismiss={clearError} />
-
-          {self ? (
-            <div className="step5-self-panel">
-              {draft ? (
-                <form onSubmit={submit} noValidate>
-                  <fieldset disabled={busy}>
-                    <Schedule
-                      value={date}
-                      error={dateError}
-                      inputRef={dateRef}
-                      change={(val) => {
-                        setDate(val);
-                        if (dateError) setDateError(null);
-                      }}
-                    />
-                    <button
-                      className="primary full step5-primary-btn"
-                      disabled={
-                        busy ||
-                        (date !== null &&
-                          (!opensAt || Number.isNaN(opensAt) || opensAt <= Date.now()))
-                      }
-                    >
-                      {date !== null ? <CalendarDays /> : <Lock />}
-                      {date !== null ? "Seal for later" : "Save to My Letters"}
-                    </button>
-                  </fieldset>
-                </form>
-              ) : (
-                <a className="button primary full step5-primary-btn" href="#letters">
-                  <BookHeart />
-                  My Letters
-                </a>
-              )}
-              <p className="step5-privacy-note">
-                {date !== null
-                  ? "Stays sealed in My Letters until this date."
-                  : "Private in My Letters."}
-              </p>
-            </div>
-          ) : (
-            <div className="step5-delivery-body">
-              {/* Segmented Delivery Method Switcher: Link | QR Code */}
-              <div
-                className="step5-delivery-tabs"
-                role="tablist"
-                aria-label="Delivery method"
-              >
-                <span
-                  className={`step5-delivery-thumb${deliveryTab === "qr" ? " is-right" : ""}`}
-                  aria-hidden="true"
-                />
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={deliveryTab === "link"}
-                  className="step5-delivery-tab"
-                  onClick={() => setDeliveryTab("link")}
-                >
-                  <Link2 aria-hidden="true" />
-                  <span>Link</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={deliveryTab === "qr"}
-                  className="step5-delivery-tab"
-                  onClick={() => setDeliveryTab("qr")}
-                >
-                  <QrCode aria-hidden="true" />
-                  <span>QR Code</span>
-                </button>
-              </div>
-
-              {deliveryTab === "link" ? (
-                <div className="step5-tab-panel" role="tabpanel">
-                  {draft ? (
-                    <form onSubmit={submit} noValidate>
-                      <fieldset disabled={busy}>
-                        <button className="primary full step5-primary-btn">
-                          <Link2 aria-hidden="true" />
-                          Create shareable link
-                        </button>
-                      </fieldset>
-                    </form>
-                  ) : (
-                    link && (
-                      <div className="step5-link-ready">
-                        <div className="step5-link-row">
-                          <input
-                            className="step5-link-field"
-                            ref={input}
-                            aria-label="Share link"
-                            value={link}
-                            readOnly
-                            onFocus={(e) => e.target.select()}
-                          />
-                          <button
-                            type="button"
-                            className="primary step5-copy-btn"
-                            aria-live="polite"
-                            onClick={() => run(() => copy(link))}
-                            disabled={busy}
-                          >
-                            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                            <span>{copied ? "Copied!" : "Copy link"}</span>
-                          </button>
-                          {canNativeShare && (
-                            <button
-                              type="button"
-                              className="step5-share-icon-btn"
-                              aria-label="Share via device"
-                              title="Share"
-                              onClick={() => run(handleShareLink)}
-                              disabled={busy}
-                            >
-                              <Share2 aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
-                        {["localhost", "127.0.0.1"].includes(
-                          location.hostname,
-                        ) && (
-                          <small className="step5-local-note">
-                            Local preview links open on this computer only.
-                          </small>
-                        )}
-                      </div>
-                    )
-                  )}
-                </div>
-              ) : (
-                <div className="step5-tab-panel is-qr" role="tabpanel">
-                  <button
-                    type="button"
-                    className="step5-qr-card-hit"
-                    aria-label="Customize QR keepsake card"
-                    onClick={() => setQrModalOpen(true)}
-                  >
-                    <QrKeepsakeCard
-                      value={qrPreviewValue}
-                      recipient={letter.to}
-                      config={qrConfig}
-                      letter={letter}
-                      compact
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    className="step5-customize-qr-btn"
-                    onClick={() => setQrModalOpen(true)}
-                  >
-                    <SlidersHorizontal aria-hidden="true" />
-                    <span>Customize QR</span>
-                  </button>
-                  <div className="step5-qr-actions">
-                    <button
-                      type="button"
-                      className="primary step5-qr-primary"
-                      disabled={qrBusy || busy}
-                      onClick={handleDownloadQr}
-                    >
-                      <Download aria-hidden="true" />
-                      <span>{qrBusy ? "Preparing…" : "Download QR"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="step5-qr-secondary"
-                      aria-live="polite"
-                      disabled={qrBusy || busy}
-                      onClick={handleShareQr}
-                    >
-                      {qrFeedback ? (
-                        <Check aria-hidden="true" />
-                      ) : (
-                        <Share2 aria-hidden="true" />
-                      )}
-                      <span>{qrFeedback || "Share"}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <p className="step5-privacy-note">
-                Anyone with this link or QR can open your letter. Manage access
-                anytime in{" "}
-                <a className="step5-inline-link" href="#letters">
-                  My Letters
-                </a>
-                .
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-      <QrPersonalizationModal
-        open={qrModalOpen}
-        value={qrPreviewValue}
-        recipient={letter.to}
-        letter={letter}
-        config={qrConfig}
-        onChange={handleQrChange}
-        onClose={() => {
-          setQrModalOpen(false);
-          flushQrSave().catch(() => {});
-        }}
-      />
-      {confirming && self && (
-        <Confirm
-          title="Seal your letter?"
-          confirm="Seal letter"
-          cancel={() => setConfirming(false)}
-          accept={finish}
-        >
-          You won’t be able to read this letter until {showDate(opensAt)}. After
-          sealing, you can add a calendar reminder with the direct link to open
-          it.
-        </Confirm>
-      )}
-      {confirming && !self && (
-        <Confirm
-          title="Create a shareable link?"
-          confirm="Create link"
-          cancel={() => setConfirming(false)}
-          accept={finish}
-        >
-          Anyone with this link can read your letter and access its gifts and
-          media.{" "}
-          {letter.psMode === "pin" && letter.ps?.trim() && "Only the P.S. requires a PIN. "}
-          You can revoke access anytime in My Letters. Nothing will be sent automatically.
-        </Confirm>
-      )}
-    </>
-  );
-}
-
 export function Compose({ page, initial }) {
   const [d, setData] = useState(initial);
   const dRef = useRef(initial);
@@ -3060,11 +2220,27 @@ export function Compose({ page, initial }) {
     }
   }
   const [leaving, setLeaving] = useState(false);
-  function change(fields) {
+
+  useEffect(() => () => write.dispose?.(), [write]);
+
+  useEffect(() => {
+    if (
+      initial &&
+      initial.id === dRef.current.id &&
+      Number(initial.updated || 0) > Number(dRef.current.updated || 0) &&
+      !hasUnsaved()
+    ) {
+      dRef.current = initial;
+      write.advance(initial.updated);
+      setData(initial);
+    }
+  }, [initial, write]);
+
+  function change(fields, opts) {
     const value = { ...dRef.current, ...fields };
     dRef.current = value;
     setData(value);
-    write(value);
+    write(value, opts);
   }
   async function next(page) {
     setLeaving(true);
@@ -3076,13 +2252,21 @@ export function Compose({ page, initial }) {
         ?.scrollIntoView({ block: "center" });
     } else go(page + "/" + d.id);
   }
+  const step = routes.indexOf(page);
+
+  useEffect(() => {
+    if (page === "preview" || initial.status !== "draft") return undefined;
+    return scheduleIdlePreload(stepPreloaders[step]);
+  }, [page, step, initial.status]);
+
   if (page === "preview" || initial.status !== "draft")
     return (
       <div className="workspace">
-        <Preview initial={initial} />
+        <Suspense fallback={<Loading />}>
+          <LazyPreview initial={initial} />
+        </Suspense>
       </div>
     );
-  const step = routes.indexOf(page);
   const props = {
     d,
     change,
@@ -3107,7 +2291,7 @@ export function Compose({ page, initial }) {
           step={step}
           draftId={d.id}
           saved={transferBusy ? "Saving…" : save.status}
-          retry={() => change({})}
+          retry={() => change({}, { immediate: true })}
           navigate={next}
           ready={!unfinished(d)}
         />
@@ -3126,11 +2310,21 @@ export function Compose({ page, initial }) {
           </p>
         )}
         {page === "write" && <Editor {...props} submit={props.next} />}
-        {page === "style" && <Stationery {...props} />}
-        {page === "extras" && (
-          <Extras {...props} transfer={transfer} busy={transferBusy} />
+        {page === "style" && (
+          <Suspense fallback={<Loading />}>
+            <LazyStationery {...props} />
+          </Suspense>
         )}
-        {page === "opening" && <Opening {...props} />}
+        {page === "extras" && (
+          <Suspense fallback={<Loading />}>
+            <LazyExtras {...props} transfer={transfer} busy={transferBusy} />
+          </Suspense>
+        )}
+        {page === "opening" && (
+          <Suspense fallback={<Loading />}>
+            <LazyOpening {...props} />
+          </Suspense>
+        )}
       </fieldset>
     </div>
   );
@@ -3145,6 +2339,8 @@ export function CreateLetter({ onStart }) {
   const { run, error, clearError, busy } = useAction({
     onSystemError: (msg) => toast.error(msg),
   });
+
+  useEffect(() => scheduleIdlePreload(stepPreloaders[0]), []);
 
   function switchKind(nextKind) {
     setDraft((prev) => {

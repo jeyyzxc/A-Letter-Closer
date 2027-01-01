@@ -1,18 +1,63 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { defaultGiftConfig } from "../../../shared/gifts.mjs";
-import { FlowersArtwork } from "./artwork/FlowersArtwork";
-import { ChocolatesArtwork } from "./artwork/ChocolatesArtwork";
-import { BalloonsArtwork } from "./artwork/BalloonsArtwork";
-import { CakeArtwork } from "./artwork/CakeArtwork";
-import { MusicBoxArtwork } from "./artwork/MusicBoxArtwork";
-import { TeddyBearArtwork } from "./artwork/TeddyBearArtwork";
-import { BookArtwork } from "./artwork/BookArtwork";
-import { NecklaceArtwork } from "./artwork/NecklaceArtwork";
-import { DrawingArtwork } from "./artwork/DrawingArtwork";
+
+const FlowersArtwork = lazy(() =>
+  import("./artwork/FlowersArtwork").then((m) => ({
+    default: m.FlowersArtwork,
+  })),
+);
+const ChocolatesArtwork = lazy(() =>
+  import("./artwork/ChocolatesArtwork").then((m) => ({
+    default: m.ChocolatesArtwork,
+  })),
+);
+const BalloonsArtwork = lazy(() =>
+  import("./artwork/BalloonsArtwork").then((m) => ({
+    default: m.BalloonsArtwork,
+  })),
+);
+const CakeArtwork = lazy(() =>
+  import("./artwork/CakeArtwork").then((m) => ({ default: m.CakeArtwork })),
+);
+const MusicBoxArtwork = lazy(() =>
+  import("./artwork/MusicBoxArtwork").then((m) => ({
+    default: m.MusicBoxArtwork,
+  })),
+);
+const TeddyBearArtwork = lazy(() =>
+  import("./artwork/TeddyBearArtwork").then((m) => ({
+    default: m.TeddyBearArtwork,
+  })),
+);
+const BookArtwork = lazy(() =>
+  import("./artwork/BookArtwork").then((m) => ({ default: m.BookArtwork })),
+);
+const NecklaceArtwork = lazy(() =>
+  import("./artwork/NecklaceArtwork").then((m) => ({
+    default: m.NecklaceArtwork,
+  })),
+);
+const DrawingArtwork = lazy(() =>
+  import("./artwork/DrawingArtwork").then((m) => ({
+    default: m.DrawingArtwork,
+  })),
+);
+
+function ArtworkFallback({ className }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 120 120"
+      aria-hidden="true"
+      focusable="false"
+    />
+  );
+}
 
 /**
  * Unified 3D-shaded keepsake artwork router for all 9 Interactive Gift Studios.
- * Strictly free of trademarked text or logos across every gift type.
+ * Each artwork SVG is code-split into its own lazy chunk so recipients only load
+ * the 1–3 gifts actually attached to their letter.
  */
 export function GiftArtwork3D({
   type,
@@ -41,9 +86,10 @@ export function GiftArtwork3D({
 }) {
   const c = { ...defaultGiftConfig(type), ...(config || {}) };
 
+  let node = null;
   switch (type) {
     case "flowers":
-      return (
+      node = (
         <FlowersArtwork
           config={c}
           className={className}
@@ -55,9 +101,9 @@ export function GiftArtwork3D({
           onDraggingChange={onDraggingChange}
         />
       );
-
+      break;
     case "chocolates":
-      return (
+      node = (
         <ChocolatesArtwork
           config={c}
           className={className}
@@ -65,9 +111,9 @@ export function GiftArtwork3D({
           peeking={peeking}
         />
       );
-
+      break;
     case "balloons":
-      return (
+      node = (
         <BalloonsArtwork
           config={c}
           className={className}
@@ -76,9 +122,9 @@ export function GiftArtwork3D({
           onSelectBalloon={onSelectBalloon}
         />
       );
-
+      break;
     case "cake":
-      return (
+      node = (
         <CakeArtwork
           config={c}
           className={className}
@@ -87,9 +133,9 @@ export function GiftArtwork3D({
           blowCycle={blowCycle}
         />
       );
-
+      break;
     case "musicBox":
-      return (
+      node = (
         <MusicBoxArtwork
           config={c}
           className={className}
@@ -97,9 +143,9 @@ export function GiftArtwork3D({
           playing={playing}
         />
       );
-
+      break;
     case "teddyBear":
-      return (
+      node = (
         <TeddyBearArtwork
           config={c}
           className={className}
@@ -107,9 +153,9 @@ export function GiftArtwork3D({
           squishing={squishing}
         />
       );
-
+      break;
     case "book":
-      return (
+      node = (
         <BookArtwork
           config={c}
           className={className}
@@ -119,9 +165,9 @@ export function GiftArtwork3D({
           coverButton={bookCoverButton}
         />
       );
-
+      break;
     case "necklace":
-      return (
+      node = (
         <NecklaceArtwork
           config={c}
           className={className}
@@ -131,9 +177,9 @@ export function GiftArtwork3D({
           photoUrl={photoUrl}
         />
       );
-
+      break;
     case "drawing":
-      return (
+      node = (
         <DrawingArtwork
           config={c}
           className={className}
@@ -141,8 +187,14 @@ export function GiftArtwork3D({
           drawingUrl={drawingUrl}
         />
       );
-
+      break;
     default:
       return null;
   }
+
+  return (
+    <Suspense fallback={<ArtworkFallback className={className} />}>
+      {node}
+    </Suspense>
+  );
 }

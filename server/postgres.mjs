@@ -110,17 +110,30 @@ function operations(client) {
     },
     list: (deskId) =>
       all(
-        `SELECT id,status,token AS "shareToken",is_time_capsule AS "isTimeCapsule",open_at AS "openAt",created,updated,fields.kind,fields."to",paper,envelope,seal,"sealDesign",
-       gifts->0 IS NOT NULL AS "hasGifts",
-       btrim(coalesce(ps, '')) <> '' AS "hasPs",
-       EXISTS(SELECT 1 FROM attachments WHERE letter=letters.id AND mime LIKE 'image/%') AS "hasPhotos",
-       EXISTS(SELECT 1 FROM attachments WHERE letter=letters.id AND mime LIKE 'audio/%') AS "hasAudio",
-       CASE WHEN "openedAt" IS NULL THEN "opensAt" END AS "opensAt"
-       FROM letters CROSS JOIN LATERAL jsonb_to_record(body::jsonb) AS fields(
-         kind text, "to" text, paper text, envelope text, seal text, "sealDesign" text,
-         gifts jsonb, ps text, "opensAt" bigint, "openedAt" bigint
+        `SELECT l.id,l.status,l.token AS "shareToken",l.is_time_capsule AS "isTimeCapsule",l.open_at AS "openAt",l.created,l.updated,
+       fields.kind,fields."to",fields.sender,fields.paper,fields.envelope,fields.seal,fields."sealDesign",
+       fields.gifts->0 IS NOT NULL AS "hasGifts",
+       btrim(coalesce(fields.ps, '')) <> '' AS "hasPs",
+       (fields.soundtrack IS NOT NULL OR coalesce(fields."musicId", '') <> '') AS "hasSoundtrack",
+       coalesce(att.has_photos, false) AS "hasPhotos",
+       coalesce(att.has_audio, false) AS "hasAudio",
+       CASE WHEN fields."openedAt" IS NULL THEN fields."opensAt" END AS "opensAt"
+       FROM letters l
+       CROSS JOIN LATERAL jsonb_to_record(l.body::jsonb) AS fields(
+         kind text, "to" text, sender text, paper text, envelope text, seal text, "sealDesign" text,
+         gifts jsonb, ps text, soundtrack jsonb, "musicId" text, "opensAt" bigint, "openedAt" bigint
        )
-       WHERE desk_id=? ORDER BY updated DESC`,
+       LEFT JOIN (
+         SELECT a.letter,
+                bool_or(a.mime LIKE 'image/%') AS has_photos,
+                bool_or(a.mime LIKE 'audio/%') AS has_audio
+         FROM attachments a
+         JOIN letters l2 ON l2.id = a.letter
+         WHERE l2.desk_id = ?
+         GROUP BY a.letter
+       ) att ON att.letter = l.id
+       WHERE l.desk_id=? ORDER BY l.updated DESC`,
+        deskId,
         deskId,
       ),
     listReceived: (deskId) =>
@@ -140,16 +153,27 @@ function operations(client) {
        fields."sealDesign",
        fields.gifts->0 IS NOT NULL AS "hasGifts",
        btrim(coalesce(fields.ps, '')) <> '' AS "hasPs",
-       EXISTS(SELECT 1 FROM attachments WHERE letter=l.id AND mime LIKE 'image/%') AS "hasPhotos",
-       EXISTS(SELECT 1 FROM attachments WHERE letter=l.id AND mime LIKE 'audio/%') AS "hasAudio"
+       (fields.soundtrack IS NOT NULL OR coalesce(fields."musicId", '') <> '') AS "hasSoundtrack",
+       coalesce(att.has_photos, false) AS "hasPhotos",
+       coalesce(att.has_audio, false) AS "hasAudio"
        FROM received_letters r
        JOIN letters l ON l.id = r.letter_id
        CROSS JOIN LATERAL jsonb_to_record(l.body::jsonb) AS fields(
          sender text, "to" text, paper text, envelope text, seal text, "sealDesign" text,
-         gifts jsonb, ps text
+         gifts jsonb, ps text, soundtrack jsonb, "musicId" text
        )
+       LEFT JOIN (
+         SELECT a.letter,
+                bool_or(a.mime LIKE 'image/%') AS has_photos,
+                bool_or(a.mime LIKE 'audio/%') AS has_audio
+         FROM attachments a
+         JOIN received_letters r2 ON r2.letter_id = a.letter
+         WHERE r2.desk_id = ? AND r2.hidden_at IS NULL
+         GROUP BY a.letter
+       ) att ON att.letter = l.id
        WHERE r.desk_id=? AND r.hidden_at IS NULL AND l.status='shared' AND l.token IS NOT NULL
        ORDER BY r.last_opened_at DESC`,
+        deskId,
         deskId,
       ),
   };

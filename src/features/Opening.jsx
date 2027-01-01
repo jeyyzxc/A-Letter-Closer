@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import React, { Suspense, lazy, useState, useRef, useEffect, useMemo, useCallback } from "react";
 import {
   X,
   Mail,
@@ -19,11 +19,8 @@ import {
 } from "../../shared/catalog.mjs";
 import { getGiftBoxDisplayName } from "../../shared/gifts.mjs";
 import { Envelope } from "../components/Art";
-import { Paper, StepBar } from "./Stationery";
-import { Keepsakes } from "./Extras";
-import { GiftBoxArt } from "./gifts/GiftBoxArt";
-import { GiftBoxCustomizerModal } from "./gifts/GiftBoxCustomizerModal";
-import { OpeningCanvas } from "./openings/OpeningCanvas";
+import { Paper } from "./Paper";
+import { StepBar } from "./StepBar";
 import {
   VinylTurntable,
   resolveLetterSoundtrack,
@@ -32,7 +29,27 @@ import {
 import { api } from "../api/client";
 import { Alert } from "../components/ui";
 import { useModalScrollLock } from "../components/scrollLock";
-import { downloadLetterPng, triggerPrintTarget } from "./media/exportLetter";
+
+const LazyKeepsakes = lazy(() =>
+  import("./Extras").then((m) => ({ default: m.Keepsakes })),
+);
+const LazyOpeningCanvas = lazy(() =>
+  import("./openings/OpeningCanvas").then((m) => ({
+    default: m.OpeningCanvas,
+  })),
+);
+const LazyGiftBoxArt = lazy(() =>
+  import("./gifts/GiftBoxArt").then((m) => ({ default: m.GiftBoxArt })),
+);
+const LazyGiftBoxCustomizerModal = lazy(() =>
+  import("./gifts/GiftBoxCustomizerModal").then((m) => ({
+    default: m.GiftBoxCustomizerModal,
+  })),
+);
+
+function preloadGiftBoxCustomizer() {
+  import("./gifts/GiftBoxCustomizerModal").catch(() => {});
+}
 
 /**
  * 3D Sealed Envelope visual using the letter's real Step 2 envelope color,
@@ -269,12 +286,14 @@ export function Reveal({
           className={`opening-fx-overlay is-tone-${meta.tone}${entering ? " is-dissolving" : ""}`}
           aria-hidden="true"
         >
-          <OpeningCanvas
-            themeId={activeOpeningId}
-            mode="fullscreen"
-            active={true}
-            duration={(meta.duration || 2100) + 260}
-          />
+          <Suspense fallback={null}>
+            <LazyOpeningCanvas
+              themeId={activeOpeningId}
+              mode="fullscreen"
+              active={true}
+              duration={(meta.duration || 2100) + 260}
+            />
+          </Suspense>
         </div>
       )}
 
@@ -308,6 +327,7 @@ export function Reveal({
                   if (!paperEl) return;
                   setSavingLetter(true);
                   try {
+                    const { downloadLetterPng } = await import("./media/exportLetter");
                     await downloadLetterPng(paperEl, letter);
                   } finally {
                     setSavingLetter(false);
@@ -320,14 +340,19 @@ export function Reveal({
               <button
                 type="button"
                 className="unbox-letter-action-btn"
-                onClick={() => triggerPrintTarget("letter")}
+                onClick={async () => {
+                  const { triggerPrintTarget } = await import("./media/exportLetter");
+                  triggerPrintTarget("letter");
+                }}
               >
                 <Printer aria-hidden="true" />
                 <span>Print letter</span>
               </button>
             </div>
 
-            <Keepsakes d={letter} token={token} />
+            <Suspense fallback={null}>
+              <LazyKeepsakes d={letter} token={token} />
+            </Suspense>
 
             {/* Quiet recipient-only Close button (Preview mode uses top-right Replay & × only) */}
             {!inDialog && (
@@ -581,13 +606,15 @@ export function Opening({ d, change, next, back }) {
           aria-label="Keepsake gift box"
         >
           <div className="gbox-step4-thumb" aria-hidden="true">
-            <GiftBoxArt
-              giftBox={d.giftBox}
-              count={giftCount}
-              recipient={d.to}
-              seal={d.seal}
-              className="gbox-step4-svg"
-            />
+            <Suspense fallback={null}>
+              <LazyGiftBoxArt
+                giftBox={d.giftBox}
+                count={giftCount}
+                recipient={d.to}
+                seal={d.seal}
+                className="gbox-step4-svg"
+              />
+            </Suspense>
           </div>
           <span className="gbox-step4-name">
             {getGiftBoxDisplayName(d.giftBox)}
@@ -595,6 +622,8 @@ export function Opening({ d, change, next, back }) {
           <button
             type="button"
             className="gbox-step4-customize-btn"
+            onMouseEnter={preloadGiftBoxCustomizer}
+            onFocus={preloadGiftBoxCustomizer}
             onClick={() => setBoxModalOpen(true)}
           >
             Customize
@@ -629,12 +658,14 @@ export function Opening({ d, change, next, back }) {
                 </span>
               )}
               <span className={`opening-poster-bay is-tone-${item.tone}`}>
-                <OpeningCanvas
-                  themeId={item.id}
-                  mode="poster"
-                  active={hovered}
-                  className="opening-poster-canvas"
-                />
+                <Suspense fallback={null}>
+                  <LazyOpeningCanvas
+                    themeId={item.id}
+                    mode="poster"
+                    active={hovered}
+                    className="opening-poster-canvas"
+                  />
+                </Suspense>
                 <span className="opening-poster-vignette" aria-hidden="true" />
               </span>
               <span className="opening-card-body">
@@ -650,15 +681,19 @@ export function Opening({ d, change, next, back }) {
         })}
       </div>
 
-      <GiftBoxCustomizerModal
-        open={boxModalOpen}
-        giftBox={d.giftBox}
-        giftCount={giftCount}
-        recipient={d.to}
-        seal={d.seal}
-        onChangeGiftBox={(nextBox) => change({ giftBox: nextBox })}
-        onClose={() => setBoxModalOpen(false)}
-      />
+      {boxModalOpen && (
+        <Suspense fallback={null}>
+          <LazyGiftBoxCustomizerModal
+            open={boxModalOpen}
+            giftBox={d.giftBox}
+            giftCount={giftCount}
+            recipient={d.to}
+            seal={d.seal}
+            onChangeGiftBox={(nextBox) => change({ giftBox: nextBox })}
+            onClose={() => setBoxModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <StepBar
         back={back}

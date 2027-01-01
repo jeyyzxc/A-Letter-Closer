@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, PenLine, X } from "lucide-react";
 import {
   FLOWER_PREMADE_MAP,
@@ -465,15 +465,17 @@ export function GiftStudioModal({
 
           <div className="gift-studio-scroll">
             {StudioControls && (
-              <StudioControls
-                config={draft.config}
-                onChange={updateConfig}
-                stageState={stageState}
-                savedAssetUrl={savedAssetUrl}
-                registerPrepareSave={registerPrepareSave}
-                onUploadGiftAsset={onUploadGiftAsset}
-                markDirty={markDirty}
-              />
+              <Suspense fallback={null}>
+                <StudioControls
+                  config={draft.config}
+                  onChange={updateConfig}
+                  stageState={stageState}
+                  savedAssetUrl={savedAssetUrl}
+                  registerPrepareSave={registerPrepareSave}
+                  onUploadGiftAsset={onUploadGiftAsset}
+                  markDirty={markDirty}
+                />
+              </Suspense>
             )}
 
             <div className="gift-studio-note-block">

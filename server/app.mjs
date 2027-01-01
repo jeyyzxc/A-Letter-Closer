@@ -1,7 +1,8 @@
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { hydrate } from "../shared/model.mjs";
-import { parseUtcMs, problem, validId } from "./common.mjs";
+import { digest, parseUtcMs, problem, validId } from "./common.mjs";
+import { compress } from "./compress.mjs";
 import {
   DESK_AGE,
   createDesk,
@@ -36,6 +37,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
   const opts = { httpOnly: true, sameSite: "lax", secure, path: "/" };
   const pattern = new RegExp("(?:^|;\\s*)" + cookie + "=([a-f0-9]{64})(?:;|$)");
   app.disable("x-powered-by");
+  app.use(compress());
   app.use((req, res, next) => {
     res.set({
       "Cache-Control": "private, no-store",
@@ -73,13 +75,74 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     app.use(
       "/assets",
       express.static(dist + "/assets", {
+        etag: true,
+        lastModified: true,
         setHeaders: (res) => {
           res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         },
       }),
     );
-    app.use(express.static(dist, { cacheControl: false }));
+    app.use(
+      express.static(dist, {
+        etag: true,
+        lastModified: true,
+        cacheControl: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith(".html")) {
+            res.setHeader("Cache-Control", "no-cache");
+          } else {
+            res.setHeader(
+              "Cache-Control",
+              "public, max-age=86400, stale-while-revalidate=604800",
+            );
+          }
+        },
+      }),
+    );
   }
+
+  // Lightweight My Letters summary DTO endpoint (with weak ETag revalidation)
+  app.get("/api/letters", async (req, res) => {
+    const site = req.get("sec-fetch-site");
+    if (site && site !== "same-origin" && site !== "none") throw denied();
+    const rawCookieToken = req.headers.cookie?.match(pattern)?.[1] || "";
+    const backupCodeRaw = !rawCookieToken ? req.get("x-desk-backup") || "" : "";
+    const restoreCodeNorm = backupCodeRaw ? normalizeDeskCode(backupCodeRaw) : null;
+    const ctx = {
+      deskTokenHash: rawCookieToken ? hashDeskToken(rawCookieToken) : "",
+      deskCodeHash: restoreCodeNorm ? hashDeskCode(restoreCodeNorm) : "",
+      share: "",
+      write: false,
+    };
+    let mintedToken = null;
+    const result = await store.tx(ctx, async (db) => {
+      if (!db.deskId) {
+        let recovered = null;
+        if (restoreCodeNorm) {
+          recovered = await restoreDeskByCode(db, restoreCodeNorm, { silent: true });
+        }
+        const active = recovered ?? (await createDesk(db));
+        mintedToken = active.rawToken;
+      }
+      const data = await letters(store, db, { body: {} }, "list");
+      return {
+        desk: db.deskId ? { id: db.deskId, code: db.deskCode } : null,
+        ...data,
+      };
+    });
+    if (mintedToken) {
+      res.cookie(cookie, mintedToken, { ...opts, maxAge: DESK_AGE });
+    }
+    const maxOwn = result.letters.reduce((m, l) => Math.max(m, Number(l.updated || 0)), 0);
+    const maxRx = result.received.reduce((m, l) => Math.max(m, Number(l.lastOpenedAt || l.updated || 0)), 0);
+    const etag = `W/"${digest(`list:${result.desk?.id || ""}:${result.letters.length}:${maxOwn}:${result.received.length}:${maxRx}`).slice(0, 24)}"`;
+    res.set("Cache-Control", "private, no-cache");
+    res.set("ETag", etag);
+    if (!mintedToken && req.get("if-none-match") === etag) {
+      return res.status(304).end();
+    }
+    res.json(result);
+  });
 
   // Direct permanent Time-Capsule & shared letter path: /l/<token> -> /#read/<token>
   app.get("/l/:token", (req, res) => {
@@ -147,7 +210,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       );
     const payload = await store.tx({ share, write: false }, async (db) => {
       const row = await db.get(
-        "SELECT id,status,body,open_at,is_time_capsule FROM letters WHERE token=? AND status IN ('shared','private')",
+        "SELECT id,status,body,open_at,is_time_capsule,updated FROM letters WHERE token=? AND status IN ('shared','private')",
         share,
       );
       if (!row)
@@ -169,18 +232,21 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       const now = Date.now();
       if (isTimeCapsule && openAtMs > now) {
         return {
-          locked: true,
-          isTimeCapsule: true,
-          openAt: new Date(openAtMs).toISOString(),
-          opensAt: openAtMs,
-          serverNow: now,
-          recipientName: data.to || "Myself",
-          senderName: data.sender || "",
-          envelopeStyle: {
-            envelope: data.envelope,
-            seal: data.seal,
-            sealDesign: data.sealDesign,
-            opening: data.opening,
+          _etag: null,
+          body: {
+            locked: true,
+            isTimeCapsule: true,
+            openAt: new Date(openAtMs).toISOString(),
+            opensAt: openAtMs,
+            serverNow: now,
+            recipientName: data.to || "Myself",
+            senderName: data.sender || "",
+            envelopeStyle: {
+              envelope: data.envelope,
+              seal: data.seal,
+              sealDesign: data.sealDesign,
+              opening: data.opening,
+            },
           },
         };
       }
@@ -196,20 +262,31 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         reminderNextTryAt,
         ...letter
       } = data;
+      const etag = `W/"${digest(`pub:${row.id}:${row.updated}:${row.status}`).slice(0, 24)}"`;
       return {
-        locked: false,
-        isTimeCapsule,
-        ...(isTimeCapsule && {
-          openAt: new Date(openAtMs).toISOString(),
-          opensAt: openAtMs,
-        }),
-        ...letter,
-        psLocked,
-        ps: psLocked ? "" : ps,
-        assets: await db.assets(row.id),
+        _etag: etag,
+        body: {
+          locked: false,
+          isTimeCapsule,
+          ...(isTimeCapsule && {
+            openAt: new Date(openAtMs).toISOString(),
+            opensAt: openAtMs,
+          }),
+          ...letter,
+          psLocked,
+          ps: psLocked ? "" : ps,
+          assets: await db.assets(row.id),
+        },
       };
     });
-    res.json(payload);
+    if (payload._etag) {
+      res.set("Cache-Control", "private, max-age=60, must-revalidate");
+      res.set("ETag", payload._etag);
+      if (req.get("if-none-match") === payload._etag) {
+        return res.status(304).end();
+      }
+    }
+    res.json(payload.body);
   });
   if (store.cloud) {
     app.get("/api/maintenance", async (req, res) => {

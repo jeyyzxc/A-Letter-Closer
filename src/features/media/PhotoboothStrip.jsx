@@ -18,8 +18,6 @@ import {
 } from "../../../shared/gifts.mjs";
 import { useAssetUrl } from "../gifts/useAssetUrl";
 import { useModalScrollLock } from "../../components/scrollLock";
-import { downloadPhotoboothStripPng } from "./exportPhotobooth";
-import { triggerPrintTarget } from "./exportLetter";
 
 const OVERLAY_LABELS = Object.fromEntries(
   PHOTOBOOTH_DECORATION_OPTIONS.map((d) => [d.value, d.label]),
@@ -1091,7 +1089,10 @@ export function PhotoboothLightbox({
                   className="pb-lightbox-icon-btn"
                   aria-label="Print photo strip"
                   title="Print photo strip"
-                  onClick={() => triggerPrintTarget("photobooth")}
+                  onClick={async () => {
+                    const { triggerPrintTarget } = await import("./exportLetter");
+                    triggerPrintTarget("photobooth");
+                  }}
                 >
                   <Printer aria-hidden="true" />
                 </button>
@@ -1108,6 +1109,9 @@ export function PhotoboothLightbox({
                       const liveStripEl =
                         stripMeasureRef.current?.querySelector(".pb-strip") ||
                         null;
+                      const { downloadPhotoboothStripPng } = await import(
+                        "./exportPhotobooth"
+                      );
                       await downloadPhotoboothStripPng({
                         pb,
                         slots,

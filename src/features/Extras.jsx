@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import React, { Suspense, lazy, useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   Camera,
   Check,
@@ -22,22 +22,19 @@ import {
   summarizeGiftConfig,
 } from "../../shared/gifts.mjs";
 import { Art } from "../components/Art";
-import { StepBar } from "./Stationery";
+import { StepBar } from "./StepBar";
 import { Alert } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { isSystemError } from "../api/client";
 import { TactileCard3D } from "./gifts/TactileCard3D";
 import { GiftArtwork3D } from "./gifts/GiftArtwork3D";
 import { buildMediaUrl, useAssetUrl } from "./gifts/useAssetUrl";
-import { GiftStudioModal } from "./gifts/GiftStudioModal";
-import { KeepsakeGiftBox } from "./gifts/KeepsakeGiftBox";
 import {
   PhotoboothLightbox,
   PhotoboothStrip,
   resolvePhotoboothSlots,
 } from "./media/PhotoboothStrip";
 import { PhotoSleeveReveal } from "./media/PhotoSleeveReveal";
-import { PhotoboothStudioModal } from "./media/PhotoboothStudioModal";
 import { VoiceNoteRecorder } from "./media/VoiceNoteRecorder";
 import { VoiceNoteKeepsake } from "./media/VoiceNoteKeepsake";
 import { VideoNoteKeepsake } from "./media/VideoNoteKeepsake";
@@ -47,6 +44,29 @@ import {
   resolveLetterSoundtrack,
   useLetterSoundtrack,
 } from "./openings/VinylTurntable";
+
+const LazyGiftStudioModal = lazy(() =>
+  import("./gifts/GiftStudioModal").then((m) => ({
+    default: m.GiftStudioModal,
+  })),
+);
+const LazyPhotoboothStudioModal = lazy(() =>
+  import("./media/PhotoboothStudioModal").then((m) => ({
+    default: m.PhotoboothStudioModal,
+  })),
+);
+const LazyKeepsakeGiftBox = lazy(() =>
+  import("./gifts/KeepsakeGiftBox").then((m) => ({
+    default: m.KeepsakeGiftBox,
+  })),
+);
+
+function preloadGiftStudio() {
+  import("./gifts/GiftStudioModal").catch(() => {});
+}
+function preloadPhotoboothStudio() {
+  import("./media/PhotoboothStudioModal").catch(() => {});
+}
 
 function formatClock(seconds) {
   const safe = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -355,16 +375,18 @@ export function Keepsakes({ d, token, compact = false }) {
                   {items.length} {items.length === 1 ? "keepsake" : "keepsakes"} · Tap to interact
                 </span>
               </div>
-              <KeepsakeGiftBox
-                items={items}
-                letterId={d.id}
-                token={token}
-                assets={d.assets}
-                giftBox={d.giftBox}
-                recipient={d.to}
-                seal={d.seal}
-                defaultOpen
-              />
+              <Suspense fallback={null}>
+                <LazyKeepsakeGiftBox
+                  items={items}
+                  letterId={d.id}
+                  token={token}
+                  assets={d.assets}
+                  giftBox={d.giftBox}
+                  recipient={d.to}
+                  seal={d.seal}
+                  defaultOpen
+                />
+              </Suspense>
             </div>
           )}
 
@@ -401,15 +423,17 @@ export function Keepsakes({ d, token, compact = false }) {
           {/* Recipient View: 1. Shaking-to-burst 3D Keepsake Gift Box */}
           {hasGifts && (
             <div className="keepsakes-gifts-band">
-              <KeepsakeGiftBox
-                items={items}
-                letterId={d.id}
-                token={token}
-                assets={d.assets}
-                giftBox={d.giftBox}
-                recipient={d.to}
-                seal={d.seal}
-              />
+              <Suspense fallback={null}>
+                <LazyKeepsakeGiftBox
+                  items={items}
+                  letterId={d.id}
+                  token={token}
+                  assets={d.assets}
+                  giftBox={d.giftBox}
+                  recipient={d.to}
+                  seal={d.seal}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -582,6 +606,8 @@ function MediaStudioPanel({ d, change, transfer, busy }) {
             <button
               type="button"
               className="media-studio-trigger"
+              onMouseEnter={preloadPhotoboothStudio}
+              onFocus={preloadPhotoboothStudio}
               onClick={() => setPbOpen(true)}
             >
               <Camera aria-hidden="true" />
@@ -628,18 +654,22 @@ function MediaStudioPanel({ d, change, transfer, busy }) {
       )}
       <Alert error={error} onDismiss={() => err(null)} />
 
-      <PhotoboothStudioModal
-        open={pbOpen}
-        photobooth={photobooth}
-        letterId={d.id}
-        assets={allAssets}
-        fallbackPhotoAssets={photoAssets}
-        usedBytes={usedBytes}
-        onUploadPhoto={uploadPhotoboothBlob}
-        onDetachPhoto={detachAsset}
-        onChangePhotobooth={(nextPb) => change({ photobooth: nextPb })}
-        onClose={() => setPbOpen(false)}
-      />
+      {pbOpen && (
+        <Suspense fallback={null}>
+          <LazyPhotoboothStudioModal
+            open={pbOpen}
+            photobooth={photobooth}
+            letterId={d.id}
+            assets={allAssets}
+            fallbackPhotoAssets={photoAssets}
+            usedBytes={usedBytes}
+            onUploadPhoto={uploadPhotoboothBlob}
+            onDetachPhoto={detachAsset}
+            onChangePhotobooth={(nextPb) => change({ photobooth: nextPb })}
+            onClose={() => setPbOpen(false)}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }
@@ -746,6 +776,8 @@ export function Extras({ d, change, next, back, transfer, busy }) {
                       ? "3 of 3 gifts included — edit or remove one below to add another"
                       : `Customize ${studio.label}`
                   }
+                  onMouseEnter={preloadGiftStudio}
+                  onFocus={preloadGiftStudio}
                   onClick={() => openAddStudio(studio.type)}
                 >
                   {count > 0 && (
@@ -869,17 +901,21 @@ export function Extras({ d, change, next, back, transfer, busy }) {
         </div>
       </div>
 
-      <GiftStudioModal
-        open={Boolean(studioModal)}
-        mode={studioModal?.mode || "add"}
-        initialGift={studioModal?.gift || null}
-        atCap={atCap}
-        letterId={d.id}
-        assets={d.assets}
-        onUploadGiftAsset={(blob) => transfer(blob, null, false, "gift")}
-        onSave={handleSaveGift}
-        onClose={() => setStudioModal(null)}
-      />
+      {Boolean(studioModal) && (
+        <Suspense fallback={null}>
+          <LazyGiftStudioModal
+            open={Boolean(studioModal)}
+            mode={studioModal?.mode || "add"}
+            initialGift={studioModal?.gift || null}
+            atCap={atCap}
+            letterId={d.id}
+            assets={d.assets}
+            onUploadGiftAsset={(blob) => transfer(blob, null, false, "gift")}
+            onSave={handleSaveGift}
+            onClose={() => setStudioModal(null)}
+          />
+        </Suspense>
+      )}
 
       <StepBar
         back={back}
