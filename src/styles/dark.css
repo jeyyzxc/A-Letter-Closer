@@ -2928,6 +2928,19 @@ html[data-theme="dark"] .vinyl-inline-trackbar {
   background: #362830;
 }
 
+html[data-theme="dark"] .vinyl-smoke-note.is-n1,
+html[data-theme="dark"] .vinyl-smoke-note.is-n4 {
+  color: #eab0bf;
+}
+html[data-theme="dark"] .vinyl-smoke-note.is-n2,
+html[data-theme="dark"] .vinyl-smoke-note.is-n5 {
+  color: #e6c387;
+}
+html[data-theme="dark"] .vinyl-smoke-note.is-n3,
+html[data-theme="dark"] .vinyl-smoke-note.is-n6 {
+  color: #f2ccd5;
+}
+
 html[data-theme="dark"] .vinyl-inline-trackbar-fill {
   background: #d6738c;
 }

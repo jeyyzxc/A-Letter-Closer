@@ -252,6 +252,120 @@ export function useLetterSoundtrack({ soundtrack, letterId, token }) {
   return { playing, loading, audioError, progress: 0, play, toggle, stop };
 }
 
+function RisingMusicNoteSvg({ kind }) {
+  if (kind === "beamed") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M9.5 17.5V6.6l9-2.1v10.6"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M9.5 9.4l9-2.1"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        <ellipse
+          cx="7.3"
+          cy="17.8"
+          rx="2.6"
+          ry="1.9"
+          transform="rotate(-18 7.3 17.8)"
+          fill="currentColor"
+        />
+        <ellipse
+          cx="16.3"
+          cy="15.5"
+          rx="2.6"
+          ry="1.9"
+          transform="rotate(-18 16.3 15.5)"
+          fill="currentColor"
+        />
+      </svg>
+    );
+  }
+  if (kind === "double") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M11 18.2V5.4c2.4.7 4.7 2.2 5.4 4.3.5 1.4.1 2.9-.8 3.9"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M11 8.5c1.9.6 3.5 1.7 4.1 3.1"
+          stroke="currentColor"
+          strokeWidth="1.45"
+          strokeLinecap="round"
+        />
+        <ellipse
+          cx="8.5"
+          cy="18.3"
+          rx="2.8"
+          ry="2"
+          transform="rotate(-20 8.5 18.3)"
+          fill="currentColor"
+        />
+      </svg>
+    );
+  }
+  if (kind === "grace") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M11.6 17.8V6.2c2.1.4 3.9 1.6 4.4 3.4"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <ellipse
+          cx="9.3"
+          cy="18"
+          rx="2.5"
+          ry="1.85"
+          transform="rotate(-20 9.3 18)"
+          fill="currentColor"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M11.2 18.2V5.6c2.6.8 4.8 2.4 5.2 4.7.2 1.2-.2 2.4-.9 3.2"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <ellipse
+        cx="8.7"
+        cy="18.3"
+        rx="2.75"
+        ry="1.95"
+        transform="rotate(-20 8.7 18.3)"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+const RISING_NOTES = [
+  { id: "n1", kind: "eighth", cls: "is-n1" },
+  { id: "n2", kind: "beamed", cls: "is-n2" },
+  { id: "n3", kind: "grace", cls: "is-n3" },
+  { id: "n4", kind: "double", cls: "is-n4" },
+  { id: "n5", kind: "eighth", cls: "is-n5" },
+  { id: "n6", kind: "beamed", cls: "is-n6" },
+];
+
 function MiniVinylDiscSvg({ uid, artworkUrl, labelTint, accentTint, framed = false }) {
   return (
     <svg
@@ -383,6 +497,19 @@ export function VinylTurntable({
         >
           {/* Sculptural Front-3/4 Walnut Turntable with Hinged Smoked-Acrylic Dust Cover */}
           <span className="vinyl-mini-stage" aria-hidden="true">
+            {/* Rising Musical Notes (drifting upward & vanishing while playing) */}
+            <span
+              className="vinyl-smoke-notes"
+              aria-hidden="true"
+              style={{ "--note-accent": accentTint }}
+            >
+              {RISING_NOTES.map((note) => (
+                <span key={note.id} className={`vinyl-smoke-note ${note.cls}`}>
+                  <RisingMusicNoteSvg kind={note.kind} />
+                </span>
+              ))}
+            </span>
+
             <span className="vinyl-mini-lid-pivot">
               {/* Hinged Translucent Smoked-Acrylic Dust Cover */}
               <svg
@@ -510,11 +637,14 @@ export function VinylTurntable({
                   <stop offset="72%" stopColor="#2b141c" stopOpacity="0.1" />
                   <stop offset="100%" stopColor="#2b141c" stopOpacity="0" />
                 </radialGradient>
-                <clipPath id={`${uid}-platter-clip`}>
-                  <ellipse cx="76" cy="24" rx="50" ry="11.5" />
+                <clipPath id={`${uid}-rim-clip`}>
+                  <path d="M26,24 L26,29.6 A50,11.5 0 0 0 126,29.6 L126,24 Z" />
                 </clipPath>
-                <clipPath id={`${uid}-mini-art-clip`}>
-                  <ellipse cx="76" cy="23.2" rx="17" ry="3.7" />
+                <clipPath id={`${uid}-platter-clip`}>
+                  <ellipse cx="76" cy="23.2" rx="49.5" ry="11" />
+                </clipPath>
+                <clipPath id={`${uid}-mini-disc-art`}>
+                  <circle cx="0" cy="0" r="16.8" />
                 </clipPath>
               </defs>
 
@@ -599,45 +729,106 @@ export function VinylTurntable({
                 stroke="#3a3736"
                 strokeWidth="0.7"
               />
-              {/* Animated strobe-rim sheen dots along aluminum platter edge */}
-              <g className="vinyl-mini-strobe-dots" opacity="0.45">
-                {[34, 44, 54, 64, 74, 84, 94, 104, 114].map((dx) => (
-                  <rect key={dx} x={dx} y="27.2" width="2.4" height="1.2" rx="0.5" fill="#2d2b2e" />
-                ))}
+              {/* Animated strobe-rim dots scrolling clockwise along aluminum platter edge */}
+              <g clipPath={`url(#${uid}-rim-clip)`}>
+                <g className="vinyl-mini-strobe-dots" opacity="0.52">
+                  {[26, 36, 46, 56, 66, 76, 86, 96, 106, 116, 126, 136].map((dx) => (
+                    <rect key={dx} x={dx} y="27.2" width="2.4" height="1.25" rx="0.5" fill="#2b282c" />
+                  ))}
+                </g>
               </g>
 
-              {/* Black Rubber Platter Rim & Foreshortened Vinyl LP */}
+              {/* Black Rubber Platter Rim */}
               <ellipse cx="76" cy="24" rx="51" ry="11.8" fill="#17161a" stroke="#5a585c" strokeWidth="0.65" />
-              <ellipse cx="76" cy="23.2" rx="49.5" ry="11" fill={`url(#${uid}-vlp)`} />
-              {/* Concentric foreshortened LP grooves */}
-              <ellipse cx="76" cy="23.2" rx="44" ry="9.5" fill="none" stroke="#ffffff" strokeOpacity="0.11" strokeWidth="0.65" />
-              <ellipse cx="76" cy="23.2" rx="37" ry="7.9" fill="none" stroke="#ffffff" strokeOpacity="0.08" strokeWidth="0.6" />
-              <ellipse cx="76" cy="23.2" rx="30" ry="6.2" fill="none" stroke="#ffffff" strokeOpacity="0.1" strokeWidth="0.6" />
 
-              {/* Animated Rotating Groove Light Glint when Playing */}
-              <g clipPath={`url(#${uid}-platter-clip)`} className="vinyl-mini-glint">
-                <polygon points="36,12 52,12 72,36 56,36" fill="#ffffff" fillOpacity="0.16" />
-                <polygon points="94,12 106,12 122,36 110,36" fill="#ffffff" fillOpacity="0.12" />
+              {/* True Foreshortened 3/4 Spinning 33⅓ RPM Vinyl LP + Center Record Label */}
+              <g transform="translate(76, 23.2) scale(1, 0.222)">
+                <g className="vinyl-mini-disc-spin">
+                  <circle cx="0" cy="0" r="49.5" fill={`url(#${uid}-vlp)`} />
+                  {/* Concentric LP micro-grooves */}
+                  <circle cx="0" cy="0" r="45.5" fill="none" stroke="#ffffff" strokeOpacity="0.13" strokeWidth="1.2" />
+                  <circle cx="0" cy="0" r="39.5" fill="none" stroke="#ffffff" strokeOpacity="0.1" strokeWidth="1.1" />
+                  <circle cx="0" cy="0" r="33.5" fill="none" stroke="#ffffff" strokeOpacity="0.12" strokeWidth="1.1" />
+                  <circle cx="0" cy="0" r="27.5" fill="none" stroke="#ffffff" strokeOpacity="0.09" strokeWidth="1" />
+                  {/* Rotating organic groove shimmer arcs so the black LP visibly spins */}
+                  <path
+                    d="M 28 -32 A 42.5 42.5 0 0 1 40 -14"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeOpacity="0.24"
+                    strokeWidth="4.4"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M -28 32 A 42.5 42.5 0 0 1 -40 14"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeOpacity="0.2"
+                    strokeWidth="3.8"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M -18 -29 A 34 34 0 0 1 6 -33.5"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeOpacity="0.16"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 18 29 A 34 34 0 0 1 -6 33.5"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeOpacity="0.14"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                  />
+
+                  {/* Spinning Center Record Label (Album Artwork or Stationery Label) */}
+                  <circle cx="0" cy="0" r="18" fill={labelTint} stroke={accentTint} strokeWidth="2.4" />
+                  {soundtrack.artworkUrl ? (
+                    <image
+                      href={soundtrack.artworkUrl}
+                      x="-17"
+                      y="-17"
+                      width="34"
+                      height="34"
+                      preserveAspectRatio="xMidYMid slice"
+                      clipPath={`url(#${uid}-mini-disc-art)`}
+                    />
+                  ) : (
+                    <>
+                      <circle cx="0" cy="0" r="13.5" fill="none" stroke={accentTint} strokeOpacity="0.45" strokeWidth="1.2" />
+                      <path
+                        d="M -9 -5.5 A 10.5 10.5 0 0 1 9 -5.5"
+                        fill="none"
+                        stroke={accentTint}
+                        strokeOpacity="0.8"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M -7 6.5 A 9.5 9.5 0 0 0 7 6.5"
+                        fill="none"
+                        stroke={accentTint}
+                        strokeOpacity="0.48"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                      />
+                      <circle cx="11.2" cy="0" r="2.4" fill={accentTint} />
+                      <circle cx="-11.2" cy="0" r="1.6" fill={accentTint} fillOpacity="0.58" />
+                    </>
+                  )}
+                  <circle cx="0" cy="0" r="3.4" fill="#18161a" />
+                </g>
               </g>
 
-              {/* Stationery-Tinted or Album-Cover Elliptical Center Record Label + Chrome Spindle */}
-              <ellipse cx="76" cy="23.2" rx="18" ry="4.2" fill={labelTint} stroke={accentTint} strokeWidth="1.2" />
-              {soundtrack.artworkUrl ? (
-                <image
-                  href={soundtrack.artworkUrl}
-                  x="58"
-                  y="19"
-                  width="36"
-                  height="8.4"
-                  preserveAspectRatio="xMidYMid slice"
-                  clipPath={`url(#${uid}-mini-art-clip)`}
-                />
-              ) : (
-                <>
-                  <ellipse cx="76" cy="23.2" rx="13" ry="2.8" fill="none" stroke={accentTint} strokeOpacity="0.38" strokeWidth="0.5" />
-                  <circle cx="84" cy="22.8" r="1" fill={accentTint} className="vinyl-mini-label-dot" />
-                </>
-              )}
+              {/* Fixed Overhead Ambient Specular Light Reflection Across Spinning Vinyl */}
+              <g clipPath={`url(#${uid}-platter-clip)`} className="vinyl-mini-glint" pointerEvents="none">
+                <polygon points="34,11 52,11 72,36 54,36" fill="#ffffff" fillOpacity="0.14" />
+                <polygon points="94,11 106,11 122,36 110,36" fill="#ffffff" fillOpacity="0.1" />
+              </g>
+
               {/* Gleaming vertical chrome center spindle pin */}
               <rect x="74.9" y="18.6" width="2.2" height="5" rx="1" fill="#e6e3de" stroke="#45413e" strokeWidth="0.5" />
               <circle cx="76" cy="18.8" r="0.9" fill="#ffffff" />
