@@ -190,10 +190,21 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     app.get("/api/health", async (req, res) => {
       let check = "POSTGRES";
       try {
-        await store.tx({}, (db) => db.get("SELECT 1"));
+        // Validate the relations and columns used on first load without
+        // creating a desk or reading any visitor's data.
+        await store.tx({}, (db) =>
+          db.get(`SELECT d.desk_token_hash, d.recovery_code_hash, d.recovery_code_cipher,
+                         t.token_hash, r.letter_id, l.desk_id, l.open_at, l.is_time_capsule
+                  FROM desks d, desk_tokens t, received_letters r, letters l
+                  LIMIT 0`),
+        );
         check = "STORAGE";
         await store.storage.check();
       } catch (error) {
+        if (check === "POSTGRES" && ["42P01", "42703"].includes(error.code)) {
+          console.error("ALC_HEALTH", "DB_SCHEMA");
+          return res.status(503).json({ ok: false, check: "DB_SCHEMA" });
+        }
         if (check === "POSTGRES" && error.code === "28P01") check = "DB_AUTH";
         if (check === "STORAGE" && error.$metadata?.httpStatusCode === 403)
           check = "S3_AUTH";

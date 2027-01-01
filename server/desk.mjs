@@ -94,10 +94,13 @@ export async function createDesk(db) {
     const tokenHash = hashDeskToken(rawToken);
     const codeHash = hashDeskCode(code);
     const codeCipher = encryptDeskCode(code, id);
+    // A named conflict target requires SELECT on the proposed row in Postgres.
+    // A first-time visitor has no desk yet. Retry any unique collision without
+    // reading another desk or relaxing the lookup policy.
     const inserted = await db.run(
       `INSERT INTO desks(id, desk_token_hash, recovery_code_hash, recovery_code_cipher, created_at, last_seen_at)
        VALUES(?,?,?,?,?,?)
-       ON CONFLICT(recovery_code_hash) DO NOTHING`,
+       ON CONFLICT DO NOTHING`,
       id,
       tokenHash,
       codeHash,
