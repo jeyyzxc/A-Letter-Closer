@@ -230,7 +230,16 @@ await withTestSite(async (browser, base) => {
   await check(writer, "02-stationery");
   await click(writer, "Paper");
   await click(writer, "Lilac");
-  await click(writer, "Linen");
+  const texSamples = new Set();
+  for (const tex of ["Smooth", "Cotton", "Watercolor", "Ruled", "Linen"]) {
+    await click(writer, tex);
+    const bgImg = await writer.evaluate(
+      () => getComputedStyle(document.querySelector("article.paper")).backgroundImage,
+    );
+    assert.notEqual(bgImg, "none", `Texture ${tex} must apply background-image on article.paper`);
+    assert.ok(!texSamples.has(bgImg), `Texture ${tex} must render a distinct background-image`);
+    texSamples.add(bgImg);
+  }
   await click(writer, "Accents");
   const group = (p, label) => p.getByRole("group", { name: label });
   async function checkNoneFirst(label) {

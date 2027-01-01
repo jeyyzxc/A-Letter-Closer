@@ -16,15 +16,19 @@ import {
 } from "lucide-react";
 import { Envelope } from "../components/Art";
 import { Reveal } from "./Opening";
-import { StationeryDialog } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { api, go } from "../api/client";
 import {
+  buildCalendarLetterUrl,
   buildGoogleCalendarUrl,
   buildTimeCapsuleUrl,
   downloadIcsReminder,
   formatCountdown,
   formatSealedDateTime,
+  hasCalendarAdded,
+  isAppleDevice,
+  markCalendarAdded,
+  parseLocalDateTime,
 } from "../utils/calendarReminder";
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -82,32 +86,28 @@ function toLocalIso(date) {
   );
 }
 
-function parseLocalIso(str) {
-  if (!str || typeof str !== "string") return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(str.trim());
-  if (!m) return null;
-  const year = Number(m[1]);
-  const month = Number(m[2]) - 1;
-  const day = Number(m[3]);
-  const hour = Number(m[4]);
-  const minute = Number(m[5]);
-  const d = new Date(year, month, day, hour, minute, 0, 0);
-  if (
-    Number.isNaN(d.getTime()) ||
-    d.getFullYear() !== year ||
-    d.getMonth() !== month ||
-    d.getDate() !== day
-  ) {
-    return null;
-  }
-  return d;
-}
-
 function parseFlexibleInput(raw) {
   const trimmed = String(raw || "").trim();
   if (!trimmed) return "";
-  const exact = parseLocalIso(trimmed);
+  const exact = parseLocalDateTime(trimmed);
   if (exact) return toLocalIso(exact);
+  // Avoid Date("YYYY-MM-DD") parsing as UTC midnight and shifting local hours
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnly) {
+    const y = Number(dateOnly[1]);
+    const m = Number(dateOnly[2]) - 1;
+    const d = Number(dateOnly[3]);
+    const local = new Date(y, m, d, 9, 0, 0, 0);
+    if (
+      !Number.isNaN(local.getTime()) &&
+      local.getFullYear() === y &&
+      local.getMonth() === m &&
+      local.getDate() === d
+    ) {
+      return toLocalIso(local);
+    }
+    return null;
+  }
   const cleaned = trimmed.replace(/\s*·\s*/g, " ");
   const parsed = new Date(cleaned);
   if (
@@ -121,7 +121,7 @@ function parseFlexibleInput(raw) {
 }
 
 function formatPickerReadout(str) {
-  const d = parseLocalIso(str);
+  const d = parseLocalDateTime(str);
   if (!d) return "";
   const h24 = d.getHours();
   const h12 = h24 % 12 || 12;
@@ -212,7 +212,7 @@ export function useClock(dates) {
 
 export function Schedule({ value, change, error, inputRef }) {
   const openLater = value !== null;
-  const selected = useMemo(() => parseLocalIso(value), [value]);
+  const selected = useMemo(() => parseLocalDateTime(value), [value]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [calMode, setCalMode] = useState("days"); // "days" | "months" | "years"
   const [draftText, setDraftText] = useState("");
@@ -889,25 +889,48 @@ export function CalendarReminderActions({
   showCopy = true,
   showFootnote = true,
   compact = false,
+  onCalendarAdded,
 }) {
   const [copied, setCopied] = useState(false);
+  const [apple] = useState(() => isAppleDevice());
   const copyTimer = useRef(0);
   const toast = useToast();
 
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
-  const letterUrl = buildTimeCapsuleUrl(token);
-  const googleUrl = buildGoogleCalendarUrl({ openAt, letterUrl, title });
+  const copyUrl = buildTimeCapsuleUrl(token);
+  const calendarUrl = buildCalendarLetterUrl(token);
+  const googleUrl = buildGoogleCalendarUrl({
+    openAt,
+    letterUrl: calendarUrl,
+    title,
+    token,
+  });
+
+  function handleGoogleClick() {
+    if (token) markCalendarAdded(token);
+    onCalendarAdded?.();
+  }
 
   function handleDownloadIcs() {
-    const ok = downloadIcsReminder({ openAt, letterUrl, title, token });
-    if (ok) toast.success("Calendar reminder downloaded.");
-    else toast.error("Could not create calendar file.");
+    const ok = downloadIcsReminder({
+      openAt,
+      letterUrl: calendarUrl,
+      title,
+      token,
+    });
+    if (ok) {
+      if (token) markCalendarAdded(token);
+      onCalendarAdded?.();
+      toast.success("Calendar reminder ready.");
+    } else {
+      toast.error("Could not create calendar reminder.");
+    }
   }
 
   async function handleCopyLink() {
     try {
-      await navigator.clipboard.writeText(letterUrl);
+      await navigator.clipboard.writeText(copyUrl);
       setCopied(true);
       window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopied(false), 2400);
@@ -920,25 +943,58 @@ export function CalendarReminderActions({
   return (
     <div className={`tc-reminder-block${compact ? " is-compact" : ""}`}>
       <div className="tc-cal-actions">
-        <a
-          className="stationery-button primary tc-cal-btn"
-          href={googleUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <CalendarPlus aria-hidden="true" />
-          <span>Google Calendar</span>
-          <ExternalLink className="tc-cal-ext" aria-hidden="true" />
-        </a>
-        <button
-          type="button"
-          className="stationery-button tc-cal-btn"
-          onClick={handleDownloadIcs}
-        >
-          <Download aria-hidden="true" />
-          <span>Apple / Outlook (.ics)</span>
-        </button>
+        {apple ? (
+          <>
+            <button
+              type="button"
+              className="stationery-button primary tc-cal-btn"
+              onClick={handleDownloadIcs}
+            >
+              <CalendarPlus aria-hidden="true" />
+              <span>Add to Apple Calendar</span>
+            </button>
+            <a
+              className="stationery-button tc-cal-btn"
+              href={googleUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleGoogleClick}
+            >
+              <CalendarDays aria-hidden="true" />
+              <span>Google Calendar</span>
+              <ExternalLink className="tc-cal-ext" aria-hidden="true" />
+            </a>
+          </>
+        ) : (
+          <>
+            <a
+              className="stationery-button primary tc-cal-btn"
+              href={googleUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleGoogleClick}
+            >
+              <CalendarPlus aria-hidden="true" />
+              <span>Add to Google Calendar</span>
+              <ExternalLink className="tc-cal-ext" aria-hidden="true" />
+            </a>
+            <button
+              type="button"
+              className="stationery-button tc-cal-btn"
+              onClick={handleDownloadIcs}
+            >
+              <Download aria-hidden="true" />
+              <span>Outlook &amp; Apple</span>
+            </button>
+          </>
+        )}
       </div>
+
+      {showFootnote && (
+        <p className="step5-privacy-note tc-cal-footnote">
+          Includes the direct link—just tap Save in your calendar.
+        </p>
+      )}
 
       {showCopy && (
         <div className="tc-link-row">
@@ -952,13 +1008,6 @@ export function CalendarReminderActions({
             <span>{copied ? "Copied" : "Copy letter link"}</span>
           </button>
         </div>
-      )}
-
-      {showFootnote && (
-        <p className="step5-privacy-note tc-cal-footnote">
-          Your calendar event includes the direct link—just tap it when the time
-          arrives.
-        </p>
       )}
     </div>
   );
@@ -998,14 +1047,51 @@ export function TimeCapsuleWaitingStage({ token, design, onUnlocked }) {
   const openAtMs = design.openAt
     ? Date.parse(design.openAt)
     : Number(design.opensAt || 0);
+  const openAtIso = design.openAt || (openAtMs > 0 ? new Date(openAtMs).toISOString() : "");
   const now = useLiveCountdown(openAtMs, design.serverNow);
-  const [calModalOpen, setCalModalOpen] = useState(false);
+  const [apple] = useState(() => isAppleDevice());
+  const [calState, setCalState] = useState(() =>
+    token && hasCalendarAdded(token) ? "hidden" : "available",
+  );
   const [unlocking, setUnlocking] = useState(false);
   const checkingRef = useRef(false);
+  const toast = useToast();
+
+  useEffect(() => {
+    setCalState(token && hasCalendarAdded(token) ? "hidden" : "available");
+  }, [token]);
 
   const sealedLabel = formatSealedDateTime(openAtMs);
   const countdownText = formatCountdown(openAtMs, now);
   const due = openAtMs > 0 && now >= openAtMs;
+  const calendarUrl = buildCalendarLetterUrl(token);
+  const googleUrl = buildGoogleCalendarUrl({
+    openAt: openAtIso,
+    letterUrl: calendarUrl,
+    title: design.recipientName,
+    token,
+  });
+
+  function handleWaitingAppleCal() {
+    const ok = downloadIcsReminder({
+      openAt: openAtIso,
+      letterUrl: calendarUrl,
+      title: design.recipientName,
+      token,
+    });
+    if (ok) {
+      if (token) markCalendarAdded(token);
+      setCalState("just-saved");
+      toast.success("Calendar reminder ready.");
+    } else {
+      toast.error("Could not create calendar reminder.");
+    }
+  }
+
+  function handleWaitingGoogleCal() {
+    if (token) markCalendarAdded(token);
+    setCalState("just-saved");
+  }
 
   useEffect(() => {
     if (!due || !token || checkingRef.current) return;
@@ -1058,17 +1144,37 @@ export function TimeCapsuleWaitingStage({ token, design, onUnlocked }) {
           <span>{unlocking ? "Opening your letter…" : countdownText}</span>
         </p>
 
+        {calState === "just-saved" && (
+          <p className="tc-waiting-saved" role="status">
+            <Check aria-hidden="true" />
+            <span>Reminder saved to calendar</span>
+          </p>
+        )}
+
         <div className="tc-waiting-actions">
-          {token && (
-            <button
-              type="button"
-              className="stationery-button tc-waiting-cal-btn"
-              onClick={() => setCalModalOpen(true)}
-            >
-              <CalendarPlus aria-hidden="true" />
-              <span>Add to Calendar</span>
-            </button>
-          )}
+          {token && calState === "available" &&
+            (apple ? (
+              <button
+                type="button"
+                className="stationery-button primary tc-waiting-cal-btn"
+                onClick={handleWaitingAppleCal}
+              >
+                <CalendarPlus aria-hidden="true" />
+                <span>Add to Apple Calendar</span>
+              </button>
+            ) : (
+              <a
+                className="stationery-button primary tc-waiting-cal-btn"
+                href={googleUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleWaitingGoogleCal}
+              >
+                <CalendarPlus aria-hidden="true" />
+                <span>Add to Google Calendar</span>
+                <ExternalLink className="tc-cal-ext" aria-hidden="true" />
+              </a>
+            ))}
           <a
             href="#letters"
             className="stationery-button is-quiet tc-waiting-letters"
@@ -1078,24 +1184,6 @@ export function TimeCapsuleWaitingStage({ token, design, onUnlocked }) {
           </a>
         </div>
       </div>
-
-      {calModalOpen && token && (
-        <StationeryDialog
-          title="Add to Calendar"
-          cancel={() => setCalModalOpen(false)}
-          className="tc-cal-dialog"
-        >
-          <p className="tc-cal-dialog-sub">
-            Sealed until <strong>{sealedLabel}</strong>
-          </p>
-          <CalendarReminderActions
-            openAt={openAtMs}
-            token={token}
-            title={design.recipientName}
-            compact
-          />
-        </StationeryDialog>
-      )}
     </section>
   );
 }

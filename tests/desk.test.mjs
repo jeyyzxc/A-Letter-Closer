@@ -277,52 +277,193 @@ try {
       }
       assert.equal(hitRateLimit, true, "desk-restore must enforce polite rate limiting");
 
-      // === Time-Capsule Calendar Reminder + Strict Server-Side UTC Lock + Auto-Unlock ===
-      await pageA.goto(base + "#create");
-      await pageA.getByRole("button", { name: "Write to myself" }).click();
-      await pageA.locator("textarea").first().fill("CAPSULE_SECRET: Keep moving gently forward.");
-      await click(pageA, "Continue");
-      await pageA.locator(".sets").waitFor();
-      await click(pageA, "Go to Preview");
-      await pageA.locator(".step5-delivery-card").waitFor();
-      await pageA.getByRole("tab", { name: "Open later" }).click();
-      await pageA.locator("#open-date").fill("2028-01-04T09:00");
-      await click(pageA, "Seal for later");
-      await click(pageA.locator("dialog.confirm-dialog"), "Seal letter");
-      await pageA.locator(".step5-delivery-card.is-sealed-capsule").waitFor();
+      // === Time-Capsule Calendar Timezone Sync + Option B Smart Hide + Anti-Duplicate + Auto-Unlock ===
+      const ctxManila = await browser.newContext({
+        viewport: { width: 1280, height: 860 },
+        timezoneId: "Asia/Manila",
+        reducedMotion: "reduce",
+        acceptDownloads: true,
+        permissions: ["clipboard-write", "clipboard-read"],
+      });
+      const pageManila = await ctxManila.newPage();
 
-      // Verify Google Calendar link & RFC 5545 .ics download
-      const gcalHref = await pageA.locator("a.tc-cal-btn", { hasText: "Google Calendar" }).getAttribute("href");
+      await pageManila.goto(base + "#create");
+      await pageManila.getByRole("button", { name: "Write to myself" }).click();
+      await pageManila.locator("textarea").first().fill("CAPSULE_SECRET: Keep moving gently forward.");
+      await click(pageManila, "Continue");
+      await pageManila.locator(".sets").waitFor();
+      await click(pageManila, "Go to Preview");
+      await pageManila.locator(".step5-delivery-card").waitFor();
+      await pageManila.getByRole("tab", { name: "Open later" }).click();
+      // Exact sanity check: Feb 1, 2027 · 9:00 AM in Asia/Manila (GMT+8) -> 2027-02-01T01:00:00.000Z
+      await pageManila.locator("#open-date").fill("2027-02-01T09:00");
+      await click(pageManila, "Seal for later");
+      await click(pageManila.locator("dialog.confirm-dialog"), "Seal letter");
+      await pageManila.locator(".step5-delivery-card.is-sealed-capsule").waitFor();
+
+      const sealedHeading = await pageManila.locator(".tc-sealed-heading").innerText();
+      assert.ok(
+        sealedHeading.includes("Feb 1, 2027") && sealedHeading.includes("9:00 AM"),
+        `Unexpected sealed heading: ${sealedHeading}`,
+      );
+
+      // Verify OS-aware Google Calendar primary + Outlook & Apple secondary on non-Apple desktop
+      const sealedText = await pageManila.locator(".step5-delivery-card.is-sealed-capsule").innerText();
+      assert.ok(!sealedText.includes("(.ics)"), "Button labels must not show technical (.ics) text");
+      const gcalBtn = pageManila.locator("a.tc-cal-btn.primary", { hasText: "Add to Google Calendar" });
+      const gcalHref = await gcalBtn.getAttribute("href");
       const gcalUrl = new URL(gcalHref);
-      const capsuleUrl = gcalUrl.searchParams.get("location");
-      assert.match(capsuleUrl, /\/l\/[a-f0-9]{64}$/);
-      assert.ok(gcalUrl.searchParams.get("details").includes(capsuleUrl));
+      assert.equal(gcalUrl.searchParams.get("dates"), "20270201T010000Z/20270201T011500Z");
+      assert.equal(gcalUrl.searchParams.get("ctz"), "Asia/Manila");
+      const calTaggedUrl = gcalUrl.searchParams.get("location");
+      assert.match(calTaggedUrl, /\/#read\/[a-f0-9]{64}\?src=cal$/);
+      assert.ok(gcalUrl.searchParams.get("details").includes(calTaggedUrl));
 
+      const capsuleToken = calTaggedUrl.match(/#read\/([a-f0-9]{64})\?src=cal$/)[1];
+      const cleanCapsuleUrl = `${base}#read/${capsuleToken}`;
+
+      // Copy letter link must remain completely clean (no ?src=cal)
+      await pageManila.locator("button.tc-copy-link-btn").click();
+      assert.equal(
+        await pageManila.evaluate(() => navigator.clipboard.readText()),
+        cleanCapsuleUrl,
+      );
+
+      // Verify .ics download has true UTC DTSTART/DTEND, deterministic UID + SEQUENCE:0, and ?src=cal link
       const [icsDownload] = await Promise.all([
-        pageA.waitForEvent("download"),
-        pageA.locator("button.tc-cal-btn", { hasText: "Apple / Outlook (.ics)" }).click(),
+        pageManila.waitForEvent("download"),
+        pageManila.locator("button.tc-cal-btn", { hasText: "Outlook & Apple" }).click(),
       ]);
       assert.equal(icsDownload.suggestedFilename(), "a-letter-closer-reminder.ics");
       const icsText = readFileSync(await icsDownload.path(), "utf8").replace(/\r\n /g, "");
-      assert.ok(icsText.includes(`URL;VALUE=URI:${capsuleUrl}\r\n`));
+      assert.ok(icsText.includes(`UID:alc-letter-${capsuleToken}@alettercloser\r\n`));
+      assert.ok(icsText.includes("SEQUENCE:0\r\n"));
+      assert.ok(icsText.includes("DTSTART:20270201T010000Z\r\n"));
+      assert.ok(icsText.includes("DTEND:20270201T011500Z\r\n"));
+      assert.ok(icsText.includes(`URL;VALUE=URI:${calTaggedUrl}\r\n`));
       assert.ok(icsText.includes("BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT0M\r\n"));
 
-      // Strict server-side time-lock on GET /api/letters/public/:token and POST /api/read
-      const capsuleToken = capsuleUrl.split("/l/")[1];
+      // Clicking calendar action in Step 5 must persist alc_cal_added_<token> = "1"
+      assert.equal(
+        await pageManila.evaluate((t) => localStorage.getItem("alc_cal_added_" + t), capsuleToken),
+        "1",
+      );
+
+      // My Letters keeps Add to Calendar accessible for the sender on another device
+      await pageManila.goto(base + "#letters");
+      await pageManila.locator("button.letter-cal").click();
+      const myLettersCalDialog = pageManila.locator("dialog.tc-cal-dialog[open]");
+      await myLettersCalDialog.waitFor();
+      assert.ok(!(await myLettersCalDialog.innerText()).includes("(.ics)"));
+      await pageManila.keyboard.press("Escape");
+
+      // Strict server-side UTC storage & time-lock on GET /api/letters/public/:token and POST /api/read
       const lockedPublic = await pageB.request.get(`${base}api/letters/public/${capsuleToken}`);
       assert.equal(lockedPublic.status(), 200);
       const lockedPayload = await lockedPublic.json();
       assert.equal(lockedPayload.locked, true);
+      assert.equal(lockedPayload.openAt, "2027-02-01T01:00:00.000Z");
       assert.equal(lockedPayload.message, undefined);
       assert.ok(!JSON.stringify(lockedPayload).includes("CAPSULE_SECRET"));
       await post(pageB, "read", { token: capsuleToken }, 403);
 
-      // Opening /l/<token> while locked shows Waiting Stage cleanly
-      await pageB.goto(capsuleUrl);
-      await pageB.locator(".tc-waiting-stage").waitFor();
-      assert.match(await pageB.locator(".tc-waiting-heading").innerText(), /^Sealed until /);
+      // Option B Test 1: Opening calendar-tagged link (#read/<token>?src=cal) in fresh context
+      // loads cleanly (zero 404), cleans ?src=cal from URL bar, persists flag, and HIDES calendar button
+      const ctxFromCal = await browser.newContext({
+        viewport: { width: 1280, height: 860 },
+        timezoneId: "Asia/Manila",
+        reducedMotion: "reduce",
+      });
+      const pageFromCal = await ctxFromCal.newPage();
+      await pageFromCal.goto(calTaggedUrl);
+      await pageFromCal.locator(".tc-waiting-stage").waitFor();
+      assert.equal(pageFromCal.url(), cleanCapsuleUrl);
+      assert.ok((await pageFromCal.locator(".tc-waiting-heading").innerText()).includes("Feb 1, 2027 · 9:00 AM"));
+      assert.equal(await pageFromCal.locator(".tc-waiting-cal-btn").count(), 0);
+      assert.equal(await pageFromCal.locator(".tc-waiting-saved").count(), 0);
+      assert.equal(
+        await pageFromCal.evaluate((t) => localStorage.getItem("alc_cal_added_" + t), capsuleToken),
+        "1",
+      );
+      await ctxFromCal.close();
 
-      // Short time-capsule auto-unlocks via /l/<token> the moment open_at passes
+      // Option B Test 2: Also support query-before-hash (/?src=cal#read/<token>)
+      const ctxSearchCal = await browser.newContext({
+        viewport: { width: 1280, height: 860 },
+        timezoneId: "Asia/Manila",
+        reducedMotion: "reduce",
+      });
+      const pageSearchCal = await ctxSearchCal.newPage();
+      await pageSearchCal.goto(`${base}?src=cal#read/${capsuleToken}`);
+      await pageSearchCal.locator(".tc-waiting-stage").waitFor();
+      assert.equal(pageSearchCal.url(), cleanCapsuleUrl);
+      assert.equal(await pageSearchCal.locator(".tc-waiting-cal-btn").count(), 0);
+      await ctxSearchCal.close();
+
+      // Option B Test 3: Plain link in fresh Incognito context (non-Apple) shows OS-aware button once,
+      // transitions to "Reminder saved to calendar" on click, and stays hidden on refresh
+      const ctxFreshWin = await browser.newContext({
+        viewport: { width: 1280, height: 860 },
+        timezoneId: "Asia/Manila",
+        reducedMotion: "reduce",
+      });
+      const pageFreshWin = await ctxFreshWin.newPage();
+      await pageFreshWin.goto(cleanCapsuleUrl);
+      await pageFreshWin.locator(".tc-waiting-stage").waitFor();
+      const winWaitBtn = pageFreshWin.locator("a.tc-waiting-cal-btn", {
+        hasText: "Add to Google Calendar",
+      });
+      await winWaitBtn.waitFor();
+      const winWaitHref = new URL(await winWaitBtn.getAttribute("href"));
+      assert.equal(winWaitHref.searchParams.get("dates"), "20270201T010000Z/20270201T011500Z");
+      assert.equal(winWaitHref.searchParams.get("ctz"), "Asia/Manila");
+      // Click without letting popup close test context
+      const [popupWin] = await Promise.all([
+        pageFreshWin.waitForEvent("popup").catch(() => null),
+        winWaitBtn.click(),
+      ]);
+      if (popupWin) await popupWin.close().catch(() => {});
+      await pageFreshWin.locator(".tc-waiting-saved", { hasText: "Reminder saved to calendar" }).waitFor();
+      assert.equal(await pageFreshWin.locator(".tc-waiting-cal-btn").count(), 0);
+      await pageFreshWin.reload();
+      await pageFreshWin.locator(".tc-waiting-stage").waitFor();
+      assert.equal(await pageFreshWin.locator(".tc-waiting-cal-btn").count(), 0);
+      assert.equal(await pageFreshWin.locator(".tc-waiting-saved").count(), 0);
+      await ctxFreshWin.close();
+
+      // Option B Test 4: Plain link in fresh Apple iPhone context shows Add to Apple Calendar once,
+      // downloads deterministic .ics on click, transitions to calm note, and hides on reload
+      const ctxApple = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        timezoneId: "Asia/Manila",
+        userAgent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+        acceptDownloads: true,
+        reducedMotion: "reduce",
+      });
+      const pageApple = await ctxApple.newPage();
+      await pageApple.goto(cleanCapsuleUrl);
+      await pageApple.locator(".tc-waiting-stage").waitFor();
+      const appleWaitBtn = pageApple.locator("button.tc-waiting-cal-btn", {
+        hasText: "Add to Apple Calendar",
+      });
+      await appleWaitBtn.waitFor();
+      const [appleIcs] = await Promise.all([
+        pageApple.waitForEvent("download"),
+        appleWaitBtn.click(),
+      ]);
+      assert.equal(appleIcs.suggestedFilename(), "a-letter-closer-reminder.ics");
+      const appleIcsText = readFileSync(await appleIcs.path(), "utf8").replace(/\r\n /g, "");
+      assert.ok(appleIcsText.includes(`UID:alc-letter-${capsuleToken}@alettercloser\r\n`));
+      assert.ok(appleIcsText.includes("DTSTART:20270201T010000Z\r\n"));
+      await pageApple.locator(".tc-waiting-saved", { hasText: "Reminder saved to calendar" }).waitFor();
+      await pageApple.reload();
+      await pageApple.locator(".tc-waiting-stage").waitFor();
+      assert.equal(await pageApple.locator(".tc-waiting-cal-btn").count(), 0);
+      await ctxApple.close();
+      await ctxManila.close();
+
+      // Legacy /l/<token> redirect continues to work seamlessly & auto-unlocks on schedule
       const quick = await post(pageA, "new", {
         kind: "self",
         draft: { message: "AUTO_UNLOCKED_CAPSULE" },
@@ -331,7 +472,7 @@ try {
       const quickSealed = await post(pageA, "finish", {
         id: quick.id,
         updated: quickDraft.updated,
-        opensAt: Date.now() + 2600,
+        openAt: new Date(Date.now() + 2600).toISOString(),
       });
       await pageB.goto(`${base}l/${quickSealed.token}`);
       await pageB.locator(".tc-waiting-stage").waitFor();

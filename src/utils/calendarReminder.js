@@ -1,19 +1,99 @@
 /**
- * Standards-compliant Calendar Reminder builders (Google Calendar + RFC 5545 .ics)
- * for Time-Capsule letters in A Letter Closer.
+ * Standards-compliant Calendar Reminder builders (Google Calendar + RFC 5545 .ics),
+ * UTC timezone sync helpers, and per-letter anti-duplicate persistence for Time Capsules.
  */
 
 const EVENT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 const ICS_FILENAME = "a-letter-closer-reminder.ics";
+const CAL_ADDED_PREFIX = "alc_cal_added_";
+const calAddedMemory = new Set();
+
+/**
+ * Lightweight client-side check for Apple devices (iOS, iPadOS incl. touch MacIntel, macOS).
+ */
+export function isAppleDevice(
+  nav = typeof navigator !== "undefined" ? navigator : null,
+) {
+  if (!nav) return false;
+  const ua = String(nav.userAgent || "");
+  const platform = String(nav.platform || "");
+  const uaDataPlatform = String(nav.userAgentData?.platform || "");
+
+  // Explicit UA tokens first so both real devices and DevTools emulation work accurately
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  if (/Android|Windows|CrOS/i.test(ua)) return false;
+  if (/Macintosh|Mac OS X/i.test(ua)) return true;
+
+  if (/^(macOS|iOS|iPadOS)$/i.test(uaDataPlatform)) return true;
+  if (/^(Android|Windows|Linux|Chrome OS|CrOS)$/i.test(uaDataPlatform))
+    return false;
+
+  if (/iPhone|iPad|iPod|MacIntel|MacPPC|Mac68K/i.test(platform)) return true;
+  return platform === "MacIntel" && Number(nav.maxTouchPoints || 0) > 1;
+}
 
 function pad2(n) {
   return String(n).padStart(2, "0");
 }
 
 /**
- * Format a UTC timestamp as YYYYMMDDTHHMMSSZ (RFC 5545 / Google Calendar format).
+ * Parse a local wall-clock date/time string ("YYYY-MM-DDTHH:MM" or "YYYY-MM-DD HH:MM")
+ * strictly from local components via new Date(year, monthIndex, day, hours24, minutes, 0, 0)
+ * so naive strings can never suffer UTC-vs-local parser drift.
  */
-export function formatUtcTimestamp(input) {
+export function parseLocalDateTime(str) {
+  if (!str || typeof str !== "string") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(
+    str.trim(),
+  );
+  if (!m) return null;
+  const year = Number(m[1]);
+  const monthIndex = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const hours24 = Number(m[4]);
+  const minutes = Number(m[5]);
+  const seconds = m[6] ? Number(m[6]) : 0;
+  if (
+    monthIndex < 0 ||
+    monthIndex > 11 ||
+    day < 1 ||
+    day > 31 ||
+    hours24 < 0 ||
+    hours24 > 23 ||
+    minutes < 0 ||
+    minutes > 59 ||
+    seconds < 0 ||
+    seconds > 59
+  ) {
+    return null;
+  }
+  const d = new Date(year, monthIndex, day, hours24, minutes, seconds, 0);
+  if (
+    Number.isNaN(d.getTime()) ||
+    d.getFullYear() !== year ||
+    d.getMonth() !== monthIndex ||
+    d.getDate() !== day ||
+    d.getHours() !== hours24 ||
+    d.getMinutes() !== minutes
+  ) {
+    return null;
+  }
+  return d;
+}
+
+/**
+ * Convert a local "YYYY-MM-DDTHH:MM" picker string into a true UTC ISO 8601 string ending in "Z".
+ */
+export function localDateTimeToUtcIso(str) {
+  const local = parseLocalDateTime(str);
+  return local ? local.toISOString() : "";
+}
+
+/**
+ * Format any valid Date, ISO 8601 UTC string, or epoch ms strictly using UTC getters
+ * into YYYYMMDDTHHMMSSZ (RFC 5545 & Google Calendar UTC format).
+ */
+export function toCalendarUtcString(input) {
   const d = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(d.getTime())) return "";
   return (
@@ -28,8 +108,22 @@ export function formatUtcTimestamp(input) {
   );
 }
 
+export const formatUtcTimestamp = toCalendarUtcString;
+
 /**
- * Build the permanent direct clickable Time-Capsule URL: <origin>/l/<token>
+ * Detect the visitor's IANA timezone (e.g., "Asia/Manila"), failing cleanly to "".
+ */
+export function detectLocalTimeZone() {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof tz === "string" && tz.trim() ? tz.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Build the clean shareable / copyable Time-Capsule URL: <base>/#read/<token>
  */
 export function buildTimeCapsuleUrl(token, origin) {
   const base =
@@ -37,7 +131,98 @@ export function buildTimeCapsuleUrl(token, origin) {
     (typeof window !== "undefined" ? window.location.origin : "");
   const cleanBase = String(base || "").replace(/\/+$/, "");
   if (!token) return cleanBase ? `${cleanBase}/#letters` : "#letters";
-  return `${cleanBase}/l/${token}`;
+  return `${cleanBase}/#read/${token}`;
+}
+
+/**
+ * Append ?src=cal safely to a hash-routed or direct letter URL without duplicating it.
+ */
+export function withCalendarSource(url) {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  if (/(?:[?&])src=cal(?:&|$)/.test(raw)) return raw;
+  const hashIdx = raw.indexOf("#");
+  if (hashIdx !== -1) {
+    const hashPart = raw.slice(hashIdx + 1);
+    const sep = hashPart.includes("?") ? "&" : "?";
+    return `${raw}${sep}src=cal`;
+  }
+  const sep = raw.includes("?") ? "&" : "?";
+  return `${raw}${sep}src=cal`;
+}
+
+/**
+ * Build the calendar-embedded Time-Capsule URL: <base>/#read/<token>?src=cal
+ */
+export function buildCalendarLetterUrl(token, origin) {
+  const cleanUrl = buildTimeCapsuleUrl(token, origin);
+  if (!token) return cleanUrl;
+  return withCalendarSource(cleanUrl);
+}
+
+export function calendarAddedKey(token) {
+  return token ? `${CAL_ADDED_PREFIX}${token}` : "";
+}
+
+export function markCalendarAdded(token) {
+  if (!token) return;
+  calAddedMemory.add(token);
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(calendarAddedKey(token), "1");
+  } catch {
+    /* Storage may be unavailable in restricted contexts. */
+  }
+}
+
+export function hasCalendarAdded(token) {
+  if (!token) return false;
+  if (calAddedMemory.has(token)) return true;
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(calendarAddedKey(token)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Inspect both hash query (#read/<token>?src=cal) and search (/?src=cal#read/<token>).
+ * When src=cal is detected, record alc_cal_added_<token> = "1" and strip src=cal from
+ * the address bar cleanly via window.history.replaceState.
+ */
+export function consumeCalendarSource() {
+  if (typeof window === "undefined") return false;
+  const rawHash = String(window.location.hash || "").replace(/^#/, "");
+  const qIdx = rawHash.indexOf("?");
+  const cleanPath = qIdx === -1 ? rawHash : rawHash.slice(0, qIdx);
+  const hashQuery = qIdx === -1 ? "" : rawHash.slice(qIdx + 1);
+  const [page = "", token = ""] = cleanPath.split("/");
+  if (page !== "read" || !token) return false;
+
+  const hashParams = new URLSearchParams(hashQuery);
+  const searchParams = new URLSearchParams(window.location.search);
+  const fromHash = hashParams.get("src") === "cal";
+  const fromSearch = searchParams.get("src") === "cal";
+  if (!fromHash && !fromSearch) return false;
+
+  markCalendarAdded(token);
+
+  if (fromHash) hashParams.delete("src");
+  if (fromSearch) searchParams.delete("src");
+  const nextSearch = searchParams.toString();
+  const nextHashQuery = hashParams.toString();
+  const nextUrl =
+    window.location.pathname +
+    (nextSearch ? `?${nextSearch}` : "") +
+    `#${cleanPath}` +
+    (nextHashQuery ? `?${nextHashQuery}` : "");
+  try {
+    window.history.replaceState(null, "", nextUrl);
+  } catch {
+    /* ignore restricted history contexts */
+  }
+  return true;
 }
 
 export function buildCalendarEventTitle(title) {
@@ -52,30 +237,42 @@ export function buildCalendarDescription(letterUrl) {
   return `Your sealed letter is ready to open:\n${letterUrl}\n\nKeep this link handy—tap it anytime once the seal lifts.`;
 }
 
+function resolveStartDate(openAt) {
+  const start = openAt instanceof Date ? new Date(openAt.getTime()) : new Date(openAt);
+  return Number.isNaN(start.getTime()) ? null : start;
+}
+
 /**
- * Build a pre-filled Google Calendar event creation URL.
+ * Build a pre-filled Google Calendar event creation URL with strict UTC dates,
+ * local IANA ctz parameter, and calendar-tagged ?src=cal letter link.
  */
 export function buildGoogleCalendarUrl({
   openAt,
   letterUrl,
   title,
+  token = "",
+  timeZone,
 }) {
-  const startMs =
-    typeof openAt === "number" ? openAt : Date.parse(openAt);
-  if (!Number.isFinite(startMs)) return "";
-  const endMs = startMs + EVENT_DURATION_MS;
-  const startUtc = formatUtcTimestamp(startMs);
-  const endUtc = formatUtcTimestamp(endMs);
+  const start = resolveStartDate(openAt);
+  if (!start) return "";
+  const end = new Date(start.getTime() + EVENT_DURATION_MS);
+  const startUtc = toCalendarUtcString(start);
+  const endUtc = toCalendarUtcString(end);
   const eventTitle = buildCalendarEventTitle(title);
-  const details = buildCalendarDescription(letterUrl);
+  const calUrl = letterUrl
+    ? withCalendarSource(letterUrl)
+    : buildCalendarLetterUrl(token);
+  const details = buildCalendarDescription(calUrl);
+  const tz = timeZone !== undefined ? timeZone : detectLocalTimeZone();
 
   const params = new URLSearchParams({
     action: "TEMPLATE",
     text: eventTitle,
     dates: `${startUtc}/${endUtc}`,
-    location: letterUrl,
-    details,
   });
+  if (tz) params.set("ctz", tz);
+  params.set("location", calUrl);
+  params.set("details", details);
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
@@ -116,7 +313,8 @@ function foldIcsLine(line) {
 
 /**
  * Build a universal RFC 5545 .ics calendar file string with CRLF endings,
- * native URL property, escaped description with direct link, and exact-minute VALARM.
+ * true UTC DTSTART/DTEND, deterministic per-letter UID + SEQUENCE:0 (anti-duplicate),
+ * calendar-tagged ?src=cal link in LOCATION/URL/DESCRIPTION, and exact-minute VALARM.
  */
 export function buildIcsContent({
   openAt,
@@ -125,18 +323,23 @@ export function buildIcsContent({
   token = "",
   now = Date.now(),
 }) {
-  const startMs =
-    typeof openAt === "number" ? openAt : Date.parse(openAt);
-  if (!Number.isFinite(startMs)) return "";
-  const endMs = startMs + EVENT_DURATION_MS;
-  const startUtc = formatUtcTimestamp(startMs);
-  const endUtc = formatUtcTimestamp(endMs);
-  const stampUtc = formatUtcTimestamp(now);
+  const start = resolveStartDate(openAt);
+  if (!start) return "";
+  const end = new Date(start.getTime() + EVENT_DURATION_MS);
+  const startUtc = toCalendarUtcString(start);
+  const endUtc = toCalendarUtcString(end);
+  const stampUtc = toCalendarUtcString(now);
   const eventTitle = buildCalendarEventTitle(title);
-  const description = buildCalendarDescription(letterUrl);
-  const uidSlug =
-    (token && String(token).slice(0, 20)) ||
-    `${startMs}-${Math.random().toString(36).slice(2, 10)}`;
+  const calUrl = letterUrl
+    ? withCalendarSource(letterUrl)
+    : buildCalendarLetterUrl(token);
+  const description = buildCalendarDescription(calUrl);
+  const cleanToken = String(token || "")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "");
+  const uid = cleanToken
+    ? `alc-letter-${cleanToken}@alettercloser`
+    : `alc-letter-${start.getTime()}@alettercloser`;
 
   const lines = [
     "BEGIN:VCALENDAR",
@@ -145,13 +348,14 @@ export function buildIcsContent({
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
-    `UID:alc-capsule-${uidSlug}@alettercloser.app`,
+    `UID:${uid}`,
+    "SEQUENCE:0",
     `DTSTAMP:${stampUtc}`,
     `DTSTART:${startUtc}`,
     `DTEND:${endUtc}`,
     `SUMMARY:${escapeIcsText(eventTitle)}`,
-    `LOCATION:${escapeIcsText(letterUrl)}`,
-    `URL;VALUE=URI:${letterUrl}`,
+    `LOCATION:${escapeIcsText(calUrl)}`,
+    `URL;VALUE=URI:${calUrl}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
     "BEGIN:VALARM",
     "ACTION:DISPLAY",

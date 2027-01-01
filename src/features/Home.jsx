@@ -320,7 +320,7 @@ const guide = [
     num: "03",
     stepKey: "send",
     title: "Share or seal for later",
-    body: "Share a private link or matching QR card so recipients can open, save, or print your letter—while letters you receive stay saved in My Letters. Seal notes for your future self with a Google Calendar or .ics reminder, and restore your desk anytime with your Desk Code.",
+    body: "Share a private link or matching QR card so recipients can open, save, or print your letter—while letters you receive stay saved in My Letters. Seal notes for your future self with a Google or Apple Calendar reminder, and restore your desk anytime with your Desk Code.",
     ArtVisual: SendSpotArt,
   },
 ];

@@ -2016,7 +2016,8 @@ button.search-clear:focus-visible {
 .Editorial {
   font-family: "EB Garamond", Georgia, serif;
 }
-article.Editorial {
+article.paper.Editorial {
+  font-family: "EB Garamond", Georgia, serif;
   font-size: 21px;
   line-height: 1.66;
   font-weight: 400;
@@ -2024,7 +2025,8 @@ article.Editorial {
 .Formal {
   font-family: "Libre Baskerville", Georgia, serif;
 }
-article.Formal {
+article.paper.Formal {
+  font-family: "Libre Baskerville", Georgia, serif;
   font-size: 17px;
   line-height: 1.78;
   font-weight: 400;
@@ -2033,7 +2035,8 @@ article.Formal {
 .Humanist {
   font-family: "Source Sans 3", system-ui, -apple-system, sans-serif;
 }
-article.Humanist {
+article.paper.Humanist {
+  font-family: "Source Sans 3", system-ui, -apple-system, sans-serif;
   font-size: 18px;
   line-height: 1.7;
   font-weight: 400;
@@ -2044,14 +2047,16 @@ article.Humanist {
 .Typewriter {
   font-family: Consolas, "Courier New", monospace !important;
 }
-article.Typewriter {
+article.paper.Typewriter {
+  font-family: Consolas, "Courier New", monospace;
   font-size: 18px;
   line-height: 1.75;
   font-weight: 400;
 }
 article.paper {
-  color: var(--pen);
-  background-color: var(--tint);
+  color: var(--pen, var(--wine));
+  background-color: var(--tint, #fffbf5);
+  transition: background-color 0.2s ease;
 }
 .tile {
   background-color: #fffbf5;
@@ -2065,82 +2070,268 @@ article.paper {
   inset: 3px;
   border: 1px solid #92585766;
 }
-article.tex-Cotton,
+
+/* Tactile Editorial Stationery Paper Textures
+   Scoped to `article.paper.tex-*` (0,2,1) so Vite CSS chunk ordering can never override them. */
+article.paper.tex-Smooth,
+.set-swatch-paper.tex-Smooth {
+  background-image: linear-gradient(
+    112deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0) 34%,
+    rgba(165, 126, 100, 0.07) 100%
+  );
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.tile.tex-Smooth {
+  background-image: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.6) 0%,
+    rgba(255, 255, 255, 0) 42%,
+    rgba(155, 114, 90, 0.14) 100%
+  );
+}
+
+article.paper.tex-Cotton,
 .set-swatch-paper.tex-Cotton {
   background-image:
-    repeating-linear-gradient(135deg, #7f57470a 0 1px, transparent 1px 6px),
-    radial-gradient(circle at 30% 40%, #8f634c10 0 1px, transparent 2px);
+    radial-gradient(
+      ellipse 78% 64% at 24% 26%,
+      rgba(255, 255, 255, 0.34) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 74% 60% at 78% 76%,
+      rgba(138, 96, 70, 0.085) 0%,
+      transparent 72%
+    ),
+    radial-gradient(rgba(120, 78, 56, 0.14) 0.7px, transparent 0.85px),
+    radial-gradient(rgba(255, 255, 255, 0.42) 0.75px, transparent 0.95px),
+    radial-gradient(rgba(132, 88, 62, 0.105) 0.85px, transparent 1.1px),
+    radial-gradient(rgba(112, 72, 52, 0.085) 0.65px, transparent 0.85px);
   background-size:
-    12px 12px,
-    18px 18px;
+    100% 100%,
+    100% 100%,
+    7px 9px,
+    9px 11px,
+    13px 15px,
+    17px 13px;
+  background-position:
+    0 0,
+    0 0,
+    0 0,
+    3px 5px,
+    6px 2px,
+    2px 8px;
+  background-repeat: no-repeat, no-repeat, repeat, repeat, repeat, repeat;
 }
 .tile.tex-Cotton {
   background-image:
-    repeating-linear-gradient(135deg, #7f574728 0 1px, transparent 1px 5px),
-    radial-gradient(circle at 35% 35%, #8f634c38 0 0.9px, transparent 1.7px);
+    radial-gradient(rgba(120, 78, 56, 0.24) 0.75px, transparent 0.9px),
+    radial-gradient(rgba(255, 255, 255, 0.48) 0.75px, transparent 0.95px),
+    radial-gradient(rgba(132, 88, 62, 0.18) 0.8px, transparent 1px);
   background-size:
-    9px 9px,
-    11px 11px;
+    5px 6px,
+    7px 8px,
+    9px 7px;
+  background-position:
+    0 0,
+    2px 3px,
+    4px 1px;
 }
-article.tex-Linen,
+
+article.paper.tex-Linen,
 .set-swatch-paper.tex-Linen {
   background-image:
-    repeating-linear-gradient(90deg, #743d3509 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(0deg, #854e320c 0 1px, transparent 1px 3px);
+    repeating-linear-gradient(
+      90deg,
+      rgba(110, 66, 52, 0.095) 0 1px,
+      transparent 1px 4px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(122, 76, 54, 0.115) 0 1px,
+      transparent 1px 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 1px,
+      rgba(255, 255, 255, 0.24) 1px 2px,
+      transparent 2px 8px
+    );
 }
 .tile.tex-Linen {
   background-image:
-    repeating-linear-gradient(90deg, #743d3524 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(0deg, #854e3226 0 1px, transparent 1px 4px);
+    repeating-linear-gradient(
+      90deg,
+      rgba(110, 66, 52, 0.2) 0 1px,
+      transparent 1px 4px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(122, 76, 54, 0.22) 0 1px,
+      transparent 1px 4px
+    );
 }
-article.tex-Flecked,
+
+article.paper.tex-Laid,
+.set-swatch-paper.tex-Laid {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(128, 86, 60, 0.13) 0 1px,
+      rgba(255, 255, 255, 0.2) 1px 2px,
+      transparent 2px 5px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(128, 86, 60, 0.085) 0 1px,
+      transparent 1px 28px
+    );
+}
+.tile.tex-Laid {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(128, 86, 60, 0.26) 0 1px,
+      transparent 1px 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(128, 86, 60, 0.16) 0 1px,
+      transparent 1px 16px
+    );
+}
+
+article.paper.tex-Flecked,
 .set-swatch-paper.tex-Flecked {
   background-image:
-    radial-gradient(ellipse at 20% 20%, #a2603830 0 0.7px, transparent 1.4px),
-    radial-gradient(ellipse at 80% 53%, #854d2620 0 1px, transparent 1.4px);
+    radial-gradient(
+      ellipse 1.8px 0.85px at 18% 22%,
+      rgba(134, 74, 42, 0.36) 0 70%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 0.9px 1.7px at 74% 38%,
+      rgba(114, 66, 38, 0.31) 0 70%,
+      transparent 100%
+    ),
+    radial-gradient(
+      circle at 41% 79%,
+      rgba(154, 98, 56, 0.26) 0 1.25px,
+      transparent 2.1px
+    ),
+    radial-gradient(
+      ellipse 1.5px 0.95px at 83% 14%,
+      rgba(104, 62, 42, 0.26) 0 68%,
+      transparent 100%
+    ),
+    radial-gradient(
+      circle at 27% 63%,
+      rgba(142, 88, 50, 0.24) 0 0.85px,
+      transparent 1.65px
+    ),
+    radial-gradient(rgba(128, 86, 62, 0.06) 0.65px, transparent 0.85px);
   background-size:
-    33px 29px,
-    19px 39px;
+    89px 73px,
+    107px 83px,
+    71px 97px,
+    61px 67px,
+    113px 59px,
+    13px 17px;
+  background-position:
+    0 0,
+    19px 11px,
+    31px 43px,
+    7px 29px,
+    47px 17px,
+    0 0;
 }
 .tile.tex-Flecked {
   background-image:
-    radial-gradient(circle at 25% 28%, #8f533066 0 1.1px, transparent 1.8px),
-    radial-gradient(circle at 72% 68%, #7a452855 0 1.2px, transparent 1.9px);
+    radial-gradient(
+      circle at 25% 28%,
+      rgba(138, 76, 42, 0.48) 0 1.1px,
+      transparent 1.8px
+    ),
+    radial-gradient(
+      circle at 72% 68%,
+      rgba(116, 68, 38, 0.42) 0 1.2px,
+      transparent 1.9px
+    ),
+    radial-gradient(
+      circle at 60% 24%,
+      rgba(156, 102, 58, 0.34) 0 0.9px,
+      transparent 1.6px
+    );
   background-size:
     16px 14px,
-    13px 17px;
+    13px 17px,
+    19px 15px;
 }
-article.tex-Watercolor,
+
+article.paper.tex-Watercolor,
 .set-swatch-paper.tex-Watercolor {
   background-image:
-    radial-gradient(ellipse 72% 58% at 16% 18%, #8f625015 0%, transparent 72%),
-    radial-gradient(ellipse 68% 54% at 86% 78%, #7d534214 0%, transparent 70%),
-    radial-gradient(ellipse 58% 48% at 74% 22%, #ffffff26 0%, transparent 68%),
-    radial-gradient(ellipse 62% 52% at 24% 84%, #a1796810 0%, transparent 70%),
-    radial-gradient(#7d58460f 0.65px, transparent 0.65px),
-    radial-gradient(#ffffff24 0.65px, transparent 0.65px);
+    radial-gradient(
+      ellipse 70% 56% at 14% 16%,
+      rgba(146, 98, 76, 0.16) 0%,
+      rgba(146, 98, 76, 0.05) 45%,
+      transparent 74%
+    ),
+    radial-gradient(
+      ellipse 66% 52% at 88% 82%,
+      rgba(126, 82, 66, 0.15) 0%,
+      rgba(126, 82, 66, 0.045) 46%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 56% 46% at 78% 20%,
+      rgba(255, 255, 255, 0.36) 0%,
+      transparent 68%
+    ),
+    radial-gradient(
+      ellipse 60% 50% at 22% 84%,
+      rgba(164, 118, 94, 0.13) 0%,
+      transparent 70%
+    ),
+    radial-gradient(rgba(118, 80, 62, 0.115) 0.75px, transparent 0.75px),
+    radial-gradient(rgba(255, 255, 255, 0.36) 0.75px, transparent 0.75px);
   background-size:
     100% 100%,
     100% 100%,
     100% 100%,
     100% 100%,
-    11px 13px,
-    15px 17px;
+    9px 11px,
+    13px 15px;
   background-position:
     0 0,
     0 0,
     0 0,
     0 0,
     0 0,
-    5px 7px;
+    4px 6px;
   background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat;
 }
 .tile.tex-Watercolor {
   background-image:
-    radial-gradient(ellipse 80% 70% at 22% 24%, #8b604e38 0%, transparent 72%),
-    radial-gradient(ellipse 78% 68% at 80% 76%, #7d534232 0%, transparent 70%),
-    radial-gradient(ellipse 64% 56% at 70% 26%, #ffffff4a 0%, transparent 66%),
-    radial-gradient(#7d584624 0.7px, transparent 0.7px);
+    radial-gradient(
+      ellipse 80% 70% at 22% 24%,
+      rgba(139, 96, 78, 0.28) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 78% 68% at 80% 76%,
+      rgba(125, 83, 66, 0.24) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 64% 56% at 70% 26%,
+      rgba(255, 255, 255, 0.42) 0%,
+      transparent 66%
+    ),
+    radial-gradient(rgba(125, 88, 70, 0.18) 0.7px, transparent 0.7px);
   background-size:
     100% 100%,
     100% 100%,
@@ -2148,71 +2339,110 @@ article.tex-Watercolor,
     7px 7px;
   background-repeat: no-repeat, no-repeat, no-repeat, repeat;
 }
-article.tex-Deckle,
+
+article.paper.tex-Deckle,
 .set-swatch-paper.tex-Deckle {
   background-image:
-    radial-gradient(ellipse at 50% 50%, transparent 64%, #82583d16 100%),
-    repeating-linear-gradient(2deg, #8b654a0a 0 1px, transparent 1px 6px);
+    radial-gradient(
+      ellipse 94% 92% at 50% 50%,
+      transparent 52%,
+      rgba(126, 82, 54, 0.19) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(128, 86, 56, 0.1) 0%,
+      transparent 10%,
+      transparent 90%,
+      rgba(128, 86, 56, 0.12) 100%
+    ),
+    repeating-linear-gradient(
+      1.5deg,
+      rgba(126, 86, 58, 0.085) 0 1px,
+      transparent 1px 6px
+    ),
+    radial-gradient(
+      circle at 32% 58%,
+      rgba(122, 82, 56, 0.1) 0 0.8px,
+      transparent 1.8px
+    );
+  background-size:
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    19px 23px;
 }
 .tile.tex-Deckle {
   background-image:
-    radial-gradient(ellipse at 50% 50%, transparent 45%, #7e52373a 100%),
-    repeating-linear-gradient(2deg, #8b654a24 0 1px, transparent 1px 5px);
+    radial-gradient(
+      ellipse at 50% 50%,
+      transparent 40%,
+      rgba(126, 82, 55, 0.32) 100%
+    ),
+    repeating-linear-gradient(
+      2deg,
+      rgba(139, 101, 74, 0.18) 0 1px,
+      transparent 1px 5px
+    );
 }
-article.tex-Crosshatch,
+
+article.paper.tex-Crosshatch,
 .set-swatch-paper.tex-Crosshatch {
   background-image:
-    repeating-linear-gradient(45deg, #744d3e0d 0 1px, transparent 1px 8px),
-    repeating-linear-gradient(-45deg, #744d3e0d 0 1px, transparent 1px 8px);
+    repeating-linear-gradient(
+      45deg,
+      rgba(112, 72, 56, 0.105) 0 1px,
+      transparent 1px 9px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(112, 72, 56, 0.105) 0 1px,
+      transparent 1px 9px
+    );
 }
 .tile.tex-Crosshatch {
   background-image:
-    repeating-linear-gradient(45deg, #744d3e28 0 1px, transparent 1px 6px),
-    repeating-linear-gradient(-45deg, #744d3e28 0 1px, transparent 1px 6px);
+    repeating-linear-gradient(
+      45deg,
+      rgba(116, 77, 62, 0.22) 0 1px,
+      transparent 1px 6px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(116, 77, 62, 0.22) 0 1px,
+      transparent 1px 6px
+    );
 }
-article.tex-Laid,
-.set-swatch-paper.tex-Laid {
-  background-image: repeating-linear-gradient(
-    0deg,
-    #9c735913 0 1px,
-    transparent 1px 4px
-  );
-}
-.tile.tex-Laid {
-  background-image: repeating-linear-gradient(
-    0deg,
-    #8c604736 0 1px,
-    transparent 1px 4px
-  );
-}
-article.tex-Ruled,
+
+article.paper.tex-Ruled,
 .set-swatch-paper.tex-Ruled {
   background-image: linear-gradient(
     transparent calc(100% - 1px),
-    #81574821 1px
+    rgba(126, 82, 66, 0.24) 1px
   );
-  background-size: 100% 1.55em;
+  background-size: 100% 1.62em;
 }
 .tile.tex-Ruled {
   background-image: linear-gradient(
     transparent calc(100% - 1px),
-    #81574848 1px
+    rgba(129, 87, 72, 0.36) 1px
   );
   background-size: 100% 7px;
 }
-article.tex-Grid,
+
+article.paper.tex-Grid,
 .set-swatch-paper.tex-Grid {
   background-image:
-    linear-gradient(#81574816 1px, transparent 1px),
-    linear-gradient(90deg, #81574816 1px, transparent 1px);
+    linear-gradient(rgba(122, 80, 64, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(122, 80, 64, 0.16) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 .tile.tex-Grid {
   background-image:
-    linear-gradient(#81574838 1px, transparent 1px),
-    linear-gradient(90deg, #81574838 1px, transparent 1px);
+    linear-gradient(rgba(129, 87, 72, 0.28) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(129, 87, 72, 0.28) 1px, transparent 1px);
   background-size: 9px 9px;
 }
+
 .set-swatch-paper.tex-Ruled,
 .set-swatch-paper.tex-Grid {
   background-size: 10px 8px;
@@ -12692,9 +12922,47 @@ button.tc-copy-link-btn:focus-visible {
 .tc-waiting-cal-btn {
   --control-height: 42px;
   --control-padding: 18px;
-  border-color: #d8c3b8;
-  background: #fffdf9;
-  color: #522434;
+}
+.tc-waiting-cal-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.tc-waiting-cal-btn .tc-cal-ext {
+  width: 13px;
+  height: 13px;
+  opacity: 0.8;
+  margin-left: 1px;
+}
+.tc-waiting-saved {
+  margin: 4px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 13.5px/1.3 var(--sans);
+  color: #6b4d56;
+  animation: tc-saved-fade 0.24s ease both;
+}
+.tc-waiting-saved svg {
+  width: 15px;
+  height: 15px;
+  color: var(--wine);
+  flex-shrink: 0;
+}
+@keyframes tc-saved-fade {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc-waiting-saved {
+    animation: none;
+  }
 }
 .tc-waiting-letters {
   --control-height: 42px;

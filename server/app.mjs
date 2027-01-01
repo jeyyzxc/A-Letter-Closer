@@ -1,7 +1,7 @@
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { hydrate } from "../shared/model.mjs";
-import { problem, validId } from "./common.mjs";
+import { parseUtcMs, problem, validId } from "./common.mjs";
 import {
   DESK_AGE,
   createDesk,
@@ -85,7 +85,8 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
   app.get("/l/:token", (req, res) => {
     const t = req.params.token;
     if (!validId(t)) return res.redirect(302, "/#read/invalid");
-    res.redirect(302, "/#read/" + t);
+    const suffix = req.query.src === "cal" ? "?src=cal" : "";
+    res.redirect(302, "/#read/" + t + suffix);
   });
 
   // Public read endpoint with strict server-side UTC time-lock enforcement
@@ -109,9 +110,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
           "This link is invalid, revoked or the letter was deleted.",
         );
       const data = hydrate(row.body);
-      const openAtMs = row.open_at
-        ? Date.parse(row.open_at)
-        : Number(data.opensAt || 0);
+      const openAtMs = parseUtcMs(row.open_at, data.opensAt);
       const isTimeCapsule =
         row.status === "private" && data.kind === "self" && openAtMs > 0;
       const isShared = row.status === "shared" && data.kind === "someone";
@@ -500,9 +499,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
             "This link is invalid, revoked or the letter was deleted.",
           );
         const data = hydrate(row.body);
-        const openAtMs = row.open_at
-          ? Date.parse(row.open_at)
-          : Number(data.opensAt || 0);
+        const openAtMs = parseUtcMs(row.open_at, data.opensAt);
         const isTimeCapsule =
           row.status === "private" && data.kind === "self" && openAtMs > 0;
         const isShared = row.status === "shared" && data.kind === "someone";

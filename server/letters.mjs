@@ -10,7 +10,7 @@ import {
   limits,
 } from "../shared/model.mjs";
 import { normalizeQrCard, validateQrCardConfig } from "../shared/gifts.mjs";
-import { problem, conflict, token, validId } from "./common.mjs";
+import { problem, conflict, parseUtcMs, toUtcIso, token, validId } from "./common.mjs";
 import { defaults, selectOccasion } from "../shared/catalog.mjs";
 import { removeReceivedLetter } from "./desk.mjs";
 
@@ -27,7 +27,7 @@ function applyDraft(letter, changes) {
 
 async function unpack(db, { id, body, status, token, open_at, is_time_capsule, created, updated }) {
   const data = hydrate(body);
-  const openAtMs = open_at ? Date.parse(open_at) : Number(data.opensAt || 0);
+  const openAtMs = parseUtcMs(open_at, data.opensAt);
   if (status === "private" && openAtMs && !data.openedAt)
     return {
       id,
@@ -61,7 +61,7 @@ async function unpack(db, { id, body, status, token, open_at, is_time_capsule, c
     status,
     token,
     isTimeCapsule: Boolean(is_time_capsule || data.opensAt),
-    openAt: open_at || (data.opensAt ? new Date(data.opensAt).toISOString() : null),
+    openAt: toUtcIso(open_at, data.opensAt),
     created,
     updated,
     assets: await db.assets(id),
@@ -80,9 +80,7 @@ export async function letters(store, db, req, action) {
       ...row,
       shareToken: row.shareToken || null,
       isTimeCapsule: Boolean(row.isTimeCapsule || row.opensAt),
-      openAt:
-        row.openAt ||
-        (row.opensAt ? new Date(Number(row.opensAt)).toISOString() : null),
+      openAt: toUtcIso(row.openAt, row.opensAt),
       envelope: row.envelope ?? defaults.envelope,
       seal: row.seal ?? defaults.seal,
       sealDesign: row.sealDesign ?? defaults.sealDesign,
@@ -277,17 +275,31 @@ export async function letters(store, db, req, action) {
     if (error) throw problem(400, error);
     if (letter.kind === "self") {
       status = "private";
-      const { opensAt } = req.body;
-      if (opensAt !== undefined) {
+      const { openAt, opensAt } = req.body;
+      let scheduledMs;
+      if (openAt !== undefined && openAt !== null && openAt !== "") {
         if (
-          !Number.isSafeInteger(opensAt) ||
-          opensAt <= Date.now() ||
-          opensAt > 253402300799999
+          typeof openAt !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(
+            openAt.trim(),
+          )
+        ) {
+          throw problem(400, "Choose a date and time in the future.");
+        }
+        scheduledMs = Date.parse(openAt.trim());
+      } else if (opensAt !== undefined) {
+        scheduledMs = Number.isSafeInteger(opensAt) ? opensAt : NaN;
+      }
+      if (scheduledMs !== undefined) {
+        if (
+          !Number.isSafeInteger(scheduledMs) ||
+          scheduledMs <= Date.now() ||
+          scheduledMs > 253402300799999
         )
           throw problem(400, "Choose a date and time in the future.");
-        letter.opensAt = opensAt;
+        letter.opensAt = scheduledMs;
         isTimeCapsule = true;
-        openAtIso = new Date(opensAt).toISOString();
+        openAtIso = new Date(scheduledMs).toISOString();
         shareKey = token();
         delete letter.reminderSentAt;
         delete letter.reminderClaimedAt;

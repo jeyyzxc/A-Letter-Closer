@@ -18,8 +18,19 @@ function legacyDeskCode() {
   }
 }
 
+export function parseHashRoute(
+  rawHash = typeof location !== "undefined" ? location.hash : "",
+) {
+  const hashPart = String(rawHash || "").replace(/^#/, "");
+  const qIdx = hashPart.indexOf("?");
+  const cleanPath = qIdx === -1 ? hashPart : hashPart.slice(0, qIdx);
+  const queryString = qIdx === -1 ? "" : hashPart.slice(qIdx + 1);
+  const [page = "", id] = cleanPath.split("/");
+  return { cleanPath, page, id, queryString };
+}
+
 export function loadData(path) {
-  const [page, id] = path.split("/");
+  const { page, id } = parseHashRoute(path);
   if (page === "read") return api("seal", { token: id, withDesk: true });
   if (page === "letters") return api("list", { withDesk: true });
   if (editorPages.includes(page)) return api("get", { id, withDesk: true });

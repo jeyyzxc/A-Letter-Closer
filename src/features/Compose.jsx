@@ -38,6 +38,7 @@ import {
 import {
   formatCountdown,
   formatSealedDateTime,
+  parseLocalDateTime,
 } from "../utils/calendarReminder";
 import { signMarks, signStyles } from "../../shared/catalog.mjs";
 import {
@@ -2363,7 +2364,9 @@ function Preview({ initial }) {
   const [date, setDate] = useState(null);
   const [dateError, setDateError] = useState(null);
   const dateRef = useRef(null);
-  const opensAt = date ? new Date(date).getTime() : undefined;
+  const parsedOpenDate = date ? parseLocalDateTime(date) : null;
+  const openAtIso = parsedOpenDate ? parsedOpenDate.toISOString() : undefined;
+  const opensAt = parsedOpenDate ? parsedOpenDate.getTime() : undefined;
   const [copied, setCopied] = useState(false);
   const [qrFeedback, setQrFeedback] = useState("");
   const [deliveryTab, setDeliveryTab] = useState("link"); // "link" | "qr"
@@ -2461,6 +2464,7 @@ function Preview({ initial }) {
         id: cur.id,
         updated: cur.updated,
         confirmShare: !self,
+        openAt: openAtIso,
         opensAt,
       });
       letterRef.current = saved;
@@ -2686,7 +2690,7 @@ function Preview({ initial }) {
 
             <div className="step5-self-panel">
               <CalendarReminderActions
-                openAt={sealedOpenMs}
+                openAt={letter.openAt || new Date(sealedOpenMs).toISOString()}
                 token={letter.token}
                 title="For myself"
               />
@@ -2707,7 +2711,7 @@ function Preview({ initial }) {
     e.preventDefault();
     clearError();
     if (self && date !== null) {
-      const parsed = date ? new Date(date).getTime() : NaN;
+      const parsed = parsedOpenDate ? parsedOpenDate.getTime() : NaN;
       if (!date || Number.isNaN(parsed) || parsed <= Date.now()) {
         setDateError("Choose a future date and time.");
         dateRef.current?.focus();

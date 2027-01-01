@@ -1349,8 +1349,8 @@ html[data-theme="dark"] .letter-folio .letter-ps-editor-card {
 }
 
 html[data-theme="dark"] article.paper {
-  color: #513341;
-  background-color: #fffbf5;
+  color: var(--pen, #513341);
+  background-color: var(--tint, #fffbf5);
   border-color: #e5d5c8;
   box-shadow:
     0 2px 6px rgba(0, 0, 0, 0.34),
@@ -3867,7 +3867,7 @@ html[data-theme="dark"] .step5-delivery-card.is-sealed-capsule .step5-env-head.i
 }
 
 html[data-theme="dark"] .tc-cal-btn:not(.primary),
-html[data-theme="dark"] .tc-waiting-cal-btn {
+html[data-theme="dark"] .tc-waiting-cal-btn:not(.primary) {
   background: #271e24;
   border-color: #4d3944;
   color: #f4eae3;
@@ -3875,11 +3875,19 @@ html[data-theme="dark"] .tc-waiting-cal-btn {
 
 @media (hover: hover) {
   html[data-theme="dark"] .tc-cal-btn:not(.primary):hover,
-  html[data-theme="dark"] .tc-waiting-cal-btn:hover {
+  html[data-theme="dark"] .tc-waiting-cal-btn:not(.primary):hover {
     background: #342730;
     border-color: #705060;
     color: #fff8f3;
   }
+}
+
+html[data-theme="dark"] .tc-waiting-saved {
+  color: #c9b5bc;
+}
+
+html[data-theme="dark"] .tc-waiting-saved svg {
+  color: #e49aad;
 }
 
 html[data-theme="dark"] button.tc-copy-link-btn {

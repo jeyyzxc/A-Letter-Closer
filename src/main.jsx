@@ -33,7 +33,9 @@ import {
   discardUnsaved,
   editorPages,
   loadData,
+  parseHashRoute,
 } from "./api/client";
+import { consumeCalendarSource } from "./utils/calendarReminder";
 
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 if (location.hash === "#how") {
@@ -41,7 +43,7 @@ if (location.hash === "#how") {
 }
 window.scrollTo(0, 0);
 
-const route = () => location.hash.slice(1);
+const route = () => parseHashRoute(location.hash).cleanPath;
 const legalPage = (page) => ["terms", "privacy"].includes(page);
 const legacyAuthPages = new Set(["login", "register", "account"]);
 
@@ -137,6 +139,7 @@ function App({ bootstrap }) {
 
   async function navigate() {
     const request = ++generation.current;
+    consumeCalendarSource();
     let path = route();
     let [page, id] = path.split("/");
     if (page === "how") {

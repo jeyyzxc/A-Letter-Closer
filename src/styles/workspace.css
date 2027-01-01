@@ -1141,6 +1141,8 @@ article.paper {
   border-radius: 4px;
   padding: 34px clamp(26px, 4vw, 54px) 42px;
   position: relative;
+}
+.editor {
   background-image: linear-gradient(
     105deg,
     #fff7 0,
@@ -3150,7 +3152,8 @@ article.paper {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: 600 26px/1.52 var(--serif);
-  color: var(--wine);
+  color: var(--pen, var(--wine));
+  background-color: var(--tint, var(--paper));
   box-shadow:
     0 14px 38px #75432712,
     2px 4px 0 -1px #f4e5d6,

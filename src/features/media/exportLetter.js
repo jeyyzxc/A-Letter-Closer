@@ -22,51 +22,55 @@ function drawPaperTexture(ctx, textureName, w, h, fontSizePx = 24) {
   const key = (textureName || "Smooth").replace(/\s+/g, "");
   ctx.save();
 
-  if (key === "Cotton") {
-    ctx.strokeStyle = "rgba(127, 87, 71, 0.045)";
-    ctx.lineWidth = 1;
-    for (let d = -h; d < w + h; d += 7) {
-      ctx.beginPath();
-      ctx.moveTo(d, 0);
-      ctx.lineTo(d + h, h);
-      ctx.stroke();
+  if (key === "Smooth") {
+    const sheen = ctx.createLinearGradient(0, 0, w, h * 0.65);
+    sheen.addColorStop(0, "rgba(255, 255, 255, 0.36)");
+    sheen.addColorStop(0.34, "rgba(255, 255, 255, 0)");
+    sheen.addColorStop(1, "rgba(165, 126, 100, 0.065)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
+  } else if (key === "Cotton") {
+    ctx.fillStyle = "rgba(120, 78, 56, 0.12)";
+    for (let y = 0; y < h; y += 9) {
+      for (let x = 0; x < w; x += 7) {
+        ctx.fillRect(x, y, 1, 1);
+      }
     }
-    ctx.fillStyle = "rgba(143, 99, 76, 0.065)";
-    for (let y = 6; y < h; y += 18) {
-      for (let x = 5; x < w; x += 18) {
-        ctx.beginPath();
-        ctx.arc(x, y, 1, 0, Math.PI * 2);
-        ctx.fill();
+    ctx.fillStyle = "rgba(132, 88, 62, 0.095)";
+    for (let y = 2; y < h; y += 15) {
+      for (let x = 6; x < w; x += 13) {
+        ctx.fillRect(x, y, 1.1, 1.1);
       }
     }
   } else if (key === "Linen") {
-    ctx.fillStyle = "rgba(116, 61, 53, 0.036)";
+    ctx.fillStyle = "rgba(110, 66, 52, 0.09)";
     for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h);
-    ctx.fillStyle = "rgba(133, 78, 50, 0.048)";
-    for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+    ctx.fillStyle = "rgba(122, 76, 54, 0.11)";
+    for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
   } else if (key === "Flecked") {
-    ctx.fillStyle = "rgba(162, 96, 56, 0.19)";
-    for (let y = 6; y < h; y += 29) {
-      for (let x = 7; x < w; x += 33) {
-        ctx.beginPath();
-        ctx.arc(x, y, 0.85, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.fillStyle = "rgba(133, 77, 38, 0.13)";
-    for (let y = 20; y < h; y += 39) {
-      for (let x = 15; x < w; x += 19) {
-        ctx.beginPath();
-        ctx.arc(x, y, 1.0, 0, Math.PI * 2);
-        ctx.fill();
+    const layers = [
+      [89, 73, 16, 16, 1.6, 0.8, 0.3, "rgba(134, 74, 42, 0.34)"],
+      [107, 83, 79, 32, 0.85, 1.55, -0.25, "rgba(114, 66, 38, 0.29)"],
+      [71, 97, 29, 76, 1.2, 1.2, 0, "rgba(154, 98, 56, 0.25)"],
+      [61, 67, 50, 9, 1.4, 0.9, 0.45, "rgba(104, 62, 42, 0.24)"],
+      [113, 59, 31, 37, 0.9, 0.9, 0, "rgba(142, 88, 50, 0.22)"],
+    ];
+    for (const [sx, sy, ox, oy, rx, ry, rot, col] of layers) {
+      ctx.fillStyle = col;
+      for (let y = oy; y < h; y += sy) {
+        for (let x = ox; x < w; x += sx) {
+          ctx.beginPath();
+          ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   } else if (key === "Watercolor") {
     const washes = [
-      [w * 0.16, h * 0.18, Math.max(w, h) * 0.55, "rgba(143, 98, 80, 0.085)"],
-      [w * 0.86, h * 0.78, Math.max(w, h) * 0.52, "rgba(125, 83, 66, 0.08)"],
-      [w * 0.74, h * 0.22, Math.max(w, h) * 0.44, "rgba(255, 255, 255, 0.15)"],
-      [w * 0.24, h * 0.84, Math.max(w, h) * 0.48, "rgba(161, 121, 104, 0.065)"],
+      [w * 0.14, h * 0.16, Math.max(w, h) * 0.56, "rgba(146, 98, 76, 0.15)"],
+      [w * 0.88, h * 0.82, Math.max(w, h) * 0.52, "rgba(126, 82, 66, 0.14)"],
+      [w * 0.78, h * 0.20, Math.max(w, h) * 0.44, "rgba(255, 255, 255, 0.32)"],
+      [w * 0.22, h * 0.84, Math.max(w, h) * 0.48, "rgba(164, 118, 94, 0.12)"],
     ];
     for (const [cx, cy, r, col] of washes) {
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
@@ -75,9 +79,9 @@ function drawPaperTexture(ctx, textureName, w, h, fontSizePx = 24) {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
     }
-    ctx.fillStyle = "rgba(125, 88, 70, 0.06)";
-    for (let y = 0; y < h; y += 13) {
-      for (let x = 0; x < w; x += 11) {
+    ctx.fillStyle = "rgba(118, 80, 62, 0.10)";
+    for (let y = 0; y < h; y += 11) {
+      for (let x = 0; x < w; x += 9) {
         ctx.fillRect(x, y, 1, 1);
       }
     }
@@ -85,19 +89,19 @@ function drawPaperTexture(ctx, textureName, w, h, fontSizePx = 24) {
     const g = ctx.createRadialGradient(
       w / 2,
       h / 2,
-      Math.min(w, h) * 0.28,
+      Math.min(w, h) * 0.26,
       w / 2,
       h / 2,
-      Math.hypot(w, h) * 0.55,
+      Math.hypot(w, h) * 0.54,
     );
-    g.addColorStop(0, "rgba(130, 88, 61, 0)");
-    g.addColorStop(1, "rgba(130, 88, 61, 0.09)");
+    g.addColorStop(0, "rgba(126, 82, 54, 0)");
+    g.addColorStop(1, "rgba(126, 82, 54, 0.18)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "rgba(139, 101, 74, 0.04)";
+    ctx.fillStyle = "rgba(126, 86, 58, 0.08)";
     for (let y = 0; y < h; y += 6) ctx.fillRect(0, y, w, 1);
   } else if (key === "Crosshatch") {
-    ctx.strokeStyle = "rgba(116, 77, 62, 0.055)";
+    ctx.strokeStyle = "rgba(112, 72, 56, 0.10)";
     ctx.lineWidth = 1;
     for (let d = -h; d < w + h; d += 9) {
       ctx.beginPath();
@@ -108,14 +112,16 @@ function drawPaperTexture(ctx, textureName, w, h, fontSizePx = 24) {
       ctx.stroke();
     }
   } else if (key === "Laid") {
-    ctx.fillStyle = "rgba(156, 115, 89, 0.075)";
-    for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
+    ctx.fillStyle = "rgba(128, 86, 60, 0.125)";
+    for (let y = 0; y < h; y += 5) ctx.fillRect(0, y, w, 1);
+    ctx.fillStyle = "rgba(128, 86, 60, 0.08)";
+    for (let x = 0; x < w; x += 28) ctx.fillRect(x, 0, 1, h);
   } else if (key === "Ruled") {
-    ctx.fillStyle = "rgba(129, 87, 72, 0.13)";
-    const step = Math.max(22, fontSizePx * 1.55);
+    ctx.fillStyle = "rgba(126, 82, 66, 0.22)";
+    const step = Math.max(22, fontSizePx * 1.62);
     for (let y = step; y < h; y += step) ctx.fillRect(0, y, w, 1);
   } else if (key === "Grid") {
-    ctx.fillStyle = "rgba(129, 87, 72, 0.088)";
+    ctx.fillStyle = "rgba(122, 80, 64, 0.15)";
     for (let y = 0; y < h; y += 22) ctx.fillRect(0, y, w, 1);
     for (let x = 0; x < w; x += 22) ctx.fillRect(x, 0, 1, h);
   }
