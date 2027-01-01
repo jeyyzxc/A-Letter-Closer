@@ -21,7 +21,6 @@ import { getGiftBoxDisplayName } from "../../shared/gifts.mjs";
 import { Envelope } from "../components/Art";
 import { Paper, StepBar } from "./Stationery";
 import { Keepsakes } from "./Extras";
-import { SongCredit } from "./media/MusicPanel";
 import { GiftBoxArt } from "./gifts/GiftBoxArt";
 import { GiftBoxCustomizerModal } from "./gifts/GiftBoxCustomizerModal";
 import { OpeningCanvas } from "./openings/OpeningCanvas";
@@ -50,8 +49,8 @@ function EnvelopeScene({ d }) {
 
 /**
  * Minimalist full-viewport recipient & Opening Preview unboxing experience:
- * - Phase 1 (Sealed): Calm editorial tabletop with personalized Step 2 envelope &
- *   direct-click Vintage Wooden Vinyl Turntable (only when audio/music exists).
+ * - Phase 1 (Sealed): Calm editorial tabletop centered on the personalized Step 2
+ *   envelope and "Open letter" button.
  * - Phase 2 (Unsealing -> Entering): Edge-to-edge 60fps HTML5 Canvas opening effect
  *   dissolving smoothly as the opened letter glides into view (zero blank flash).
  * - Phase 3 (Opened): Graceful vertical letter proportions, non-overlapping compact
@@ -103,10 +102,6 @@ export function Reveal({
     letterId: letter?.id || design?.id,
     token,
   });
-  const song = soundtrack?.kind === "song" ? soundtrack : null;
-  function togglePreview() {
-    audioCtrl.toggle();
-  }
 
   const quiet = () =>
     typeof window !== "undefined" &&
@@ -380,7 +375,7 @@ export function Reveal({
           </div>
 
           <div
-            className={`receiver-stage${soundtrack ? " has-turntable" : ""}${animating ? " is-unsealing" : ""}`}
+            className={`receiver-stage${animating ? " is-unsealing" : ""}`}
           >
             <div className="receiver-envelope-col">
               <button
@@ -407,23 +402,6 @@ export function Reveal({
               </button>
               <Alert error={error} />
             </div>
-
-            {/* Direct-Click Vintage Wooden Vinyl Turntable (only if audio/music exists) */}
-            {soundtrack && !animating && (
-              <div className="receiver-turntable-col">
-                <VinylTurntable
-                  soundtrack={soundtrack}
-                  playing={audioCtrl.playing}
-                  loading={audioCtrl.loading}
-                  audioError={audioCtrl.audioError}
-                  onToggle={togglePreview}
-                  paper={design?.paper}
-                  seal={design?.seal}
-                  variant="stage"
-                />
-                {song && <SongCredit track={song} />}
-              </div>
-            )}
           </div>
 
           {animating && (
