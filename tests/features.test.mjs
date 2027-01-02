@@ -434,7 +434,7 @@ await withTestSite(async (browser, base) => {
   assert.equal(cachedGet.headers()["content-type"], "image/webp");
   assert.equal(
     cachedGet.headers()["cache-control"],
-    "public, max-age=31536000, immutable",
+    "private, no-store",
   );
   const etag = cachedGet.headers()["etag"];
   assert.ok(etag, "GET /api/media/:key must include ETag");
@@ -580,7 +580,7 @@ await withTestSite(async (browser, base) => {
   assert.equal(rxCachedGet.status(), 200);
   assert.equal(
     rxCachedGet.headers()["cache-control"],
-    "public, max-age=31536000, immutable",
+    "private, no-store",
   );
   for (const key of [imageKey, songKey])
     await request(reader, "media", { key, token });
@@ -592,6 +592,11 @@ await withTestSite(async (browser, base) => {
     .click();
   await button(writer, "Edit draft").waitFor();
   await request(reader, "read", { token }, 404);
+  const revokedPhoto = await reader.request.get(rxCachedGet.url(), {
+    headers: { "If-None-Match": rxCachedGet.headers().etag },
+  });
+  assert.equal(revokedPhoto.status(), 404);
+  assert.equal(revokedPhoto.headers()["cache-control"], "private, no-store");
   for (const key of [imageKey, songKey])
     await request(reader, "media", { key, token }, 404);
   await click(writer, "Edit draft");

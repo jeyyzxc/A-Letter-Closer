@@ -66,6 +66,16 @@ await cluster(async (admin, runtime) => {
     );
     const again = await post("list", {}, restored.cookie);
     assert.equal(again.body.letters[0].id, draft.body.id);
+    const restoreHits = async () =>
+      (await admin.query("SELECT sum(hits)::int AS n FROM alc.throttle")).rows[0].n;
+    const before = await restoreHits();
+    const summary = await fetch(url + "letters", {
+      headers: { "X-Desk-Backup": first.body.desk.code },
+    });
+    assert.equal(summary.status, 200);
+    assert.equal(summary.headers.get("cache-control"), "private, no-store");
+    assert.equal((await summary.json()).letters[0].id, draft.body.id);
+    assert.equal(await restoreHits(), before + 1);
     await admin.query("DELETE FROM alc.desk_tokens WHERE desk_id = $1", [
       first.body.desk.id,
     ]);

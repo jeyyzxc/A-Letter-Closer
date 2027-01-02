@@ -1,4 +1,5 @@
-import { fork } from "node:child_process";
+import { fork, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
@@ -32,6 +33,26 @@ const startupEnv = {
 };
 const dbUrl =
   "postgresql://alc_app.demo:dummy@aws-0-eu-west-1.pooler.supabase.com:6543/postgres";
+const checkDeployment = fileURLToPath(
+  new URL("../server/check-deployment.mjs", import.meta.url),
+);
+function checkBuild(env) {
+  return spawnSync(process.execPath, [checkDeployment], {
+    env: { ...startupEnv, DATABASE_URL: dbUrl, ...env },
+    encoding: "utf8",
+  });
+}
+assert.equal(checkBuild({}).status, 0);
+assert.equal(checkBuild({ VERCEL_ENV: "preview", DATABASE_URL: "" }).status, 0);
+for (const badUrl of [
+  dbUrl.replace("alc_app", "postgres"),
+  dbUrl.replace("alc_app.demo", "alc_app.another"),
+]) {
+  const result = checkBuild({ DATABASE_URL: badUrl });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /ALC_STARTUP DB_ROLE_OR_PROJECT/);
+  assert.doesNotMatch(result.stderr + result.stdout, /dummy|postgresql:\/\//);
+}
 for (const [override, code] of [
   [{ DATABASE_URL: dbUrl.split("@")[0] }, "DB_URL_FORMAT"],
   [

@@ -48,7 +48,7 @@ SELECT file, applied FROM alc.migrations ORDER BY file;
 SELECT stage, alc.storage_ready() FROM alc.environment;
 ```
 
-Expect eleven files through `011_desk_permissions.sql`, the correct stage and `true`. The app uses anonymous desks. Browser roles do not have direct access to the `alc` schema.
+Expect twelve files through `012_perf_indexes.sql`, the correct stage and `true`. The app uses anonymous desks. Browser roles do not have direct access to the `alc` schema.
 
 **Upgrading an existing installation for anonymous desks**
 
@@ -72,6 +72,15 @@ Use [.env.example](../.env.example) as the list of required names. In Vercel Pro
 If the saved `DATABASE_URL` contains only `postgresql://alc_app.REF:ENCODED_APP_PASSWORD`, set the optional server variable `SUPABASE_DB_POOLER_HOST` to the exact shared pooler hostname from Supabase Connect for that environment. The app completes the address with port 6543 and database `postgres`. Full URLs remain authoritative. Use full URLs for admin and backup jobs.
 
 The stage must match the database. The DB username suffix must match the Storage project reference. The function returns a generic 503 if configuration, database permissions or bucket privacy fail. Look for `ALC_STARTUP` or `ALC_HEALTH` in private function logs to identify the failed check. Preview and production always use HTTPS-only host cookies. Never add administrator, backup or recovery credentials to Vercel.
+
+### Recover from a production configuration error
+
+The production build runs [the startup check](../server/check-deployment.mjs) before Vite. It validates the runtime configuration without connecting to either service or printing credentials. A successful build alone cannot confirm that a password still works.
+
+1. If a deployment fails, check the latest `ALC_STARTUP` label. For `DB_ROLE_OR_PROJECT`, verify that the username is `alc_app.REF` and that `REF` matches the Storage endpoint. Use the application role’s password. The default administrator connection string will be rejected.
+2. If production is down, check `GET /api/health` on the last known good deployment. If healthy and compatible with the current schema, use [Instant Rollback](https://vercel.com/docs/instant-rollback) to restore service. This pauses automatic promotion. It leaves the project's saved environment variables unchanged.
+3. Correct the **Production** secret in Vercel and build a new production deployment. Keep the rollback active while checking the new deployment’s own URL. Verify `GET /api/health`, then open the homepage, visit **My Letters** and reload. Testing only the public domain at this stage checks the previous build.
+4. Promote the verified replacement to resume automatic deployments. Repeat the checks on the public domain. Keep connection strings out of chat, issue reports and logs.
 
 For a local test against the development Supabase project use `node --env-file=/secure/development.env server/index.mjs` with the six development values. Open `http://127.0.0.1:4175/`. Run this separately from the SQLite preview or set `PORT` to an unused port. Do not set `NODE_ENV=production` for plain HTTP loopback testing.
 

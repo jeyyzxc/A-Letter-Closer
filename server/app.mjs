@@ -101,13 +101,42 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     );
   }
 
-  // Lightweight My Letters summary DTO endpoint (with weak ETag revalidation)
+  // Both entry points can create or restore a desk. Charge the same limits
+  // before opening the request transaction, including legacy browser recovery.
+  async function limitDeskAccess(ip, { restoring, creating }) {
+    if (restoring) {
+      await throttle(
+        store,
+        ip,
+        "desk-restore",
+        10,
+        60000,
+        "Too many restore attempts. Please wait a minute.",
+      );
+    } else if (creating) {
+      const deskLimit =
+        process.env.NODE_ENV === "test" ? 120 : store.cloud ? 25 : 80;
+      await throttle(
+        store,
+        ip,
+        "desk-create",
+        deskLimit,
+        10 * 60 * 1000,
+        "Too many new desks created recently. Please wait a few minutes.",
+      );
+    }
+  }
+
   app.get("/api/letters", async (req, res) => {
     const site = req.get("sec-fetch-site");
     if (site && site !== "same-origin" && site !== "none") throw denied();
     const rawCookieToken = req.headers.cookie?.match(pattern)?.[1] || "";
     const backupCodeRaw = !rawCookieToken ? req.get("x-desk-backup") || "" : "";
     const restoreCodeNorm = backupCodeRaw ? normalizeDeskCode(backupCodeRaw) : null;
+    await limitDeskAccess(clientIp(req, secure), {
+      restoring: Boolean(restoreCodeNorm),
+      creating: !rawCookieToken,
+    });
     const ctx = {
       deskTokenHash: rawCookieToken ? hashDeskToken(rawCookieToken) : "",
       deskCodeHash: restoreCodeNorm ? hashDeskCode(restoreCodeNorm) : "",
@@ -136,7 +165,7 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     const maxOwn = result.letters.reduce((m, l) => Math.max(m, Number(l.updated || 0)), 0);
     const maxRx = result.received.reduce((m, l) => Math.max(m, Number(l.lastOpenedAt || l.updated || 0)), 0);
     const etag = `W/"${digest(`list:${result.desk?.id || ""}:${result.letters.length}:${maxOwn}:${result.received.length}:${maxRx}`).slice(0, 24)}"`;
-    res.set("Cache-Control", "private, no-cache");
+    // The summary includes the recovery code. Keep the default private, no-store.
     res.set("ETag", etag);
     if (!mintedToken && req.get("if-none-match") === etag) {
       return res.status(304).end();
@@ -152,8 +181,8 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     res.redirect(302, "/#read/" + t + suffix);
   });
 
-  // Cached binary media GET endpoint for instant, browser-cached image loading
-  // (256-bit random immutable keys; enforces exact ownership, share & UTC time-lock rules).
+  // Check access before honoring a validator. An immutable asset key does
+  // not imply permanent access to the photo or permission to cache it.
   app.get("/api/media/:key", async (req, res) => {
     const site = req.get("sec-fetch-site");
     if (site && site !== "same-origin" && site !== "none") throw denied();
@@ -186,7 +215,6 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
     const etag = `"${key}"`;
     const isImage = typeof result.mime === "string" && result.mime.startsWith("image/");
     if (isImage) {
-      res.set("Cache-Control", "public, max-age=31536000, immutable");
       res.set("ETag", etag);
       if (req.get("if-none-match") === etag) {
         return res.status(304).end();
@@ -280,7 +308,6 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
       };
     });
     if (payload._etag) {
-      res.set("Cache-Control", "private, max-age=60, must-revalidate");
       res.set("ETag", payload._etag);
       if (req.get("if-none-match") === payload._etag) {
         return res.status(304).end();
@@ -479,18 +506,10 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
 
     // Quiet anti-spam guardrails (always run outside store.tx to prevent nested pool checkouts)
     const deskThrottleKey = rawCookieToken ? hashDeskToken(rawCookieToken) : ip;
-    // Automatic recovery must consume the same budget as manual restoration,
-    // including when the original request also has its own rate limit.
-    if (action === "desk-restore" || restoreCodeNorm) {
-      await throttle(
-        store,
-        ip,
-        "desk-restore",
-        10,
-        60000,
-        "Too many restore attempts. Please wait a minute.",
-      );
-    }
+    await limitDeskAccess(ip, {
+      restoring: action === "desk-restore" || Boolean(restoreCodeNorm),
+      creating: !rawCookieToken && !(action === "media" && share),
+    });
     if (action === "unlock-ps") {
       if (store.cloud) {
         await throttle(store, ip, "ps-ip", 20, 60000, "Too many PIN attempts. Try again in a minute.");
@@ -535,24 +554,6 @@ export function application(store, { dist, secure = false, cronSecret } = {}) {
         40,
         60000,
         "Too many media uploads in a short moment. Please pause briefly.",
-      );
-    }
-
-    const needsNewDeskCheck =
-      !rawCookieToken &&
-      !restoreCodeNorm &&
-      action !== "desk-restore" &&
-      !(action === "media" && Boolean(share));
-    if (needsNewDeskCheck) {
-      const deskLimit =
-        process.env.NODE_ENV === "test" ? 120 : store.cloud ? 25 : 80;
-      await throttle(
-        store,
-        ip,
-        "desk-create",
-        deskLimit,
-        10 * 60 * 1000,
-        "Too many new desks created recently. Please wait a few minutes.",
       );
     }
 

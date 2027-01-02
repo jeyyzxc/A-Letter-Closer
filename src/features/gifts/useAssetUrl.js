@@ -9,17 +9,14 @@ function scopeKey({ id, token } = {}) {
   return token ? `t:${token}` : id ? `i:${id}` : "";
 }
 
-/**
- * Direct binary media GET URL backed by `Cache-Control: public, max-age=31536000, immutable`
- * for instant browser disk/memory cached image loads across reloads & recipient links.
- */
+// Use a fresh URL so previously cached immutable images are not reused.
 export function buildMediaUrl(assetKey, { id, token } = {}) {
   if (!assetKey) return "";
   if (token) {
-    return `/api/media/${encodeURIComponent(assetKey)}?token=${encodeURIComponent(token)}`;
+    return `/api/media/${encodeURIComponent(assetKey)}?v=2&token=${encodeURIComponent(token)}`;
   }
   if (id) {
-    return `/api/media/${encodeURIComponent(assetKey)}?id=${encodeURIComponent(id)}`;
+    return `/api/media/${encodeURIComponent(assetKey)}?v=2&id=${encodeURIComponent(id)}`;
   }
   return "";
 }
@@ -118,7 +115,7 @@ export function warmDecodedImage(src) {
 /**
  * Returns the fastest cached URL for a letter attachment:
  * - Images return either the primed local `blob:` URL or the direct `GET /api/media/:key`
- *   URL synchronously on render #1 (0ms waterfall, backed by immutable browser HTTP cache)
+ *   URL synchronously on the first render. The server checks each new request.
  *   and keep the decoded image warm in memory.
  * - Non-image binary attachments keep authenticated `POST /api/media` chunked blob loading.
  */
