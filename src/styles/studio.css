@@ -6964,10 +6964,17 @@ dialog.pb-studio-dialog button.pb-upload-primary svg {
   width: 16px;
   height: 16px;
   color: var(--wine);
+  flex-shrink: 0;
 }
 dialog.pb-studio-dialog button.pb-upload-primary:disabled {
-  opacity: 0.56;
+  opacity: 1;
+  background: #f8f1e9;
+  border-color: #decbc0;
+  color: #674550;
   cursor: not-allowed;
+}
+dialog.pb-studio-dialog button.pb-upload-primary:disabled svg {
+  color: #82495a;
 }
 @media (hover: hover) {
   dialog.pb-studio-dialog button.pb-upload-primary:hover:not(:disabled) {
@@ -7107,10 +7114,13 @@ dialog.pb-studio-dialog button.pb-slot-btn:disabled {
   gap: 7px;
 }
 .pb-inline-zoom-label {
-  font: 500 11.8px/1 var(--sans);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font: 500 12px/1 var(--sans);
   color: #66444e;
   white-space: nowrap;
-  min-width: 68px;
+  min-width: 74px;
   font-variant-numeric: tabular-nums;
 }
 .pb-inline-zoom-label span {
@@ -8893,11 +8903,32 @@ button.gift-direct-hit {
   padding: 4px;
   border-radius: 12px;
   background: transparent;
+  box-shadow: none;
   color: inherit;
   cursor: pointer;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
+button.gift-direct-hit .tactile-3d-sheen,
+.kbox-card-stage .tactile-3d-sheen,
+.keepsake .tactile-3d-sheen {
+  background: transparent;
+  opacity: 0;
+}
 @media (hover: hover) {
+  button.gift-direct-hit:hover,
+  button.gift-direct-hit:active,
+  button.kbox-trigger:hover,
+  button.kbox-trigger:active,
+  button.photo-sleeve-trigger:hover,
+  button.photo-sleeve-trigger:active,
+  button.pb-print-trigger:hover,
+  button.pb-print-trigger:active,
+  button.step5-env-trigger:hover,
+  button.step5-env-trigger:active {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
   button.gift-direct-hit:hover {
     transform: translateY(-2px);
   }

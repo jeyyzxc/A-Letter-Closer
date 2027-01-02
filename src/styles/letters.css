@@ -169,6 +169,8 @@
 .mini-envelope .folds,
 .empty-stationery .folds {
   display: block;
+  width: 100%;
+  height: auto;
   filter: drop-shadow(0 4px 5px rgba(72, 34, 44, 0.18));
 }
 .item-info {

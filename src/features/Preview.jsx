@@ -78,6 +78,17 @@ export function Preview({ initial }) {
   const [letter, setLetter] = useState(initial);
   const letterRef = useRef(initial);
   letterRef.current = letter;
+
+  useEffect(() => {
+    if (
+      initial &&
+      (initial.id !== letterRef.current?.id ||
+        Number(initial.updated || 0) > Number(letterRef.current?.updated || 0))
+    ) {
+      letterRef.current = initial;
+      setLetter(initial);
+    }
+  }, [initial]);
   const [confirming, setConfirming] = useState(false);
   const [date, setDate] = useState(null);
   const [dateError, setDateError] = useState(null);

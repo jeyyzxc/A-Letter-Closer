@@ -292,6 +292,23 @@ svg {
   vertical-align: middle;
   flex-shrink: 0;
 }
+.folds {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 2px 1.5px #52282d21) drop-shadow(1px 10px 9px #673b322b);
+}
+.envelope-pocket {
+  filter: drop-shadow(0 -1px 0.6px #26152838) drop-shadow(0 -3px 4px #33202f26);
+}
+.flap {
+  filter: drop-shadow(0 1px 0.7px #2e172d42) drop-shadow(0 5px 4px #2d162b45);
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+.wax-press {
+  filter: drop-shadow(0 1.5px 1px #32142273) drop-shadow(1px 4px 3px #36182a57);
+}
 img {
   max-width: 100%;
   height: auto;
