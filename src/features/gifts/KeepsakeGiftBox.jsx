@@ -40,6 +40,22 @@ const CONFETTI_PRESETS = {
     colors: ["#d4627e", "#e5b858", "#b987cf", "#f0a0b4", "#f5d484", "#8a2b44"],
     shapes: ["heart", "star", "dot"],
   },
+  stars: {
+    colors: ["#f6dc8d", "#ffeeb8", "#d7a84a", "#c9d9f6", "#fff8df", "#e4be63"],
+    shapes: ["star", "star", "dot"],
+  },
+  butterflies: {
+    colors: ["#7fb2e6", "#b99ce4", "#f0a6be", "#8cd4cb", "#e6c97a", "#99bef0"],
+    shapes: ["butterfly", "butterfly", "dot"],
+  },
+  blossoms: {
+    colors: ["#f7c1d0", "#f3a2b8", "#fde6ec", "#e88da8", "#fff4f7", "#f5b7c8"],
+    shapes: ["blossom", "petal", "dot"],
+  },
+  ribbons: {
+    colors: ["#9e334f", "#d8a84e", "#d8889c", "#6a8a74", "#6284aa", "#e29a82"],
+    shapes: ["streamer", "ribbon", "dot"],
+  },
 };
 
 export function createBurstParticles(confettiStyle = "gold") {

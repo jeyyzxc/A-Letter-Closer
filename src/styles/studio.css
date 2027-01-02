@@ -2688,15 +2688,8 @@ article.paper.edge-Gilt::after,
   border-radius: 50%;
   pointer-events: none;
   z-index: 2;
-  opacity: var(--t3d-sheen);
-  background: radial-gradient(
-    circle at var(--t3d-sx) var(--t3d-sy),
-    rgba(255, 252, 245, 0.85) 0%,
-    rgba(255, 246, 232, 0.25) 38%,
-    transparent 70%
-  );
-  mix-blend-mode: soft-light;
-  transition: opacity 220ms ease;
+  opacity: 0;
+  background: transparent;
 }
 .tactile-3d-shadow {
   position: absolute;
@@ -8783,6 +8776,28 @@ button.kbox-trigger.is-bursting .kbox-base {
   clip-path: polygon(50% 0%, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0% 50%, 37% 37%);
   border-radius: 0;
 }
+.kbox-spark.is-butterfly {
+  width: calc(var(--sz, 7px) * 1.45);
+  height: calc(var(--sz, 7px) * 1.15);
+  clip-path: polygon(
+    50% 34%, 76% 4%, 100% 24%, 92% 54%, 66% 58%, 88% 78%, 74% 100%, 50% 72%,
+    26% 100%, 12% 78%, 34% 58%, 8% 54%, 0% 24%, 24% 4%
+  );
+  border-radius: 0;
+}
+.kbox-spark.is-blossom {
+  width: calc(var(--sz, 7px) * 1.25);
+  height: calc(var(--sz, 7px) * 1.25);
+  clip-path: polygon(
+    50% 0%, 64% 28%, 98% 35%, 72% 57%, 80% 92%, 50% 72%, 20% 92%, 28% 57%, 2% 35%, 36% 28%
+  );
+  border-radius: 0;
+}
+.kbox-spark.is-streamer {
+  width: calc(var(--sz, 7px) * 1.9);
+  height: calc(var(--sz, 7px) * 0.44);
+  border-radius: 999px;
+}
 @keyframes giftSparkBurst {
   0% {
     transform: translate(-50%, -50%) scale(0.2) rotate(0deg);
@@ -8917,6 +8932,8 @@ button.gift-direct-hit .tactile-3d-sheen,
 @media (hover: hover) {
   button.gift-direct-hit:hover,
   button.gift-direct-hit:active,
+  button.gbox-preview-hit:hover,
+  button.gbox-preview-hit:active,
   button.kbox-trigger:hover,
   button.kbox-trigger:active,
   button.photo-sleeve-trigger:hover,
@@ -9297,7 +9314,7 @@ button.gbox-preset-card:focus-visible {
 .gbox-custom-stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 .gbox-mini-group {
   margin: 0;
@@ -9358,12 +9375,12 @@ button.gbox-shape-tile:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6.5px;
 }
 button.gbox-dot-swatch {
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
   padding: 0;
   border-radius: 50%;
   border: 1.5px solid rgba(90, 56, 62, 0.28);
@@ -9386,8 +9403,8 @@ button.gbox-dot-swatch:focus-visible {
   outline-offset: 2px;
 }
 button.gbox-dot-swatch svg {
-  width: 13px;
-  height: 13px;
+  width: 11.5px;
+  height: 11.5px;
   color: #4b1d2b;
   stroke-width: 2.8;
 }

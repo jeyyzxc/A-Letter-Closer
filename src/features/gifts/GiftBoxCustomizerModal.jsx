@@ -27,12 +27,20 @@ const FINISHES = [
   { value: "dots", label: "Polka" },
   { value: "stripes", label: "Stripes" },
   { value: "pearl", label: "Pearl" },
+  { value: "gingham", label: "Gingham" },
+  { value: "toile", label: "Botanical" },
+  { value: "quilted", label: "Quilted" },
+  { value: "starry", label: "Starry" },
 ];
 
 const RIBBON_STYLES = [
   { value: "satin", label: "Satin" },
   { value: "organza", label: "Organza" },
   { value: "velvet", label: "Velvet" },
+  { value: "twine", label: "Twine" },
+  { value: "pearl", label: "Pearl" },
+  { value: "grosgrain", label: "Grosgrain" },
+  { value: "lace", label: "Silk Lace" },
 ];
 
 const ACCENTS = [
@@ -40,6 +48,10 @@ const ACCENTS = [
   { value: "waxSeal", label: "Wax Seal" },
   { value: "giftTag", label: "Gift Tag" },
   { value: "goldTrim", label: "Gold Trim" },
+  { value: "pearlDrop", label: "Pearl Charm" },
+  { value: "eucalyptus", label: "Eucalyptus" },
+  { value: "brassCharm", label: "Heart Charm" },
+  { value: "ribbonTails", label: "Long Tails" },
 ];
 
 function ShapeGlyph({ shape }) {

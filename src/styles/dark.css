@@ -2838,6 +2838,8 @@ html[data-theme="dark"] .kbox-tap-hint {
 @media (hover: hover) {
   html[data-theme="dark"] button.gift-direct-hit:hover,
   html[data-theme="dark"] button.gift-direct-hit:active,
+  html[data-theme="dark"] button.gbox-preview-hit:hover,
+  html[data-theme="dark"] button.gbox-preview-hit:active,
   html[data-theme="dark"] button.kbox-trigger:hover,
   html[data-theme="dark"] button.kbox-trigger:active,
   html[data-theme="dark"] button.photo-sleeve-trigger:hover,

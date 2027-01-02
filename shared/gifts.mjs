@@ -2420,6 +2420,42 @@ export const GIFT_BOX_COLORS = {
     stroke: "#b99c6b",
     isDark: false,
   },
+  dustyRose: {
+    label: "Dusty Mauve",
+    short: "Dusty Mauve",
+    base: "#d8a3ad",
+    light: "#ecc2ca",
+    shade: "#b77e89",
+    stroke: "#a16974",
+    isDark: false,
+  },
+  forest: {
+    label: "Forest Pine",
+    short: "Forest Pine",
+    base: "#2e5044",
+    light: "#477263",
+    shade: "#1c352c",
+    stroke: "#142720",
+    isDark: true,
+  },
+  midnight: {
+    label: "Midnight Navy",
+    short: "Midnight Navy",
+    base: "#263956",
+    light: "#3d577d",
+    shade: "#17253b",
+    stroke: "#101b2c",
+    isDark: true,
+  },
+  cocoa: {
+    label: "Warm Espresso",
+    short: "Espresso",
+    base: "#593b33",
+    light: "#78544a",
+    shade: "#3d2620",
+    stroke: "#2d1a15",
+    isDark: true,
+  },
 };
 
 export const GIFT_BOX_PATTERNS = [
@@ -2429,6 +2465,8 @@ export const GIFT_BOX_PATTERNS = [
   { value: "gingham", label: "Delicate Gingham" },
   { value: "toile", label: "Botanical Toile Print" },
   { value: "pearl", label: "Subtle Pearl Shimmer" },
+  { value: "quilted", label: "Diamond Quilted" },
+  { value: "starry", label: "Celestial Starry" },
 ];
 
 export const GIFT_BOX_RIBBON_STYLES = [
@@ -2437,16 +2475,22 @@ export const GIFT_BOX_RIBBON_STYLES = [
   { value: "twine", label: "Cross-Tied Twine" },
   { value: "velvet", label: "Velvet Wide Sash" },
   { value: "pearl", label: "Pearl-Studded Ribbon" },
+  { value: "grosgrain", label: "Woven Grosgrain" },
+  { value: "lace", label: "Scalloped Silk Lace" },
 ];
 
 export const GIFT_BOX_RIBBON_COLORS = {
   burgundy: { label: "Burgundy", swatch: "#86273e" },
+  crimson: { label: "Crimson Silk", swatch: "#b52d42" },
   blush: { label: "Blush Rose", swatch: "#d8889c" },
   peach: { label: "Peach Silk", swatch: "#e29a82" },
   champagne: { label: "Champagne Gold", swatch: "#c8a05d" },
   ivory: { label: "Ivory Silk", swatch: "#efe4d2" },
   sage: { label: "Sage Green", swatch: "#6a8a74" },
+  emerald: { label: "Emerald Velvet", swatch: "#2f6b56" },
   dustyBlue: { label: "Dusty Blue", swatch: "#6284aa" },
+  navy: { label: "Midnight Navy", swatch: "#324a72" },
+  lilac: { label: "Soft Lilac", swatch: "#a688c2" },
   plum: { label: "Vintage Plum", swatch: "#6d4772" },
   espresso: { label: "Espresso", swatch: "#52362d" },
 };
@@ -2455,7 +2499,7 @@ export const GIFT_BOX_DECORATIONS = [
   {
     value: "driedFlower",
     label: "Dried Flower",
-    desc: "Mini rose & baby’s breath tucked beneath the bow",
+    desc: "Mini rose & baby’s breath tucked beside the bow",
   },
   {
     value: "giftTag",
@@ -2474,8 +2518,23 @@ export const GIFT_BOX_DECORATIONS = [
   },
   {
     value: "pearlDrop",
-    label: "Mini Pearl Charm",
+    label: "Pearl Charm",
     desc: "Luminous pearl drop hanging gently from the knot",
+  },
+  {
+    value: "eucalyptus",
+    label: "Eucalyptus",
+    desc: "Trailing sage eucalyptus sprig resting along the lid",
+  },
+  {
+    value: "brassCharm",
+    label: "Heart Charm",
+    desc: "Dainty brushed-gold heart pendant tucked beneath the bow",
+  },
+  {
+    value: "ribbonTails",
+    label: "Long Tails",
+    desc: "Graceful cascading dovetail ribbon tails across the box",
   },
 ];
 
@@ -2484,6 +2543,10 @@ export const GIFT_BOX_CONFETTI_STYLES = [
   { value: "pastel", label: "Confetti", swatch: "#e49ab0" },
   { value: "petals", label: "Petals", swatch: "#d96b84" },
   { value: "heartsStars", label: "Hearts", swatch: "#b57cc4" },
+  { value: "stars", label: "Starlight", swatch: "#e8c468" },
+  { value: "butterflies", label: "Butterflies", swatch: "#7aa8dc" },
+  { value: "blossoms", label: "Sakura", swatch: "#f0a6bb" },
+  { value: "ribbons", label: "Streamers", swatch: "#9f465e" },
 ];
 
 export const GIFT_BOX_PRESETS = [

@@ -4,7 +4,7 @@ import {
   GIFT_BOX_RIBBON_COLORS,
   normalizeGiftBox,
 } from "../../../shared/gifts.mjs";
-import { wax } from "../../../shared/catalog.mjs";
+import { wax } from "../../../shared/palette.mjs";
 
 function formatTagDisplay(tagText, recipient, count) {
   const custom = typeof tagText === "string" ? tagText.trim() : "";
@@ -50,6 +50,9 @@ export function GiftBoxArt({
   const hasTag = decos.has("giftTag");
   const hasWaxSeal = decos.has("waxSeal");
   const hasPearlDrop = decos.has("pearlDrop");
+  const hasEucalyptus = decos.has("eucalyptus");
+  const hasBrassCharm = decos.has("brassCharm");
+  const hasLongTails = decos.has("ribbonTails");
 
   const waxAccent =
     (seal && seal !== "None" && wax[seal]) ||
@@ -65,9 +68,11 @@ export function GiftBoxArt({
       ? 32
       : cfg.ribbonStyle === "twine"
         ? 10
-        : cfg.ribbonStyle === "organza"
+        : cfg.ribbonStyle === "organza" || cfg.ribbonStyle === "lace"
           ? 28
-          : 24;
+          : cfg.ribbonStyle === "grosgrain"
+            ? 26
+            : 24;
   const vRibX = 110 - vRibW / 2;
   const hRibH =
     cfg.ribbonStyle === "velvet"
@@ -214,9 +219,13 @@ export function GiftBoxArt({
           ? `url(#${uid}-pat-gingham)`
           : cfg.pattern === "toile"
             ? `url(#${uid}-pat-toile)`
-            : cfg.pattern === "pearl"
-              ? `url(#${uid}-pat-pearl)`
-              : null;
+            : cfg.pattern === "quilted"
+              ? `url(#${uid}-pat-quilted)`
+              : cfg.pattern === "starry"
+                ? `url(#${uid}-pat-starry)`
+                : cfg.pattern === "pearl"
+                  ? `url(#${uid}-pat-pearl)`
+                  : null;
 
   return (
     <svg
@@ -313,6 +322,58 @@ export function GiftBoxArt({
           <stop offset="62%" stopColor="#e2f3fa" stopOpacity="0.22" />
           <stop offset="100%" stopColor="#fff3d6" stopOpacity="0.34" />
         </linearGradient>
+        <pattern id={`${uid}-pat-quilted`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <path
+            d="M0,9 L9,0 L18,9 L9,18 Z"
+            fill="none"
+            stroke={isDarkBox ? "#ffffff" : "#6f4a54"}
+            strokeOpacity={isDarkBox ? "0.14" : "0.16"}
+            strokeWidth="0.85"
+          />
+          <path
+            d="M0.7,9.7 L9.7,0.7 L17.3,9.7"
+            fill="none"
+            stroke="#ffffff"
+            strokeOpacity={isDarkBox ? "0.08" : "0.35"}
+            strokeWidth="0.6"
+          />
+          <circle
+            cx="9"
+            cy="0"
+            r="1.15"
+            fill={isDarkBox ? "#f3d796" : "#caa054"}
+            opacity={isDarkBox ? "0.45" : "0.42"}
+          />
+          <circle
+            cx="0"
+            cy="9"
+            r="1.15"
+            fill={isDarkBox ? "#f3d796" : "#caa054"}
+            opacity={isDarkBox ? "0.45" : "0.42"}
+          />
+        </pattern>
+        <pattern id={`${uid}-pat-starry`} width="26" height="24" patternUnits="userSpaceOnUse">
+          <path
+            d="M8,3 L8.9,6.1 L12,7 L8.9,7.9 L8,11 L7.1,7.9 L4,7 L7.1,6.1 Z"
+            fill={isDarkBox ? "#f7de9c" : "#c79a44"}
+            opacity={isDarkBox ? "0.62" : "0.52"}
+          />
+          <path
+            d="M20,14 L20.6,16.1 L22.7,16.7 L20.6,17.3 L20,19.4 L19.4,17.3 L17.3,16.7 L19.4,16.1 Z"
+            fill={isDarkBox ? "#f7de9c" : "#c79a44"}
+            opacity={isDarkBox ? "0.48" : "0.4"}
+          />
+          <circle cx="18" cy="5.5" r="0.9" fill={isDarkBox ? "#fff3cc" : "#d3ab5b"} opacity="0.55" />
+          <circle cx="6.5" cy="19" r="0.8" fill={isDarkBox ? "#fff3cc" : "#d3ab5b"} opacity="0.48" />
+        </pattern>
+        <pattern id={`${uid}-grosgrain`} width="10" height="3.2" patternUnits="userSpaceOnUse">
+          <line x1="0" y1="0.8" x2="10" y2="0.8" stroke="#ffffff" strokeOpacity="0.22" strokeWidth="0.7" />
+          <line x1="0" y1="2.4" x2="10" y2="2.4" stroke="#1e0a10" strokeOpacity="0.2" strokeWidth="0.7" />
+        </pattern>
+        <pattern id={`${uid}-lace-edge`} width="6" height="8" patternUnits="userSpaceOnUse">
+          <circle cx="3" cy="4" r="2.2" fill="none" stroke="#fffaf2" strokeOpacity="0.86" strokeWidth="1" />
+          <circle cx="3" cy="4" r="0.75" fill="#fffaf2" opacity="0.75" />
+        </pattern>
 
         {/* Exact clip paths for base & lid so patterns, ribbons & seams stay crisp */}
         <clipPath id={`${uid}-base-clip`}>{renderBaseShape("#000")}</clipPath>
@@ -464,6 +525,17 @@ export function GiftBoxArt({
                   <line x1={vRibX + vRibW - 3} y1="92" x2={vRibX + vRibW - 3} y2="192" stroke="#1e0a10" strokeOpacity="0.24" strokeWidth="0.9" />
                 </>
               )}
+              {/* Grosgrain horizontal woven ribbing */}
+              {cfg.ribbonStyle === "grosgrain" && (
+                <rect x={vRibX} y="90" width={vRibW} height="106" fill={`url(#${uid}-grosgrain)`} />
+              )}
+              {/* Delicate scalloped Silk Lace edge trim */}
+              {cfg.ribbonStyle === "lace" && (
+                <>
+                  <rect x={vRibX - 2.6} y="90" width="5.5" height="106" fill={`url(#${uid}-lace-edge)`} />
+                  <rect x={vRibX + vRibW - 2.9} y="90" width="5.5" height="106" fill={`url(#${uid}-lace-edge)`} />
+                </>
+              )}
               {/* Pearl-Studded Ribbon delicate centered pearl row */}
               {cfg.ribbonStyle === "pearl" &&
                 [108, 122, 136, 150, 164, 178].map((py) => (
@@ -480,14 +552,6 @@ export function GiftBoxArt({
             </g>
           )}
         </g>
-
-        {/* Velvet Jewelry Box subtle brushed brass front push clasp */}
-        {cfg.style === "velvet" && (
-          <g transform="translate(110, 111)">
-            <rect x="-11" y="-5" width="22" height="10" rx="5" fill={`url(#${uid}-gold)`} stroke="#6e4d1c" strokeWidth="0.7" />
-            <circle cx="0" cy="0" r="2.2" fill="#fff3d2" opacity="0.78" />
-          </g>
-        )}
 
         {/* Hanging Paper Gift Tag (inscribed with "For [Recipient]" or custom tag text) */}
         {hasTag && (
@@ -599,6 +663,15 @@ export function GiftBoxArt({
                   <line x1={vRibX + vRibW - 1.2} y1="52" x2={vRibX + vRibW - 1.2} y2="114" />
                 </g>
               )}
+              {cfg.ribbonStyle === "grosgrain" && (
+                <rect x={vRibX} y="52" width={vRibW} height="62" fill={`url(#${uid}-grosgrain)`} />
+              )}
+              {cfg.ribbonStyle === "lace" && (
+                <>
+                  <rect x={vRibX - 2.6} y="52" width="5.5" height="62" fill={`url(#${uid}-lace-edge)`} />
+                  <rect x={vRibX + vRibW - 2.9} y="52" width="5.5" height="62" fill={`url(#${uid}-lace-edge)`} />
+                </>
+              )}
               {cfg.ribbonStyle === "pearl" &&
                 [74, 86].map((py) => (
                   <circle
@@ -615,36 +688,63 @@ export function GiftBoxArt({
           )}
         </g>
 
-        {/* Tucked Dried Flower Sprig (eucalyptus leaves, baby's breath & mini dried rose) */}
-        {hasFlower && (
-          <g className="kbox-dried-sprig" transform={`translate(110, ${bowY + 3})`}>
-            {/* Sage eucalyptus branch sweeping gently right */}
-            <path d="M6,-2 Q26,-16 44,-22" fill="none" stroke="#6f8769" strokeWidth="1.4" strokeLinecap="round" />
-            <ellipse cx="22" cy="-11" rx="5.5" ry="2.8" transform="rotate(-38 22 -11)" fill="#8fa889" stroke="#5f765a" strokeWidth="0.5" />
-            <ellipse cx="32" cy="-19" rx="5" ry="2.5" transform="rotate(-18 32 -19)" fill="#9cb596" stroke="#5f765a" strokeWidth="0.5" />
-            <ellipse cx="39" cy="-13" rx="4.5" ry="2.3" transform="rotate(14 39 -13)" fill="#88a282" stroke="#5f765a" strokeWidth="0.5" />
-            {/* Delicate baby's breath twig sweeping left */}
-            <path d="M-8,-2 Q-26,-14 -42,-20" fill="none" stroke="#809475" strokeWidth="1.1" strokeLinecap="round" />
-            <path d="M-22,-11 Q-28,-22 -34,-26" fill="none" stroke="#809475" strokeWidth="0.9" strokeLinecap="round" />
-            {[
-              [-36, -18, 2.6],
-              [-42, -21, 2.2],
-              [-33, -26, 2.4],
-              [-26, -19, 2],
-              [28, -8, 2.1],
-              [44, -22, 2.2],
-            ].map(([fx, fy, fr], i) => (
-              <circle key={i} cx={fx} cy={fy} r={fr} fill="#fffaf2" stroke="#dfd0bd" strokeWidth="0.45" />
-            ))}
-            {/* Mini tucked blush-rose dried bud */}
-            <g transform="translate(22, -4) rotate(18)">
-              <circle cx="0" cy="0" r="6.2" fill="#d98996" stroke="#9e5361" strokeWidth="0.55" />
-              <path d="M-3,-1 C-3,-4 2,-4 3,-1 C4,2 -1,4 -3,2" fill="none" stroke="#f7dce1" strokeWidth="1" strokeLinecap="round" />
-            </g>
+        {/* Optional Fresh Silver-Dollar Eucalyptus Sprig sweeping gracefully along upper-left lid */}
+        {hasEucalyptus && (
+          <g className="kbox-eucalyptus" transform={`translate(110, ${bowY + 12})`}>
+            <path
+              d="M-12,0 C-28,-3 -45,-1 -62,10"
+              fill="none"
+              stroke="#5b775b"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+            <ellipse cx="-24" cy="-3" rx="6.2" ry="4.4" transform="rotate(-18 -24 -3)" fill="#7d9d7c" stroke="#4d684d" strokeWidth="0.6" />
+            <ellipse cx="-35" cy="4" rx="6" ry="4.2" transform="rotate(24 -35 4)" fill="#8eaf8c" stroke="#4d684d" strokeWidth="0.6" />
+            <ellipse cx="-44" cy="-1.5" rx="5.8" ry="4.1" transform="rotate(-16 -44 -1.5)" fill="#769775" stroke="#4d684d" strokeWidth="0.6" />
+            <ellipse cx="-53" cy="8.5" rx="5.4" ry="3.8" transform="rotate(28 -53 8.5)" fill="#96b694" stroke="#4d684d" strokeWidth="0.6" />
+            <ellipse cx="-61" cy="8" rx="4.6" ry="3.3" transform="rotate(-8 -61 8)" fill="#84a583" stroke="#4d684d" strokeWidth="0.55" />
+            {/* Soft botanical leaf vein highlights */}
+            <path d="M-27,-3 L-21,-3 M-38,4 L-32,4 M-47,-1.5 L-41,-1.5" stroke="#dce9d9" strokeOpacity="0.65" strokeWidth="0.7" strokeLinecap="round" />
           </g>
         )}
 
-        {/* Sculpted Bow perched atop lid (adapts to Satin, Organza, Twine, Velvet, Pearl) */}
+        {/* Optional Extra-Long Cascading Dovetail Ribbon Tails attached to the bow/lid */}
+        {hasLongTails && (
+          <g className="kbox-long-tails" opacity={cfg.ribbonStyle === "organza" ? 0.72 : 0.96}>
+            <path
+              d={`M105,${bowY + 4} C93,${bowY + 34} 80,${bowY + 66} 66,${bowY + 96} L74,${bowY + 92} L80,${bowY + 100} C91,${bowY + 74} 102,${bowY + 42} 110,${bowY + 10} Z`}
+              fill={ribbonMain}
+              stroke="#2b1218"
+              strokeOpacity="0.28"
+              strokeWidth="0.7"
+            />
+            <path
+              d={`M115,${bowY + 4} C127,${bowY + 36} 140,${bowY + 66} 154,${bowY + 94} L146,${bowY + 90} L140,${bowY + 99} C129,${bowY + 73} 118,${bowY + 42} 110,${bowY + 10} Z`}
+              fill={ribbonMain}
+              stroke="#2b1218"
+              strokeOpacity="0.28"
+              strokeWidth="0.7"
+            />
+            <path
+              d={`M106,${bowY + 12} C96,${bowY + 40} 84,${bowY + 68} 73,${bowY + 90}`}
+              fill="none"
+              stroke="#ffffff"
+              strokeOpacity="0.32"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+            <path
+              d={`M114,${bowY + 12} C124,${bowY + 40} 136,${bowY + 68} 147,${bowY + 88}`}
+              fill="none"
+              stroke="#ffffff"
+              strokeOpacity="0.28"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+          </g>
+        )}
+
+        {/* Sculpted Bow perched atop lid (adapts to Satin, Organza, Twine, Velvet, Pearl, Grosgrain, Lace) */}
         <g className="kbox-bow" transform={`translate(110, ${bowY})`}>
           {/* Soft grounded shadow beneath bow */}
           <ellipse cx="0" cy="5" rx={cfg.ribbonStyle === "twine" ? "24" : "34"} ry="5" fill="#2c1418" opacity="0.2" />
@@ -718,6 +818,20 @@ export function GiftBoxArt({
               <path d="M5,2 C16,12 24,20 31,26 L22,27 C16,20 10,12 2,4 Z" fill={ribbonMain} opacity="0.9" />
               <rect x="-9.5" y="-8" width="19" height="15" rx="6" fill={ribbonMain} stroke="#2b1218" strokeOpacity="0.42" strokeWidth="0.9" />
               <path d="M-5,-3.5 Q0,-5.5 5,-3.5" fill="none" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" opacity={cfg.ribbonStyle === "velvet" ? "0.32" : "0.58"} />
+              {cfg.ribbonStyle === "lace" && (
+                <g fill="none" stroke="#fffaf2" strokeOpacity="0.82" strokeWidth="1.3" strokeDasharray="2.2 2.2" strokeLinecap="round">
+                  <path d="M-4,-2 C-26,-36 -54,-18 -40,2 C-31,12 -12,6 -4,0" />
+                  <path d="M4,-2 C26,-36 54,-18 40,2 C31,12 12,6 4,0" />
+                </g>
+              )}
+              {cfg.ribbonStyle === "grosgrain" && (
+                <g stroke="#ffffff" strokeOpacity="0.22" strokeWidth="0.85">
+                  <line x1="-8" y1="-5" x2="8" y2="-5" />
+                  <line x1="-8" y1="-2" x2="8" y2="-2" />
+                  <line x1="-8" y1="1" x2="8" y2="1" />
+                  <line x1="-8" y1="4" x2="8" y2="4" />
+                </g>
+              )}
               {cfg.ribbonStyle === "pearl" && (
                 <>
                   <circle cx="-18" cy="-8" r="2.2" fill={`url(#${uid}-pearl-bead)`} />
@@ -725,6 +839,50 @@ export function GiftBoxArt({
                   <circle cx="0" cy="-0.5" r="2.8" fill={`url(#${uid}-pearl-bead)`} stroke="#bfa994" strokeWidth="0.45" />
                 </>
               )}
+            </g>
+          )}
+
+          {/* Tucked Dried Flower Sprig — rendered IN FRONT of bow edge so it is unmistakably visible! */}
+          {hasFlower && (
+            <g className="kbox-dried-sprig" transform="translate(0, 2)">
+              {/* Sweeping sage foliage & dried botanical twig extending past right bow edge */}
+              <path d="M6,2 Q28,-8 52,-18" fill="none" stroke="#627d5c" strokeWidth="1.65" strokeLinecap="round" />
+              <path d="M18,-2 Q36,3 50,12" fill="none" stroke="#6d8767" strokeWidth="1.35" strokeLinecap="round" />
+              <ellipse cx="26" cy="-8" rx="6.2" ry="3.2" transform="rotate(-32 26 -8)" fill="#8aa884" stroke="#536b4e" strokeWidth="0.6" />
+              <ellipse cx="38" cy="-14" rx="5.8" ry="2.9" transform="rotate(-20 38 -14)" fill="#9cb896" stroke="#536b4e" strokeWidth="0.6" />
+              <ellipse cx="37" cy="4" rx="5.4" ry="2.7" transform="rotate(24 37 4)" fill="#83a17e" stroke="#536b4e" strokeWidth="0.6" />
+              <ellipse cx="47" cy="-6" rx="5" ry="2.5" transform="rotate(10 47 -6)" fill="#92b08d" stroke="#536b4e" strokeWidth="0.55" />
+              {/* Delicate dried baby's breath twig peeking cleanly above left-top & right-top */}
+              <path d="M-8,-2 Q-26,-18 -46,-26" fill="none" stroke="#788f6f" strokeWidth="1.25" strokeLinecap="round" />
+              {[
+                [-38, -22, 2.9],
+                [-46, -26, 2.5],
+                [-30, -25, 2.4],
+                [46, -17, 2.8],
+                [53, -19, 2.4],
+                [48, 10, 2.5],
+                [31, 9, 2.2],
+              ].map(([fx, fy, fr], i) => (
+                <circle key={i} cx={fx} cy={fy} r={fr} fill="#fffaf0" stroke="#cbb8a1" strokeWidth="0.55" />
+              ))}
+              {/* Prominent layered dried blush-terracotta rose tucked neatly at front-right of knot */}
+              <g transform="translate(18, 2) rotate(14)">
+                <circle cx="0" cy="1.2" r="8.6" fill="#2c1018" opacity="0.22" />
+                <circle cx="0" cy="0" r="8.2" fill="#d97b8d" stroke="#8f3f50" strokeWidth="0.7" />
+                <circle cx="-1.5" cy="-1" r="5.6" fill="#e89aa9" />
+                <path
+                  d="M-4,-1.2 C-4,-5 2.5,-5 3.8,-1.2 C4.8,2.6 -1.5,5.2 -4.2,2.2 C-5.5,0.4 -3,-2.5 0,-1.8"
+                  fill="none"
+                  stroke="#fff0f3"
+                  strokeWidth="1.25"
+                  strokeLinecap="round"
+                />
+                {/* Tiny companion rosebud */}
+                <g transform="translate(11, -7) rotate(24)">
+                  <circle cx="0" cy="0" r="4.8" fill="#e5977c" stroke="#9f5841" strokeWidth="0.55" />
+                  <path d="M-2,-0.5 C-2,-2.8 1.8,-2.8 2.2,-0.5 C2.4,1.6 -0.8,2.6 -2,1.2" fill="none" stroke="#fff3eb" strokeWidth="0.95" strokeLinecap="round" />
+                </g>
+              </g>
             </g>
           )}
 
@@ -744,13 +902,35 @@ export function GiftBoxArt({
             </g>
           )}
 
-          {/* Optional Mini Pearl / Gold Charm Drop hanging gently below knot */}
+          {/* Optional Mini Pearl Drop Charm hanging gently below knot */}
           {hasPearlDrop && (
-            <g transform="translate(0, 9)">
+            <g transform={`translate(${hasBrassCharm ? -6 : 0}, 9)`}>
               <line x1="0" y1="-2" x2="0" y2="8" stroke="#d1a453" strokeWidth="1.2" />
               <circle cx="0" cy="6" r="1.7" fill={`url(#${uid}-gold)`} />
               <ellipse cx="0" cy="12" rx="4.2" ry="5.4" fill={`url(#${uid}-pearl-bead)`} stroke="#c2af9c" strokeWidth="0.55" />
               <ellipse cx="-1.3" cy="10.2" rx="1.2" ry="1.8" fill="#ffffff" opacity="0.88" />
+            </g>
+          )}
+
+          {/* Optional Brushed Gold Heart Charm hanging gently below knot */}
+          {hasBrassCharm && (
+            <g transform={`translate(${hasPearlDrop ? 7 : 0}, 10)`}>
+              <line x1="0" y1="-3" x2="0" y2="7" stroke="#d1a453" strokeWidth="1.2" />
+              <circle cx="0" cy="6.2" r="1.6" fill="none" stroke="#d1a453" strokeWidth="1" />
+              <path
+                d="M0,18.2 C-0.5,17.7 -7.4,13.1 -7.4,9.6 C-7.4,7.4 -5.6,6 -3.6,6 C-2,6 -0.8,6.9 0,8 C0.8,6.9 2,6 3.6,6 C5.6,6 7.4,7.4 7.4,9.6 C7.4,13.1 0.5,17.7 0,18.2 Z"
+                fill={`url(#${uid}-gold)`}
+                stroke="#7d581f"
+                strokeWidth="0.65"
+              />
+              <path
+                d="M-3.8,8.5 C-3.2,7.6 -1.8,7.6 -1.2,8.4"
+                fill="none"
+                stroke="#fff7dd"
+                strokeWidth="1"
+                strokeLinecap="round"
+                opacity="0.75"
+              />
             </g>
           )}
         </g>
