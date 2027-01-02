@@ -15,6 +15,8 @@ Write a letter to someone you love or seal one for your future self. Choose the 
 
 ## Recent changes
 
+- **The editor loads in stages.** The app fetches the first screen while React loads, then loads tools such as the HEIC decoder on demand. Returning to My Letters can show a cached list while the app refreshes it. Opening a shared link always checks access with the server.
+- **Photobooth accepts more photo formats.** Choose a photo directly from an iPhone, preview it in its slot, and adjust the crop while the studio prepares the upload.
 - **Private desks replaced sign-in.** Returning visitors can reconnect with a Desk Code. Letters from the earlier account system retain their original owners and do not appear automatically on a new desk.
 - **Time capsules now follow the same opening time across time zones.** Calendar links open the correct envelope, and the waiting screen remembers when you have already requested a reminder.
 - **Paper textures now appear on screen and in PNG exports.** The sealed preview centers the envelope. Playback controls move to a compact player after opening.
@@ -65,11 +67,13 @@ Choose **Write to someone** or **Write to myself**. The editor saves drafts as y
 | --- | --- |
 | Letters and decorations | 200 letters created per desk, up to 3 stickers and 3 gifts per letter |
 | Text | 10–4,000 characters in the finished message, 300 in the P.S. and 100 per gift note |
-| Photos | Up to 8 photobooth photos. The server accepts still JPEG, PNG and WebP images up to 6 MiB and 24 megapixels each. |
+| Photos | Up to 8 photobooth photos. The browser accepts source files up to 40 MiB each. After conversion, each upload must fit within 6 MiB and 24 megapixels. |
 | Voice note | One recording per letter, up to 2 minutes in the recorder and 16 MiB per audio upload |
 | Stored attachments | 20 MiB per letter and 80 MiB per desk |
 
-The browser resizes large photos before upload. The server checks file formats and converts still images to WebP with a maximum long edge of 2,048 pixels. Supported audio formats include WebM, MP4 audio, Ogg, MP3 and PCM WAV. Use recordings and photos you have permission to share.
+The [image processor](src/utils/imageProcessor.js) accepts JPEG, JFIF, PNG, WebP, AVIF, BMP, GIF, HEIC and HEIF. GIFs become still images. The photobooth resizes photos to a maximum of 1,280 pixels on the long edge and uploads WebP or JPEG. The server validates the file and stores a WebP image.
+
+Supported audio formats include WebM, MP4 audio, Ogg, MP3 and PCM WAV. Use recordings and photos you have permission to share.
 
 > [!NOTE]
 > The voice recorder needs browser and site permission. The local server allows same-origin microphone requests. The current [Vercel headers](vercel.json) block microphone capture on the hosted site. Granting browser permission alone cannot enable it.
@@ -107,7 +111,7 @@ The [screenshots](screenshots/) include older designs. The optional `npm run ref
 The React 19 frontend builds with Vite. Vercel serves the static files and routes API requests to Express 5. Supabase PostgreSQL stores desks, letters and attachment metadata. Private Storage holds media in `alc-private` and recovery markers in `alc-ledger`.
 
 1. Follow the [deployment guide](docs/DEPLOYMENT.md) to isolate development, preview and production. Set `DATABASE_URL`, the four `SUPABASE_S3_*` variables and `CRON_SECRET` for each stage. See [.env.example](.env.example) for names. Keep admin and backup credentials off Vercel and all secrets out of client bundles.
-2. Apply the [ordered migrations](supabase/migrations/) through [011_desk_permissions.sql](supabase/migrations/011_desk_permissions.sql) with the matching server release. A Vercel deploy does not run migrations.
+2. Apply the [ordered migrations](supabase/migrations/) through [012_perf_indexes.sql](supabase/migrations/012_perf_indexes.sql) with the matching server release. Migration 011 restricts desk permissions. Migration 012 indexes letter lists, links, time capsules and attachments. A Vercel deploy does not run migrations.
 3. Deploy the tested build using [vercel.json](vercel.json). On the target host, check `GET /api/health` for HTTP 200 and `{"ok":true}`. Open the homepage in a fresh profile, visit **My Letters** and reload it.
 4. If the API returns HTTP 503 with `DB_SCHEMA`, compare `alc.migrations` with the SQL files. A missing desk table or column can prevent the homepage and My Letters from loading. For other failures, check `ALC_STARTUP` and `ALC_HEALTH` in private function logs.
 
